@@ -30,6 +30,8 @@ public class AppDbContext : DbContext
     public DbSet<Refund> Refunds => Set<Refund>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
+    public DbSet<SupportReply> SupportReplies => Set<SupportReply>();
+    
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -99,5 +101,15 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<RentalExtension>().Property(x => x.ExtraAmount).HasPrecision(18, 2);
         modelBuilder.Entity<BookingDetail>().Property(x => x.UnitPrice).HasPrecision(18, 2);
         modelBuilder.Entity<BookingDetail>().Property(x => x.Amount).HasPrecision(18, 2);
+        modelBuilder.Entity<SupportRequest>()
+    .Property(x => x.Priority).HasDefaultValue("Medium");
+
+        modelBuilder.Entity<SupportReply>()
+            .HasOne(r => r.SupportRequest).WithMany()
+            .HasForeignKey(r => r.SupportRequestId)
+            .OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<SupportReply>().HasOne<User>().WithMany()
+            .HasForeignKey(x => x.StaffId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<SupportReply>().HasIndex(x => x.SupportRequestId);
     }
 }

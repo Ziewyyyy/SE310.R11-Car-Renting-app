@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using CarRentalFE.Models.Auth;
 using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage;
+using System.Net.Http.Headers;
 
 namespace CarRentalFE.Services;
 
@@ -68,6 +69,21 @@ public class AuthService
         {
             return null;
         }
+    }
+
+    public async Task<HttpClient> GetAuthorizedClientAsync()
+    {
+        var session = await GetSessionAsync();
+
+        if (session == null || string.IsNullOrWhiteSpace(session.AccessToken))
+        {
+            throw new InvalidOperationException("Bạn chưa đăng nhập hoặc phiên đăng nhập đã hết hạn.");
+        }
+
+        _httpClient.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", session.AccessToken);
+
+        return _httpClient;
     }
 
     public async Task<Guid?> GetCurrentUserIdAsync()

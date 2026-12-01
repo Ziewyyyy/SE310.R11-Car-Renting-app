@@ -101,6 +101,7 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<RentalExtension>().Property(x => x.ExtraAmount).HasPrecision(18, 2);
         modelBuilder.Entity<BookingDetail>().Property(x => x.UnitPrice).HasPrecision(18, 2);
         modelBuilder.Entity<BookingDetail>().Property(x => x.Amount).HasPrecision(18, 2);
+        modelBuilder.Entity<User>().HasIndex(x => x.GoogleSubject).IsUnique();
         modelBuilder.Entity<SupportRequest>()
     .Property(x => x.Priority).HasDefaultValue("Medium");
 

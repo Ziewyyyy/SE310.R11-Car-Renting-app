@@ -1,0 +1,28 @@
+@implements IDisposable
+@inject IJSRuntime JS
+@inject IConfiguration Config
+
+<div id="@elementId" class="google-signin-wrap"></div>
+
+@code {
+    [Parameter] public EventCallback<string> OnCredential { get; set; }
+
+    private readonly string elementId = $"g-btn-{Guid.NewGuid():N}";
+    private DotNetObjectReference<GoogleSignInButton>? selfRef;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        var clientId = Config["Google:ClientId"];
+        if (string.IsNullOrWhiteSpace(clientId)) return;
+
+        selfRef = DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("googleAuth.init", clientId, elementId, selfRef);
+    }
+
+    [JSInvokable]
+    public Task OnGoogleCredential(string credential) => OnCredential.InvokeAsync(credential);
+
+    public void Dispose() => selfRef?.Dispose();
+}

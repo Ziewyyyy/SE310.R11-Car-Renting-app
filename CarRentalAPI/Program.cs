@@ -1,4 +1,4 @@
-using CarRentalAPI.Data;
+﻿using CarRentalAPI.Data;
 using CarRentalAPI.Models;
 using CarRentalAPI.Repositories;
 using CarRentalAPI.Services;
@@ -109,6 +109,9 @@ builder.Services.AddCors(options =>
             .AllowAnyHeader()
             .AllowAnyMethod());
 });
+
+builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection("Email"));
+builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
 
 var app = builder.Build();
 

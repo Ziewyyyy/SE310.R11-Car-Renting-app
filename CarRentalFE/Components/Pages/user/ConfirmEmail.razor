@@ -1,0 +1,61 @@
+@page "/confirm-email"
+@layout EmptyLayout
+@rendermode InteractiveServer
+@using CarRentalFE.Services
+@inject AuthService AuthService
+
+<PageTitle>Xác nhận email | RENTO</PageTitle>
+
+<div class="user-login-page">
+    <main class="user-login-content">
+        <section class="user-login-card" style="text-align:center">
+            @if (loading)
+            {
+                <div class="user-login-icon">⏳</div>
+                <h1>Đang xác nhận email...</h1>
+            }
+            else if (success)
+            {
+                <div class="user-login-icon">✅</div>
+                <h1>Xác nhận thành công</h1>
+                <p>@message</p>
+                <a class="user-login-submit" href="/login" style="text-decoration:none">Đăng nhập ngay</a>
+            }
+            else
+            {
+                <div class="user-login-icon">⚠️</div>
+                <h1>Không thể xác nhận</h1>
+                <div class="user-login-error">@message</div>
+                <p><a href="/login">Về trang đăng nhập</a> để yêu cầu gửi lại email xác nhận.</p>
+            }
+        </section>
+    </main>
+</div>
+
+@code {
+    [SupplyParameterFromQuery] public string? Email { get; set; }
+    [SupplyParameterFromQuery] public string? Token { get; set; }
+
+    private bool loading = true;
+    private bool success;
+    private string message = "";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        if (string.IsNullOrWhiteSpace(Email) || string.IsNullOrWhiteSpace(Token))
+        {
+            message = "Liên kết xác nhận không hợp lệ.";
+        }
+        else
+        {
+            var result = await AuthService.ConfirmEmailAsync(Email, Token);
+            success = result.Success;
+            message = result.Message;
+        }
+
+        loading = false;
+        StateHasChanged();
+    }
+}

@@ -1,8 +1,8 @@
+using System.Net;
 using System.Net.Http.Json;
 using CarRentalFE.Models.Auth;
 using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage;
 using System.Net.Http.Headers;
-
 namespace CarRentalFE.Services;
 
 public class AuthService
@@ -22,7 +22,7 @@ public class AuthService
         {
             var response = await _httpClient.PostAsJsonAsync("auth/register", request);
             return response.IsSuccessStatusCode
-                ? new AuthResult(true, "Đăng ký thành công.")
+                ? new AuthResult(true, await ReadMessageAsync(response, "Đăng ký thành công."))
                 : new AuthResult(false, await ReadErrorAsync(response));
         }
         catch (HttpRequestException)
@@ -36,15 +36,7 @@ public class AuthService
         try
         {
             var response = await _httpClient.PostAsJsonAsync("auth/login", request);
-            if (!response.IsSuccessStatusCode)
-                return new AuthResult(false, await ReadErrorAsync(response));
-
-            var data = await response.Content.ReadFromJsonAsync<LoginResponse>();
-            if (data is null)
-                return new AuthResult(false, "Phản hồi từ máy chủ không hợp lệ.");
-
-            await _storage.SetAsync("auth", data);
-            return new AuthResult(true, "", data.User.Role);
+            return await HandleLoginResponseAsync(response);
         }
         catch (HttpRequestException)
         {
@@ -55,6 +47,81 @@ public class AuthService
     public async Task LogoutAsync()
     {
         await _storage.DeleteAsync("auth");
+    }
+
+    public async Task<AuthResult> GoogleLoginAsync(string idToken)
+    {
+        try
+        {
+            var response = await _httpClient.PostAsJsonAsync("auth/google", new { idToken });
+            return await HandleLoginResponseAsync(response);
+        }
+        catch (HttpRequestException)
+        {
+            return new AuthResult(false, "Không kết nối được máy chủ.");
+        }
+    }
+
+    public async Task<AuthResult> ConfirmEmailAsync(string email, string token)
+    {
+        try
+        {
+            var response = await _httpClient.PostAsJsonAsync("auth/confirm-email", new { email, token });
+            return response.IsSuccessStatusCode
+                ? new AuthResult(true, await ReadMessageAsync(response, "Xác nhận email thành công."))
+                : new AuthResult(false, await ReadErrorAsync(response));
+        }
+        catch (HttpRequestException)
+        {
+            return new AuthResult(false, "Không kết nối được máy chủ.");
+        }
+    }
+
+    public async Task<AuthResult> ResendConfirmationAsync(string email)
+    {
+        try
+        {
+            var response = await _httpClient.PostAsJsonAsync("auth/resend-confirmation", new { email });
+            return response.IsSuccessStatusCode
+                ? new AuthResult(true, await ReadMessageAsync(response, "Đã gửi lại email xác nhận."))
+                : new AuthResult(false, await ReadErrorAsync(response));
+        }
+        catch (HttpRequestException)
+        {
+            return new AuthResult(false, "Không kết nối được máy chủ.");
+        }
+    }
+
+    private async Task<AuthResult> HandleLoginResponseAsync(HttpResponseMessage response)
+    {
+        if (!response.IsSuccessStatusCode)
+        {
+            return new AuthResult(
+                false,
+                await ReadErrorAsync(response),
+                NeedsConfirmation: response.StatusCode == HttpStatusCode.Forbidden);
+        }
+
+        var data = await response.Content.ReadFromJsonAsync<LoginResponse>();
+        if (data is null)
+            return new AuthResult(false, "Phản hồi từ máy chủ không hợp lệ.");
+
+        await _storage.SetAsync("auth", data);
+        return new AuthResult(true, "", data.User.Role);
+    }
+
+    private static async Task<string> ReadMessageAsync(HttpResponseMessage response, string fallback)
+    {
+        try
+        {
+            var body = await response.Content.ReadFromJsonAsync<ErrorBody>(
+                new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+            if (!string.IsNullOrWhiteSpace(body?.Message))
+                return body.Message;
+        }
+        catch { }
+
+        return fallback;
     }
 
 

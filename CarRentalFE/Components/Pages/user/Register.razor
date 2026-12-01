@@ -5,6 +5,7 @@
 @using System.ComponentModel.DataAnnotations
 @using CarRentalFE.Models.Auth
 @using CarRentalFE.Services
+@using CarRentalFE.Components.Auth
 @inject AuthService AuthService
 @inject NavigationManager Navigation
 
@@ -26,55 +27,89 @@
         <div class="user-login-decoration decoration-two"></div>
 
         <div class="user-login-card">
-            <div class="user-login-intro">
-                <div class="user-login-icon">🚗</div>
-                <h1>Tạo tài khoản RENTO</h1>
-                <p>Đăng ký để bắt đầu trải nghiệm dịch vụ thuê xe.</p>
-            </div>
-
-            <EditForm Model="@model" OnValidSubmit="@HandleRegister" FormName="registerForm">
-                <DataAnnotationsValidator />
-
-                <div class="user-login-field">
-                    <label>Họ và tên</label>
-                    <InputText class="user-login-input" @bind-Value="model.FullName" placeholder="Nhập họ và tên" />
-                    <ValidationMessage class="validation-message" For="@(() => model.FullName)" />
+            @if (registered)
+            {
+                <div class="user-login-intro" style="text-align:center">
+                    <div class="user-login-icon">📧</div>
+                    <h1>Kiểm tra email của bạn</h1>
+                    <p>
+                        Chúng tôi đã gửi liên kết xác nhận tới <strong>@registeredEmail</strong>.
+                        Hãy mở email và bấm vào liên kết để kích hoạt tài khoản.
+                    </p>
+                    <p style="font-size:13px;opacity:.8">
+                        Không thấy email? Kiểm tra mục Spam hoặc
+                        <button type="button" class="user-login-toggle" @onclick="ResendConfirmation"
+                            disabled="@isLoading">gửi lại email xác nhận</button>.
+                    </p>
+                    @if (!string.IsNullOrEmpty(infoMessage))
+                    {
+                        <div class="user-login-info">@infoMessage</div>
+                    }
+                    @if (!string.IsNullOrEmpty(message))
+                    {
+                        <div class="user-login-error">@message</div>
+                    }
+                    <p><a href="/login">Đến trang đăng nhập</a></p>
+                </div>
+            }
+            else
+            {
+                <div class="user-login-intro">
+                    <div class="user-login-icon">🚗</div>
+                    <h1>Tạo tài khoản RENTO</h1>
+                    <p>Đăng ký để bắt đầu trải nghiệm dịch vụ thuê xe.</p>
                 </div>
 
-                <div class="user-login-field">
-                    <label>Email</label>
-                    <InputText class="user-login-input" @bind-Value="model.Email" autocomplete="off"
-                        placeholder="example@gmail.com" />
+                <EditForm Model="@model" OnValidSubmit="@HandleRegister" FormName="registerForm">
+                    <DataAnnotationsValidator />
+
+                    <div class="user-login-field">
+                        <label>Họ và tên</label>
+                        <InputText class="user-login-input" @bind-Value="model.FullName" placeholder="Nhập họ và tên" />
+                        <ValidationMessage class="validation-message" For="@(() => model.FullName)" />
+                    </div>
+
+                    <div class="user-login-field">
+                        <label>Email</label>
+                        <InputText class="user-login-input" @bind-Value="model.Email" autocomplete="off"
+                            placeholder="example@gmail.com" />
+                        <ValidationMessage class="validation-message" For="@(() => model.Email)" />
+                    </div>
+
+                    <div class="user-login-field">
+                        <label>Số điện thoại</label>
+                        <InputText class="user-login-input" @bind-Value="model.Phone" placeholder="Nhập số điện thoại" />
+                        <ValidationMessage class="validation-message" For="@(() => model.Phone)" />
+                    </div>
+
+                    <div class="user-login-field">
+                        <label>Mật khẩu</label>
+                        <InputText class="user-login-input" type="password" @bind-Value="model.Password"
+                            autocomplete="new-password" placeholder="Tối thiểu 8 ký tự" />
+                        <ValidationMessage class="validation-message" For="@(() => model.Password)" />
+                    </div>
+
+                    @if (!string.IsNullOrEmpty(message))
+                    {
+                        <div class="user-login-error">@message</div>
+                    }
+
+                    <button type="submit" class="user-login-submit" disabled="@isLoading">
+                        @(isLoading ? "Đang xử lý..." : "Đăng ký")
+                        <span>→</span>
+                    </button>
+                </EditForm>
+
+                <div class="user-login-divider"><span>hoặc</span></div>
+
+                <div style="display:flex;justify-content:center;margin-bottom:16px">
+                    <GoogleSignInButton OnCredential="HandleGoogleLogin" />
                 </div>
 
-                <div class="user-login-field">
-                    <label>Số điện thoại</label>
-                    <InputText class="user-login-input" @bind-Value="model.Phone" placeholder="Nhập số điện thoại" />
-                    <ValidationMessage class="validation-message" For="@(() => model.Phone)" />
+                <div class="user-login-register">
+                    Đã có tài khoản? <a href="/login">Đăng nhập</a>
                 </div>
-
-                <div class="user-login-field">
-                    <label>Mật khẩu</label>
-                    <input class="user-login-input" type="password" @bind="model.Password" name="register-new-password"
-                        autocomplete="new-password" placeholder="Tối thiểu 8 ký tự" />
-                    <ValidationMessage class="validation-message" For="@(() => model.Password)" />
-                </div>
-
-                @if (!string.IsNullOrEmpty(message))
-                {
-                    <div class="user-login-error">@message</div>
-                }
-
-                <button type="submit" class="user-login-submit" disabled="@isLoading">
-                    @(isLoading ? "Đang đăng ký..." : "Đăng ký")
-                    <span>→</span>
-                </button>
-            </EditForm>
-
-            <div class="user-login-divider">hoặc</div>
-            <div class="user-login-register">
-                Đã có tài khoản? <a href="/login">Đăng nhập</a>
-            </div>
+            }
         </div>
     </main>
 </div>
@@ -82,11 +117,15 @@
 @code {
     private RegisterModel model = new();
     private string message = "";
+    private string infoMessage = "";
     private bool isLoading;
+    private bool registered;
+    private string registeredEmail = "";
 
     private async Task HandleRegister()
     {
         message = "";
+        infoMessage = "";
         isLoading = true;
 
         try
@@ -101,11 +140,60 @@
 
             var result = await AuthService.RegisterAsync(request);
 
-            message = result.Message;
-
             if (result.Success)
             {
-                Navigation.NavigateTo("/login");
+                registeredEmail = model.Email.Trim();
+                registered = true;
+            }
+            else
+            {
+                message = result.Message;
+            }
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task ResendConfirmation()
+    {
+        message = "";
+        infoMessage = "";
+        isLoading = true;
+
+        try
+        {
+            var result = await AuthService.ResendConfirmationAsync(registeredEmail);
+            if (result.Success)
+                infoMessage = result.Message;
+            else
+                message = result.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task HandleGoogleLogin(string idToken)
+    {
+        message = "";
+        isLoading = true;
+
+        try
+        {
+            var result = await AuthService.GoogleLoginAsync(idToken);
+            if (result.Success)
+            {
+                var target = string.Equals(result.Role, "Admin", StringComparison.OrdinalIgnoreCase)
+                    ? "/admin/dashboard"
+                    : "/user/profile";
+                Navigation.NavigateTo(target);
+            }
+            else
+            {
+                message = result.Message;
             }
         }
         finally

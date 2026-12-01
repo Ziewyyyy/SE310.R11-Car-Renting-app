@@ -67,4 +67,22 @@ public class AuthController : ControllerBase
             ? StatusCode(result.StatusCode, result.Response)
             : StatusCode(result.StatusCode, new { message = result.Message });
     }
+
+    [HttpPost("confirm-email")]
+    public async Task<IActionResult> ConfirmEmail(ConfirmEmailRequest request)
+    {
+        return ToActionResult(await _authService.ConfirmEmailAsync(request));
+    }
+
+    [HttpPost("resend-confirmation")]
+    public async Task<IActionResult> ResendConfirmation(ResendConfirmationRequest request)
+    {
+        return ToActionResult(await _authService.ResendConfirmationAsync(request));
+    }
+
+    [HttpPost("google")]
+    public async Task<IActionResult> Google(GoogleLoginRequest request)
+    {
+        return ToActionResult(await _authService.GoogleLoginAsync(request));
+    }
 }

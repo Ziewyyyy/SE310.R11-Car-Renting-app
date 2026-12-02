@@ -24,21 +24,20 @@
         </nav>
 
         <div class="header-user">
-            <span class="avatar">NT</span>
+            <span class="avatar">@Initials</span>
             <div>
-                <strong>Nguyễn Minh Tú</strong>
+                <strong>@DisplayName</strong>
                 <small>Tài khoản của tôi</small>
             </div>
-            <span>⌄</span>
         </div>
     </header>
 
     <div class="rento-body">
         <aside class="rento-sidebar">
             <div class="sidebar-profile">
-                <span class="avatar">NT</span>
+                <span class="avatar">@Initials</span>
                 <div>
-                    <strong>Nguyễn Minh Tú</strong>
+                    <strong>@DisplayName</strong>
                     <small>Thành viên Bạc</small>
                 </div>
             </div>
@@ -131,6 +130,35 @@
 </div>
 
 @code {
+    private string fullName = "";
+
+    private string DisplayName => string.IsNullOrWhiteSpace(fullName) ? "Tài khoản" : fullName;
+
+    // Lấy chữ cái đầu của từ đầu và từ cuối: "Nguyễn Minh Tú" -> "NT"
+    private string Initials
+    {
+        get
+        {
+            var parts = fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 0) return "U";
+            if (parts.Length == 1) return parts[0][..1].ToUpper();
+            return (parts[0][..1] + parts[^1][..1]).ToUpper();
+        }
+    }
+
+    // ProtectedLocalStorage chỉ dùng được sau khi render xong
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        var name = await AuthService.GetCurrentUserNameAsync();
+        if (!string.IsNullOrWhiteSpace(name))
+        {
+            fullName = name;
+            StateHasChanged();
+        }
+    }
+
     private readonly List<PaymentItem> PaymentList = new()
 {
 new()

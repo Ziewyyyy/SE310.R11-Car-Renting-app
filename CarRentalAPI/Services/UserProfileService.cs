@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
 using System.Linq;
@@ -25,7 +26,7 @@ public sealed class UserProfileService : IUserProfileService
         var user = await _repository.FindByIdAsync(userId);
         if (user is null)
         {
-            return new UserProfileResult((int)HttpStatusCode.NotFound, "User not found.");
+            return new UserProfileResult((int)HttpStatusCode.NotFound, "Không tìm thấy người dùng.");
         }
 
         return new UserProfileResult((int)HttpStatusCode.OK, Profile: ToProfile(user));
@@ -40,7 +41,7 @@ public sealed class UserProfileService : IUserProfileService
         {
             return new UserProfileResult(
                 (int)HttpStatusCode.BadRequest,
-                "FullName and Email are required.");
+                "Vui lòng nhập họ tên và email.");
         }
 
         var email = request.Email.Trim().ToLowerInvariant();
@@ -48,25 +49,51 @@ public sealed class UserProfileService : IUserProfileService
         {
             return new UserProfileResult(
                 (int)HttpStatusCode.BadRequest,
-                "Email format is invalid.");
+                "Email không hợp lệ.");
+        }
+
+        var address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim();
+        if (address is { Length: > 255 })
+        {
+            return new UserProfileResult(
+                (int)HttpStatusCode.BadRequest,
+                "Địa chỉ tối đa 255 ký tự.");
+        }
+
+        DateTime? birthDate = null;
+        if (!string.IsNullOrWhiteSpace(request.BirthDate))
+        {
+            if (!DateTime.TryParseExact(request.BirthDate.Trim(), "yyyy-MM-dd",
+                    CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed) ||
+                parsed.Date > DateTime.Today ||
+                parsed.Year < 1900)
+            {
+                return new UserProfileResult(
+                    (int)HttpStatusCode.BadRequest,
+                    "Ngày sinh không hợp lệ.");
+            }
+
+            birthDate = parsed.Date;
         }
 
         var user = await _repository.FindByIdAsync(userId);
         if (user is null)
         {
-            return new UserProfileResult((int)HttpStatusCode.NotFound, "User not found.");
+            return new UserProfileResult((int)HttpStatusCode.NotFound, "Không tìm thấy người dùng.");
         }
 
         if (await _repository.EmailExistsForAnotherUserAsync(email, userId))
         {
             return new UserProfileResult(
                 (int)HttpStatusCode.Conflict,
-                "Email is already registered.");
+                "Email đã được đăng ký.");
         }
 
         user.FullName = request.FullName.Trim();
         user.Email = email;
         user.Phone = request.Phone?.Trim() ?? "";
+        user.DateOfBirth = birthDate;
+        user.Address = address;
         await _repository.SaveChangesAsync();
 
         return new UserProfileResult((int)HttpStatusCode.OK, Profile: ToProfile(user));
@@ -81,20 +108,20 @@ public sealed class UserProfileService : IUserProfileService
         {
             return new UserProfileResult(
                 (int)HttpStatusCode.BadRequest,
-                "CurrentPassword and NewPassword are required.");
+                "Vui lòng nhập mật khẩu hiện tại và mật khẩu mới.");
         }
 
         if (request.NewPassword.Length < 8)
         {
             return new UserProfileResult(
                 (int)HttpStatusCode.BadRequest,
-                "NewPassword must be at least 8 characters.");
+                "Mật khẩu mới phải có ít nhất 8 ký tự.");
         }
 
         var user = await _repository.FindByIdAsync(userId);
         if (user is null)
         {
-            return new UserProfileResult((int)HttpStatusCode.NotFound, "User not found.");
+            return new UserProfileResult((int)HttpStatusCode.NotFound, "Không tìm thấy người dùng.");
         }
 
         var verification = _passwordHasher.VerifyHashedPassword(
@@ -105,7 +132,7 @@ public sealed class UserProfileService : IUserProfileService
         {
             return new UserProfileResult(
                 (int)HttpStatusCode.BadRequest,
-                "Current password is incorrect.");
+                "Mật khẩu hiện tại không đúng.");
         }
 
         user.PasswordHash = _passwordHasher.HashPassword(user, request.NewPassword);
@@ -113,7 +140,7 @@ public sealed class UserProfileService : IUserProfileService
 
         return new UserProfileResult(
             (int)HttpStatusCode.OK,
-            "Password changed successfully.");
+            "Đổi mật khẩu thành công.");
     }
 
     public async Task<UserProfileResult> GetAllAsync(string? role, string? keyword)
@@ -131,6 +158,8 @@ public sealed class UserProfileService : IUserProfileService
             user.FullName,
             user.Email,
             user.Phone,
-            user.Role);
+            user.Role,
+            user.DateOfBirth?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            user.Address);
     }
 }

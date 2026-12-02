@@ -3,8 +3,8 @@
 @using CarRentalFE.Components.Layout
 @layout EmptyLayout
 @using CarRentalFE.Services
+@using CarRentalFE.Models.Auth
 @inject AuthService AuthService
-@inject NavigationManager Navigation
 @inject NavigationManager Navigation
 
 <PageTitle>Thông tin cá nhân - RENTO</PageTitle>
@@ -24,21 +24,20 @@
         </nav>
 
         <div class="header-user">
-            <span class="avatar">NT</span>
+            <span class="avatar">@Initials</span>
             <div>
-                <strong>@SavedFullName</strong>
+                <strong>@DisplayName</strong>
                 <small>Tài khoản của tôi</small>
             </div>
-            <span>⌄</span>
         </div>
     </header>
 
     <div class="rento-body">
         <aside class="rento-sidebar">
             <div class="sidebar-profile">
-                <span class="avatar">NT</span>
+                <span class="avatar">@Initials</span>
                 <div>
-                    <strong>@SavedFullName</strong>
+                    <strong>@DisplayName</strong>
                     <small>Thành viên Bạc</small>
                 </div>
             </div>
@@ -72,7 +71,7 @@
                 <section class="account-panel account-profile">
                     <div class="account-profile-layout">
                         <div class="account-avatar-wrapper">
-                            <div class="account-avatar">NT</div>
+                            <div class="account-avatar">@Initials</div>
                             <button type="button" class="account-avatar-add"
                                 title="Chức năng đổi ảnh chưa được kết nối">
                                 +
@@ -93,7 +92,7 @@
 
                                 <div class="account-field">
                                     <label>Email</label>
-                                    <input type="email" @bind="Email" @bind:event="oninput" />
+                                    <input type="email" value="@Email" readonly title="Email dùng để đăng nhập nên không thể thay đổi tại đây." />
                                 </div>
 
                                 <div class="account-field">
@@ -113,11 +112,12 @@
                             }
 
                             <div class="account-actions">
-                                <button type="button" class="account-save" @onclick="SaveProfile">
-                                    Lưu thay đổi
+                                <button type="button" class="account-save" @onclick="SaveProfile" disabled="@isSavingProfile">
+                                    @(isSavingProfile ? "Đang lưu..." : "Lưu thay đổi")
                                 </button>
 
-                                <button type="button" class="account-cancel" @onclick="CancelChanges">
+                                <button type="button" class="account-cancel" @onclick="CancelChanges"
+                                    disabled="@isSavingProfile">
                                     Hủy
                                 </button>
                             </div>
@@ -149,8 +149,9 @@
                         </div>
                     </div>
 
-                    <button type="button" class="account-change-password" @onclick="ChangePassword">
-                        Đổi mật khẩu
+                    <button type="button" class="account-change-password" @onclick="ChangePassword"
+                        disabled="@isChangingPassword">
+                        @(isChangingPassword ? "Đang xử lý..." : "Đổi mật khẩu")
                     </button>
 
                     @if (!string.IsNullOrEmpty(PasswordMessage))
@@ -183,20 +184,69 @@
 </div>
 
 @code {
-    private string SavedFullName = "Nguyễn Minh Tú";
+    private string DisplayName => string.IsNullOrWhiteSpace(SavedFullName) ? "Tài khoản" : SavedFullName;
 
-    private string FullName = "Nguyễn Minh Tú";
-    private string Phone = "0908 123 456";
-    private string Email = "minhtu@gmail.com";
-    private string BirthDate = "18/09/1992";
-    private string Address = "25 Nguyễn Huệ, Quận 1, TP.HCM";
+    // Lấy chữ cái đầu của từ đầu và từ cuối: "Nguyễn Minh Tú" -> "NT"
+    private string Initials
+    {
+        get
+        {
+            var parts = SavedFullName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 0) return "U";
+            if (parts.Length == 1) return parts[0][..1].ToUpper();
+            return (parts[0][..1] + parts[^1][..1]).ToUpper();
+        }
+    }
 
-    private string SavedPhone = "0908 123 456";
-    private string SavedEmail = "minhtu@gmail.com";
-    private string SavedBirthDate = "18/09/1992";
-    private string SavedAddress = "25 Nguyễn Huệ, Quận 1, TP.HCM";
+    // ProtectedLocalStorage chỉ dùng được sau khi render xong
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        // 1) Hiện ngay dữ liệu đã lưu trong phiên đăng nhập
+        var user = await AuthService.GetCurrentUserAsync();
+        if (user is not null)
+        {
+            SavedFullName = FullName = user.FullName;
+            SavedEmail = Email = user.Email;
+            SavedPhone = Phone = user.Phone;
+            StateHasChanged();
+        }
+
+        // 2) Lấy hồ sơ mới nhất từ server (có thêm ngày sinh, địa chỉ)
+        var profile = await AuthService.GetProfileAsync();
+        if (profile is not null)
+        {
+            SavedFullName = FullName = profile.FullName;
+            SavedEmail = Email = profile.Email;
+            SavedPhone = Phone = profile.Phone;
+            SavedBirthDate = BirthDate =
+                DateTime.TryParseExact(profile.BirthDate, "yyyy-MM-dd",
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.None, out var dob)
+                    ? dob.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)
+                    : "";
+            SavedAddress = Address = profile.Address ?? "";
+            StateHasChanged();
+        }
+    }
+
+    private string SavedFullName = "";
+
+    private string FullName = "";
+    private string Phone = "";
+    private string Email = "";
+    private string BirthDate = "";
+    private string Address = "";
+
+    private string SavedPhone = "";
+    private string SavedEmail = "";
+    private string SavedBirthDate = "";
+    private string SavedAddress = "";
 
     private string ProfileMessage = "";
+    private bool isSavingProfile;
+    private bool isChangingPassword;
 
     private string CurrentPassword = "";
     private string NewPassword = "";
@@ -209,30 +259,85 @@
     private bool NotifyPromotions = false;
     private bool NotifyPickup = true;
 
-    private void SaveProfile()
+    private async Task SaveProfile()
     {
-        if (string.IsNullOrWhiteSpace(FullName) ||
-        string.IsNullOrWhiteSpace(Phone) ||
-        string.IsNullOrWhiteSpace(Email))
+        ProfileMessage = "";
+
+        var name = FullName.Trim();
+        var phone = Phone.Trim();
+
+        if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(phone))
         {
-            ProfileMessage = "Vui lòng nhập đầy đủ họ tên, số điện thoại và email.";
+            ProfileMessage = "Vui lòng nhập đầy đủ họ tên và số điện thoại.";
             return;
         }
 
-        if (!System.Net.Mail.MailAddress.TryCreate(Email, out var mail) ||
-        mail.Address != Email)
+        if (!System.Text.RegularExpressions.Regex.IsMatch(phone, @"^\+?[0-9 .\-]{9,15}$"))
         {
-            ProfileMessage = "Email không hợp lệ.";
+            ProfileMessage = "Số điện thoại không hợp lệ.";
             return;
         }
 
-        SavedFullName = FullName.Trim();
-        SavedPhone = Phone.Trim();
-        SavedEmail = Email.Trim();
-        SavedBirthDate = BirthDate.Trim();
-        SavedAddress = Address.Trim();
+        if (string.IsNullOrWhiteSpace(Email))
+        {
+            ProfileMessage = "Không lấy được email tài khoản. Vui lòng đăng nhập lại.";
+            return;
+        }
 
-        ProfileMessage = "Đã lưu thay đổi trong phiên demo.";
+        string? birthDateIso = null;
+        var birthDateText = "";
+        if (!string.IsNullOrWhiteSpace(BirthDate))
+        {
+            if (!DateTime.TryParseExact(BirthDate.Trim(), "dd/MM/yyyy",
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.None, out var parsed)
+                || parsed.Date > DateTime.Today
+                || parsed.Year < 1900)
+            {
+                ProfileMessage = "Ngày sinh không hợp lệ (định dạng dd/MM/yyyy).";
+                return;
+            }
+
+            birthDateIso = parsed.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            birthDateText = parsed.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        var address = Address.Trim();
+        if (address.Length > 255)
+        {
+            ProfileMessage = "Địa chỉ tối đa 255 ký tự.";
+            return;
+        }
+
+        isSavingProfile = true;
+        try
+        {
+            // API yêu cầu gửi kèm Email; email giữ nguyên vì ô này chỉ đọc
+            var result = await AuthService.UpdateProfileAsync(new UpdateProfileRequest
+            {
+                FullName = name,
+                Email = Email.Trim(),
+                Phone = phone,
+                BirthDate = birthDateIso,
+                Address = address.Length == 0 ? null : address
+            });
+
+            if (!result.Success)
+            {
+                ProfileMessage = result.Message;
+                return;
+            }
+
+            SavedFullName = FullName = name;
+            SavedPhone = Phone = phone;
+            SavedBirthDate = BirthDate = birthDateText;
+            SavedAddress = Address = address;
+            ProfileMessage = result.Message;
+        }
+        finally
+        {
+            isSavingProfile = false;
+        }
     }
 
     private void CancelChanges()
@@ -246,8 +351,10 @@
         ProfileMessage = "";
     }
 
-    private void ChangePassword()
+    private async Task ChangePassword()
     {
+        PasswordMessage = "";
+
         if (string.IsNullOrWhiteSpace(CurrentPassword))
         {
             PasswordMessage = "Vui lòng nhập mật khẩu hiện tại.";
@@ -260,11 +367,33 @@
             return;
         }
 
-        PasswordMessage =
-        "Đã kiểm tra dữ liệu mẫu. Cần kết nối API để đổi mật khẩu thực sự.";
+        if (NewPassword == CurrentPassword)
+        {
+            PasswordMessage = "Mật khẩu mới phải khác mật khẩu hiện tại.";
+            return;
+        }
 
-        CurrentPassword = "";
-        NewPassword = "";
+        isChangingPassword = true;
+        try
+        {
+            var result = await AuthService.ChangePasswordAsync(new ChangePasswordRequest
+            {
+                CurrentPassword = CurrentPassword,
+                NewPassword = NewPassword
+            });
+
+            PasswordMessage = result.Message;
+
+            if (result.Success)
+            {
+                CurrentPassword = "";
+                NewPassword = "";
+            }
+        }
+        finally
+        {
+            isChangingPassword = false;
+        }
     }
 
     private async Task Logout()

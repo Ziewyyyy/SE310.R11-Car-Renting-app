@@ -1,3 +1,6 @@
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+
 namespace CarRentalAPI.Models;
 
 public class User
@@ -8,6 +11,12 @@ public class User
     public string PasswordHash { get; set; } = "";
     public string Phone { get; set; } = "";
     public string Role { get; set; } = "Customer";
+
+    [Column(TypeName = "date")]
+    public DateTime? DateOfBirth { get; set; }
+
+    [MaxLength(255)]
+    public string? Address { get; set; }
 
     public bool EmailConfirmed { get; set; }
     public string? EmailConfirmationTokenHash { get; set; }

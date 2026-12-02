@@ -27,21 +27,20 @@
         </nav>
 
         <div class="header-user">
-            <span class="avatar">NT</span>
+            <span class="avatar">@Initials</span>
             <div>
-                <strong>Nguyễn Minh Tú</strong>
+                <strong>@DisplayName</strong>
                 <small>Tài khoản của tôi</small>
             </div>
-            <span>⌄</span>
         </div>
     </header>
 
     <div class="rento-body">
         <aside class="rento-sidebar">
             <div class="sidebar-profile">
-                <span class="avatar">NT</span>
+                <span class="avatar">@Initials</span>
                 <div>
-                    <strong>Nguyễn Minh Tú</strong>
+                    <strong>@DisplayName</strong>
                     <small>Thành viên Bạc</small>
                 </div>
             </div>
@@ -129,7 +128,8 @@
             <div class="rento-tabs">
                 @foreach (var tab in StatusTabs)
                 {
-                    <button class="@(SelectedStatus == tab ? "active" : "")" @onclick="() => SelectStatus(tab)">@tab</button>
+                    <button class="@(SelectedStatus == tab ? "active" : "")"
+                        @onclick="() => SelectStatus(tab)">@tab</button>
                 }
             </div>
 
@@ -239,14 +239,20 @@
 
     private readonly string[] StatusTabs =
     {
-        "Tất cả", "Chờ xác nhận", "Sắp nhận xe",
-        "Đang thuê", "Hoàn thành", "Đã hủy"
-    };
+"Tất cả", "Chờ xác nhận", "Sắp nhận xe",
+"Đang thuê", "Hoàn thành", "Đã hủy"
+};
 
     // ProtectedLocalStorage chỉ dùng được sau khi render xong
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender) return;
+
+        // Lấy họ tên người dùng cho header và sidebar
+        var name = await AuthService.GetCurrentUserNameAsync();
+        if (!string.IsNullOrWhiteSpace(name))
+            fullName = name;
+
         await LoadBookingsAsync();
         loading = false;
         StateHasChanged();
@@ -300,20 +306,20 @@
     private string ImageUrl(string? path)
     {
         if (string.IsNullOrWhiteSpace(path)) return "";
-        if (path.StartsWith("data:")) return path;               // ảnh lưu dạng base64
+        if (path.StartsWith("data:")) return path; // ảnh lưu dạng base64
         if (Uri.TryCreate(path, UriKind.Absolute, out var abs)) return abs.ToString();
         var baseUrl = Configuration["Api:BaseUrl"] ?? "http://localhost:5110/";
         return new Uri(new Uri(baseUrl), path.TrimStart('/')).ToString();
     }
 
     private IEnumerable<BookingItem> FilteredBookings =>
-        Bookings.Where(b =>
-            (SelectedStatus == "Tất cả" || b.Status == SelectedStatus)
-            && (string.IsNullOrWhiteSpace(SearchText)
-                || b.Id.Contains(SearchText, StringComparison.OrdinalIgnoreCase)
-                || b.CarName.Contains(SearchText, StringComparison.OrdinalIgnoreCase))
-            && (!FromDate.HasValue || b.StartDate.Date >= FromDate.Value.Date)
-            && (!ToDate.HasValue || b.StartDate.Date <= ToDate.Value.Date));
+    Bookings.Where(b =>
+    (SelectedStatus == "Tất cả" || b.Status == SelectedStatus)
+    && (string.IsNullOrWhiteSpace(SearchText)
+    || b.Id.Contains(SearchText, StringComparison.OrdinalIgnoreCase)
+    || b.CarName.Contains(SearchText, StringComparison.OrdinalIgnoreCase))
+    && (!FromDate.HasValue || b.StartDate.Date >= FromDate.Value.Date)
+    && (!ToDate.HasValue || b.StartDate.Date <= ToDate.Value.Date));
 
     private void SelectStatus(string status) => SelectedStatus = status;
     private void ToggleDateFilter() => ShowDateFilter = !ShowDateFilter;
@@ -341,5 +347,21 @@
 
         // Chuyển về trang đăng nhập và tải lại ứng dụng
         Navigation.NavigateTo("/login", forceLoad: true);
+    }
+
+    private string fullName = "";
+
+    private string DisplayName => string.IsNullOrWhiteSpace(fullName) ? "Tài khoản" : fullName;
+
+    // Lấy chữ cái đầu của từ đầu và từ cuối: "Nguyễn Minh Tú" -> "NT"
+    private string Initials
+    {
+        get
+        {
+            var parts = fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 0) return "U";
+            if (parts.Length == 1) return parts[0][..1].ToUpper();
+            return (parts[0][..1] + parts[^1][..1]).ToUpper();
+        }
     }
 }

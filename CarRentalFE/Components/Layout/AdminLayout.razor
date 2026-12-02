@@ -1,5 +1,8 @@
 @inherits LayoutComponentBase
 @using Microsoft.AspNetCore.Components
+@using CarRentalFE.Services
+@implements IDisposable
+@inject AuthService Auth
 
 <div class="admin-shell">
     <aside class="admin-sidebar @(sidebarCollapsed ? "is-collapsed" : "")">
@@ -50,8 +53,8 @@
                 </label>
                 <button class="top-icon-button" type="button" title="Thông báo">♧<i></i></button>
                 <button class="admin-user-button" type="button">
-                    <span class="admin-avatar">HM</span>
-                    <span class="admin-user-copy"><strong>Hoàng Minh</strong><small>Quản trị viên</small></span>
+                    <span class="admin-avatar">@userInitials</span>
+                    <span class="admin-user-copy"><strong>@userName</strong><small>@userRole</small></span>
                     <span class="user-chevron">⌄</span>
                 </button>
             </div>
@@ -65,6 +68,39 @@
 
 @code {
     private bool sidebarCollapsed;
+    private string userName = "";
+    private string userInitials = "?";
+    private string userRole = "";
+
+    protected override void OnInitialized() => AuthService.SessionChanged += OnSessionChanged;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await LoadUserAsync();
+    }
+
+    private async void OnSessionChanged() => await InvokeAsync(LoadUserAsync);
+
+    private async Task LoadUserAsync()
+    {
+        var user = await Auth.GetCurrentUserAsync();
+        if (user is null) return;
+
+        userName = user.FullName;
+        var parts = user.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        userInitials = parts.Length == 0 ? "?"
+            : parts.Length == 1 ? parts[0][..1].ToUpperInvariant()
+            : (parts[0][..1] + parts[^1][..1]).ToUpperInvariant();
+        userRole = user.Role switch
+        {
+            "Admin" => "Quản trị viên",
+            "Staff" => "Nhân viên",
+            _ => user.Role
+        };
+        StateHasChanged();
+    }
+
+    public void Dispose() => AuthService.SessionChanged -= OnSessionChanged;
 
     private void ToggleSidebar()
     {

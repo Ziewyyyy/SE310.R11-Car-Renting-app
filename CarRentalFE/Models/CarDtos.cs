@@ -98,6 +98,7 @@ public class CarQuery
 }
 
 // Body gửi POST/PUT /cars
+
 public class CarSaveRequest
 {
     public string Name { get; set; } = "";
@@ -110,6 +111,9 @@ public class CarSaveRequest
     public string? Status { get; set; } = "Available";
     public Guid BrandId { get; set; }
     public Guid CategoryId { get; set; }
+
+    // MỚI: Danh sách nhiều ảnh của xe
+    public List<CarImageItem>? Images { get; set; }
 }
 
 // Body gửi POST/PUT /car-brands và /car-categories

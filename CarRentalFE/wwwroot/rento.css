@@ -197,7 +197,7 @@ body {
     min-height: 68px;
 }
 
-.user-stat-card {
+.user-stat-icon {
     width: 44px;
     height: 44px;
     min-width: 44px;
@@ -209,7 +209,7 @@ body {
     border-radius: 10px;
 }
 
-.stat-icon svg {
+.user-stat-icon svg {
     width: 23px;
     height: 23px;
     fill: none;

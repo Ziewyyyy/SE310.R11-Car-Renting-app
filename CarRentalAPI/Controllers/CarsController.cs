@@ -29,7 +29,7 @@ public record CarListItemDto(
 
 public record CarUpsertDto(
     string Name, string LicensePlate, int ManufactureYear, decimal PricePerDay,
-    string Color, int Seats, int Mileage, string? Status, Guid BrandId, Guid CategoryId);
+    string Color, int Seats, int Mileage, string? Status, Guid BrandId, Guid CategoryId, List<CarImageDto>? Images = null);
 
 public record CarStatusDto(string Status);
 public record CarImageDto(string Url, bool IsPrimary);
@@ -152,6 +152,7 @@ public class CarsController : ControllerBase
             CategoryId = dto.CategoryId
         };
         _db.Cars.Add(car);
+        if (dto.Images != null) AddImages(car.Id, dto.Images);
         await _db.SaveChangesAsync();
         return Created($"/cars/{car.Id}", new { car.Id });
     }
@@ -171,6 +172,12 @@ public class CarsController : ControllerBase
         car.Color = dto.Color; car.Seats = dto.Seats; car.Mileage = dto.Mileage;
         car.BrandId = dto.BrandId; car.CategoryId = dto.CategoryId;
         if (!string.IsNullOrWhiteSpace(dto.Status)) car.Status = dto.Status;
+        if (dto.Images != null)
+        {
+            var oldImages = await _db.CarImages.Where(i => i.CarId == id).ToListAsync();
+            _db.CarImages.RemoveRange(oldImages);
+            AddImages(id, dto.Images);
+        }
         await _db.SaveChangesAsync();
         return NoContent();
     }
@@ -222,10 +229,11 @@ public class CarsController : ControllerBase
         if (string.IsNullOrWhiteSpace(dto.Url)) return BadRequest(new { message = "Url ảnh không được trống." });
         if (!await _db.Cars.AnyAsync(c => c.Id == id)) return NotFound(new { message = "Không tìm thấy xe." });
 
-        if (dto.IsPrimary)
+        if (dto.IsPrimary || !await _db.CarImages.AnyAsync(i => i.CarId == id && i.IsPrimary))
         {
             var old = await _db.CarImages.Where(i => i.CarId == id && i.IsPrimary).ToListAsync();
             old.ForEach(i => i.IsPrimary = false);
+            dto = dto with { IsPrimary = true };
         }
         var img = new CarImage { CarId = id, Url = dto.Url.Trim(), IsPrimary = dto.IsPrimary };
         _db.CarImages.Add(img);
@@ -240,12 +248,27 @@ public class CarsController : ControllerBase
         var img = await _db.CarImages.FirstOrDefaultAsync(i => i.Id == imageId && i.CarId == id);
         if (img == null) return NotFound(new { message = "Không tìm thấy ảnh." });
         _db.CarImages.Remove(img);
+        if (img.IsPrimary)
+        {
+            var next = await _db.CarImages.Where(i => i.CarId == id && i.Id != imageId).OrderBy(i => i.Id).FirstOrDefaultAsync();
+            if (next != null) next.IsPrimary = true;
+        }
         await _db.SaveChangesAsync();
         return NoContent();
     }
 
+    private void AddImages(Guid carId, List<CarImageDto> images)
+    {
+        var primary = images.FindIndex(i => i.IsPrimary);
+        if (primary < 0) primary = 0;
+        for (int i = 0; i < images.Count; i++)
+            _db.CarImages.Add(new CarImage { CarId = carId, Url = images[i].Url.Trim(), IsPrimary = i == primary });
+    }
+
     private async Task<string?> Validate(CarUpsertDto d, Guid? selfId)
     {
+        if (d.Images != null && (d.Images.Count > 10 || d.Images.Any(i => i == null || string.IsNullOrWhiteSpace(i.Url))))
+            return "Tối đa 10 ảnh và đường dẫn ảnh không được trống.";
         if (string.IsNullOrWhiteSpace(d.Name)) return "Tên xe không được trống.";
         if (string.IsNullOrWhiteSpace(d.LicensePlate)) return "Biển số không được trống.";
         if (d.PricePerDay <= 0) return "Giá thuê/ngày phải lớn hơn 0.";

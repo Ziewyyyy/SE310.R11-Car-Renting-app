@@ -390,6 +390,9 @@
         if (string.IsNullOrWhiteSpace(path))
             return "";
 
+        if (path.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase))
+            return path;
+
         if (Uri.TryCreate(path, UriKind.Absolute, out var absolute))
             return absolute.ToString();
 

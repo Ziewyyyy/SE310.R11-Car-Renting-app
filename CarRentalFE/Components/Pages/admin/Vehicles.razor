@@ -199,10 +199,19 @@
                             <option value="Inactive">Ngừng hoạt động</option>
                         </select>
                     </label>
-                    <label class="wide">Link ảnh bìa (tùy chọn)
+                    <div class="wide">
+                        <label>Thêm ảnh xe bằng đường dẫn</label>
                         <input @bind="ImageUrl" placeholder="https://..." />
-                        <small>Dán đường dẫn ảnh đã có trên mạng. Chức năng tải tệp lên chưa có trong API.</small>
-                    </label>
+                        <button type="button" disabled="@Saving" @onclick="AddImage">Thêm ảnh</button>
+                        @foreach (var image in Form.Images!)
+                        {
+                            <div @key="image" style="display:flex;align-items:center;gap:8px;margin:8px 0">
+                                <img src="@image.Url" alt="Ảnh xe" style="width:100px;height:65px;object-fit:cover" />
+                                <button type="button" disabled="@Saving" @onclick="() => SetPrimary(image)">@(image.IsPrimary ? "Ảnh đại diện" : "Chọn đại diện")</button>
+                                <button type="button" disabled="@Saving" @onclick="() => RemoveImage(image)">Xóa</button>
+                            </div>
+                        }
+                    </div>
                 </div>
             </div>
             <div class="veh-modal-foot">
@@ -354,6 +363,7 @@
             BrandId = Brands.FirstOrDefault()?.Id ?? Guid.Empty,
             CategoryId = Categories.FirstOrDefault()?.Id ?? Guid.Empty
         };
+        Form.Images = new();
         ImageUrl = "";
         FormError = null;
         ShowVehicleModal = true;
@@ -372,10 +382,25 @@
             PricePerDay = d.Car.PricePerDay, Color = d.Car.Color, Seats = d.Car.Seats, Mileage = d.Car.Mileage,
             Status = d.Car.Status, BrandId = d.Car.Brand.Id, CategoryId = d.Car.Category.Id
         };
+        Form.Images = d.Images;
+        NormalizeImages();
         ImageUrl = "";
         FormError = null;
         ShowVehicleModal = true;
     }
+
+    private void AddImage() => AddImageCore();
+    private bool AddImageCore()
+    {
+        if (Form.Images!.Count >= 10) { FormError = "Tối đa 10 ảnh."; return false; }
+        if (!Uri.TryCreate(ImageUrl.Trim(), UriKind.Absolute, out var uri) || (uri.Scheme != "http" && uri.Scheme != "https"))
+        { FormError = "Đường dẫn ảnh phải là HTTP hoặc HTTPS."; return false; }
+        Form.Images.Add(new CarImageItem { Url = ImageUrl.Trim() });
+        ImageUrl = ""; FormError = null; NormalizeImages(); return true;
+    }
+    private void NormalizeImages() { if (Form.Images!.Count > 0) SetPrimary(Form.Images.FirstOrDefault(i => i.IsPrimary) ?? Form.Images[0]); }
+    private void SetPrimary(CarImageItem image) { foreach (var i in Form.Images!) i.IsPrimary = i == image; }
+    private void RemoveImage(CarImageItem image) { Form.Images!.Remove(image); NormalizeImages(); }
 
     private void CloseVehicleModal() => ShowVehicleModal = false;
 
@@ -386,6 +411,7 @@
         if (Form.BrandId == Guid.Empty || Form.CategoryId == Guid.Empty)
         { FormError = "Vui lòng chọn hãng xe và loại xe."; return; }
 
+        if (!string.IsNullOrWhiteSpace(ImageUrl) && !AddImageCore()) return;
         Saving = true;
         FormError = null;
         try
@@ -403,8 +429,7 @@
                 if (!ok) { FormError = err; Saving = false; return; }
             }
 
-            if (carId != null && !string.IsNullOrWhiteSpace(ImageUrl))
-                await Api.AddCarImageAsync(carId.Value, ImageUrl.Trim(), true);
+
 
             ShowVehicleModal = false;
             Flash(EditingCarId == null ? "Đã thêm xe mới." : "Đã lưu thông tin xe.");

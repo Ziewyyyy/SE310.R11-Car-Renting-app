@@ -293,20 +293,18 @@
 
                     <div class="cars-modal-field cars-image-field">
                         <label>Ảnh phương tiện</label>
-                        <InputFile class="cars-file-input" accept="image/*" OnChange="OnImageSelected" />
-                        @if (!string.IsNullOrEmpty(imagePreview))
-                        {
-                            <div class="cars-image-preview">
-                                <img src="@imagePreview" alt="Ảnh xe xem trước" />
-                                <button type="button" class="cars-remove-image" @onclick="RemoveImage">×</button>
-                            </div>
-                        }
-                        else
-                        {
-                            <div class="cars-upload-placeholder">
-                                <span>＋</span><strong>Chọn ảnh xe</strong><small>PNG, JPG hoặc WEBP</small>
-                            </div>
-                        }
+                        <InputFile class="cars-file-input" accept="image/jpeg,image/png,image/webp" multiple OnChange="OnImageSelected" disabled="@saving" />
+                        <small>Tối đa 10 ảnh, mỗi ảnh tối đa 1MB.</small>
+                        <div style="display:flex;flex-wrap:wrap;gap:12px">
+                            @foreach (var image in form.Images)
+                            {
+                                <div @key="image" style="width:140px">
+                                    <img src="@image.Url" alt="Ảnh xe" style="width:140px;height:90px;object-fit:cover" />
+                                    <button type="button" disabled="@saving" @onclick="() => SetPrimary(image)">@(image.IsPrimary ? "Ảnh đại diện" : "Chọn đại diện")</button>
+                                    <button type="button" disabled="@saving" @onclick="() => RemoveImage(image)">Xóa</button>
+                                </div>
+                            }
+                        </div>
                     </div>
                 </div>
 
@@ -425,7 +423,7 @@
     private Guid? editingId;
     private CarForm form = new();
     private CarListItem? carToDelete;
-    private string? imagePreview;   // data URI (hiển thị + gửi lên API)
+
 
     private int TotalPages => Math.Max(1, (int)Math.Ceiling(total / (double)PageSize));
 
@@ -487,11 +485,10 @@
     {
         editingId = null;
         form = new CarForm();
-        imagePreview = null;
         showModal = true;
     }
 
-    private void OpenEditModal(CarListItem c)
+    private async Task OpenEditModal(CarListItem c)
     {
         editingId = c.Id;
         form = new CarForm
@@ -500,11 +497,16 @@
             PricePerDay = c.PricePerDay, Color = c.Color, Seats = c.Seats, Mileage = c.Mileage,
             Status = c.Status, BrandId = c.BrandId, CategoryId = c.CategoryId
         };
-        imagePreview = null;   // chỉ có giá trị khi người dùng chọn ảnh mới
+        try
+        {
+            form.Images = await Http.GetFromJsonAsync<List<GalleryImage>>($"cars/{c.Id}/images") ?? new();
+            NormalizeImages();
+        }
+        catch (Exception ex) { notice = "Không tải được ảnh: " + ex.Message; return; }
         showModal = true;
     }
 
-    private void CloseModal() { showModal = false; imagePreview = null; }
+    private void CloseModal() { showModal = false; }
 
     private async Task SaveCar()
     {
@@ -528,23 +530,9 @@
                 if (!resp.IsSuccessStatusCode) { notice = await ReadError(resp); return; }
             }
 
-            if (!string.IsNullOrEmpty(imagePreview))
-            {
-                var imgResp = await Http.PostAsJsonAsync($"cars/{carId}/images",
-                    new { url = imagePreview, isPrimary = true });
-                if (!imgResp.IsSuccessStatusCode)
-                {
-                    notice = "Đã lưu xe nhưng thêm ảnh lỗi: " + await ReadError(imgResp);
-                    showModal = false;
-                    await LoadCarsAsync();
-                    return;
-                }
-            }
-
             notice = editingId == null ? "Đã thêm xe mới." : "Đã cập nhật xe.";
             showModal = false;
-            imagePreview = null;
-            await LoadCarsAsync();
+                await LoadCarsAsync();
         }
         catch (Exception ex) { notice = "Lỗi kết nối API: " + ex.Message; }
         finally { saving = false; }
@@ -662,20 +650,30 @@
     // ---------- Ảnh ----------
     private async Task OnImageSelected(InputFileChangeEventArgs e)
     {
-        var file = e.File;
-        if (file == null) return;
-
-        var allowed = new[] { "image/jpeg", "image/png", "image/webp" };
-        if (!allowed.Contains(file.ContentType)) { notice = "Vui lòng chọn ảnh JPG, PNG hoặc WEBP."; return; }
-        if (file.Size > 5 * 1024 * 1024) { notice = "Ảnh không được vượt quá 5MB."; return; }
-
-        using var stream = file.OpenReadStream(5 * 1024 * 1024);
-        using var ms = new MemoryStream();
-        await stream.CopyToAsync(ms);
-        imagePreview = $"data:{file.ContentType};base64,{Convert.ToBase64String(ms.ToArray())}";
+        if (e.FileCount + form.Images.Count > 10) { notice = "Tối đa 10 ảnh."; return; }
+        try
+        {
+            foreach (var file in e.GetMultipleFiles(10))
+            {
+                if (!new[] { "image/jpeg", "image/png", "image/webp" }.Contains(file.ContentType) || file.Size > 1024 * 1024)
+                { notice = "Chỉ nhận JPG, PNG, WEBP tối đa 1MB mỗi ảnh."; continue; }
+                using var stream = file.OpenReadStream(1024 * 1024);
+                using var ms = new MemoryStream();
+                await stream.CopyToAsync(ms);
+                form.Images.Add(new GalleryImage { Url = $"data:{file.ContentType};base64,{Convert.ToBase64String(ms.ToArray())}" });
+            }
+        }
+        catch (Exception ex) { notice = "Không đọc được ảnh: " + ex.Message; }
+        NormalizeImages();
     }
-
-    private void RemoveImage() => imagePreview = null;
+    private void NormalizeImages() { if (form.Images.Count > 0) SetPrimary(form.Images.FirstOrDefault(i => i.IsPrimary) ?? form.Images[0]); }
+    private void SetPrimary(GalleryImage image) { foreach (var i in form.Images) i.IsPrimary = i == image; }
+    private void RemoveImage(GalleryImage image) { form.Images.Remove(image); NormalizeImages(); }
+    public sealed class GalleryImage
+    {
+        public string Url { get; set; } = "";
+        public bool IsPrimary { get; set; }
+    }
 
     // ---------- Helpers & models ----------
     private static async Task<string> ReadError(HttpResponseMessage resp)
@@ -703,6 +701,7 @@
 
     private sealed class CarForm
     {
+        public List<GalleryImage> Images { get; set; } = new();
         [Required(ErrorMessage = "Vui lòng nhập tên xe.")]
         public string Name { get; set; } = "";
 

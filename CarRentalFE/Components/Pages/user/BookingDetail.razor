@@ -1,0 +1,184 @@
+@page "/user/bookings/{Id:guid}"
+@rendermode InteractiveServer
+@layout UserLayout
+@using CarRentalFE.Components.Shared
+@using CarRentalFE.Services
+@inject AuthService Auth
+@inject CarApiService Api
+@inject IConfiguration Configuration
+@inject NavigationManager Nav
+
+<PageTitle>Chi tiết đơn thuê | RENTO</PageTitle>
+
+<div class="bd-page">
+    <a class="bd-back" href="/user/profile">← Đơn thuê của tôi</a>
+
+    @if (loading)
+    {
+        <div class="bd-empty">Đang tải thông tin đơn thuê...</div>
+    }
+    else if (booking is null)
+    {
+        <div class="bd-empty">
+            <h2>Không tìm thấy đơn thuê</h2>
+            <p>Đơn thuê không tồn tại hoặc không thuộc tài khoản của bạn.</p>
+            <a class="bd-btn bd-btn-primary" href="/user/profile">Về danh sách đơn thuê</a>
+        </div>
+    }
+    else
+    {
+        <h1>Chi tiết đơn thuê @BookingFormat.Code(booking.Id, booking.CreatedAt)</h1>
+
+        <div class="bd-banner bd-tone-@BookingFormat.StatusTone(booking.Status)">
+            <div>
+                <span class="bd-badge bd-badge-@BookingFormat.StatusTone(booking.Status)">@BookingFormat.StatusText(booking.Status)</span>
+                <b>@BannerTitle</b>
+                <p>@BannerText</p>
+            </div>
+            <Icon Name="clock" Size="38" />
+        </div>
+
+        @if (!IsCancelled)
+        {
+            <div class="bd-timeline">
+                @for (var i = 0; i < steps.Length; i++)
+                {
+                    var done = i < doneCount;
+                    <div class="@(done ? "done" : "")">
+                        <span>@if (done) { <Icon Name="check" Size="15" /> } else { @(i + 1) }</span>
+                        <b>@steps[i]</b>
+                        <small>@(i == 0 ? BookingFormat.DateTimeText(booking.CreatedAt) : done ? "Hoàn tất" : "Đang chờ")</small>
+                    </div>
+                }
+            </div>
+        }
+
+        <div class="bd-grid">
+            <section class="bd-panel">
+                <h3>Thông tin xe &amp; hành trình</h3>
+
+                <div class="bd-car">
+                    @if (!string.IsNullOrWhiteSpace(ImageSrc))
+                    {
+                        <img src="@ImageSrc" alt="@booking.CarName" />
+                    }
+                    else
+                    {
+                        <span class="bd-car-ph"><Icon Name="car" Size="30" /></span>
+                    }
+                    <div>
+                        <b>@booking.CarName</b>
+                        <span>@(string.IsNullOrWhiteSpace(booking.LicensePlate) ? "Chưa có biển số" : "Biển số " + booking.LicensePlate)</span>
+                    </div>
+                </div>
+
+                <div class="bd-schedule">
+                    <div>
+                        <Icon Name="pin" />
+                        <span><small>NHẬN XE</small><b>@BookingFormat.DateTimeText(booking.PickupDate)</b><p>Rento Central — Quận 1, TP.HCM</p></span>
+                    </div>
+                    <div>
+                        <Icon Name="pin" />
+                        <span><small>TRẢ XE</small><b>@BookingFormat.DateTimeText(booking.ReturnDate)</b><p>Cùng địa điểm nhận xe</p></span>
+                    </div>
+                </div>
+
+                <a class="bd-link" href="/user/cars/@booking.CarId">Xem lại thông tin xe →</a>
+            </section>
+
+            <section class="bd-panel">
+                <h3>Chi phí &amp; thanh toán</h3>
+
+                <div class="bd-cost"><span>Tiền thuê xe (@Days ngày)</span><b>@BookingFormat.Money(booking.TotalAmount)</b></div>
+                <div class="bd-cost"><span>Phí dịch vụ</span><b>@BookingFormat.Money(ServiceFee)</b></div>
+                <div class="bd-cost"><span>Đặt cọc hoàn lại</span><b>@BookingFormat.Money(Deposit)</b></div>
+                <div class="bd-total"><span>Tổng dự kiến</span><b>@BookingFormat.Money(booking.TotalAmount + ServiceFee + Deposit)</b></div>
+
+                <div class="bd-pay">
+                    <span class="bd-badge bd-badge-gray">@PaymentBadge</span>
+                    <span>@PaymentNote</span>
+                </div>
+            </section>
+        </div>
+
+        <div class="bd-actions">
+            <div>
+                <b>Bạn cần thay đổi kế hoạch?</b>
+                <p>Yêu cầu hủy miễn phí trước khi đơn được xác nhận.</p>
+            </div>
+            @if (CanCancel)
+            {
+                <a class="bd-btn bd-btn-danger" href="/user/support">Yêu cầu hủy</a>
+            }
+            <a class="bd-btn bd-btn-secondary" href="/user/support">Liên hệ hỗ trợ</a>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    // Khớp với trang BookingConfirm (tạm thời dùng giá trị cố định như thiết kế)
+    private const decimal ServiceFee = 350000;
+    private const decimal Deposit = 15000000;
+
+    private static readonly string[] steps = { "Đã gửi yêu cầu", "RENTO xác nhận", "Thanh toán", "Nhận xe", "Hoàn thành" };
+
+    private MyBookingItem? booking;
+    private bool loading = true;
+
+    private bool IsCancelled => booking?.Status is "Cancelled" or "Canceled";
+    private bool CanCancel => booking?.Status is "Pending" or "Confirmed";
+    private int doneCount => BookingFormat.TimelineStep(booking?.Status);
+    private int Days => booking is null ? 0 : BookingFormat.Days(booking.PickupDate, booking.ReturnDate);
+
+    private string ImageSrc => BookingFormat.ImageUrl(booking?.PrimaryImage,
+        Configuration["Api:BaseUrl"] ?? "http://localhost:5110/");
+
+    private string BannerTitle => booking?.Status switch
+    {
+        "Pending" => "Yêu cầu đang được RENTO kiểm tra",
+        "Confirmed" => "Đơn thuê đã được xác nhận",
+        "Active" or "InProgress" or "Rented" => "Bạn đang trong hành trình",
+        "Completed" => "Chuyến đi đã hoàn thành",
+        "Cancelled" or "Canceled" => "Đơn thuê đã bị hủy",
+        _ => "Đơn thuê của bạn"
+    };
+
+    private string BannerText => booking?.Status switch
+    {
+        "Pending" => "RENTO sẽ phản hồi trong vòng 30 phút.",
+        "Confirmed" => "Vui lòng hoàn tất thanh toán và nhận xe đúng giờ.",
+        "Active" or "InProgress" or "Rented" => "Chúc bạn có chuyến đi an toàn!",
+        "Completed" => "Cảm ơn bạn đã đồng hành cùng RENTO.",
+        "Cancelled" or "Canceled" => "Liên hệ hỗ trợ nếu bạn cần thêm thông tin.",
+        _ => ""
+    };
+
+    private string PaymentBadge => booking?.Status is "Completed" ? "Đã thanh toán" : "Chưa thanh toán";
+    private string PaymentNote => booking?.Status is "Pending"
+        ? "Thanh toán sau khi đơn được xác nhận"
+        : "Xem chi tiết tại mục Thanh toán";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        var customerId = await Auth.GetCurrentUserIdAsync();
+        if (customerId is null)
+        {
+            Nav.NavigateTo("/login", forceLoad: true);
+            return;
+        }
+
+        try
+        {
+            var list = await Api.GetMyBookingsAsync(customerId.Value);
+            booking = list.FirstOrDefault(b => b.Id == Id);
+        }
+        catch { booking = null; }
+
+        loading = false;
+        StateHasChanged();
+    }
+}

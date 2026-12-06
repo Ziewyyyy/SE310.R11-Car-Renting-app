@@ -632,8 +632,8 @@
                 return;
             }
 
-            // Chuyển sang trang đơn thuê của tôi
-            Nav.NavigateTo("/user/profile");
+            // Chuyển sang màn hình "Yêu cầu đặt xe đã được gửi"
+            Nav.NavigateTo($"/booking/success?id={booking?.Id}");
         }
         catch (Exception ex)
         {

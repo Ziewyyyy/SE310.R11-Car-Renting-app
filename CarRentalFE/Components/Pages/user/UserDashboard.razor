@@ -1,0 +1,7 @@
+@page "/user/dashboard"
+@inject NavigationManager Nav
+
+@code {
+    // Theo Figma, "Tổng quan tài khoản" hiển thị cùng màn hình với "Đơn thuê của tôi"
+    protected override void OnInitialized() => Nav.NavigateTo("/user/profile", replace: true);
+}

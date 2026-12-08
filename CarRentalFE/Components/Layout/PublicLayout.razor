@@ -1,5 +1,7 @@
 @inherits LayoutComponentBase
 @using CarRentalFE.Components.Shared
+@using CarRentalFE.Services
+@inject AuthService Auth
 
 <div class="pub">
     <header class="header">
@@ -10,11 +12,20 @@
             <a href="/">Trang chủ</a>
             <a href="/cars">Thuê xe</a>
             <a href="/#huong-dan">Hướng dẫn thuê xe</a>
-            <a href="/support">Hỗ trợ</a>
+            <a href="/user/support">Hỗ trợ</a>
         </nav>
         <div class="header-actions">
-            <a class="btn btn-ghost" href="/login">Đăng nhập</a>
-            <a class="btn btn-primary" href="/register">Đăng ký</a>
+            @if (!string.IsNullOrEmpty(userName))
+            {
+                <a class="btn btn-ghost" href="/user/profile" title="Tài khoản của tôi">
+                    <Icon Name="user" Size="18" /> @userName
+                </a>
+            }
+            else
+            {
+                <a class="btn btn-ghost" href="/login">Đăng nhập</a>
+                <a class="btn btn-primary" href="/register">Đăng ký</a>
+            }
         </div>
     </header>
 
@@ -32,8 +43,8 @@
         </div>
         <div>
             <b>Hỗ trợ</b>
-            <a href="/support">Trung tâm trợ giúp</a>
-            <a href="/contracts">Hợp đồng</a>
+            <a href="/user/support">Trung tâm trợ giúp</a>
+            <a href="/user/contracts">Hợp đồng</a>
         </div>
         <div>
             <b>Liên hệ</b>
@@ -43,3 +54,20 @@
         </div>
     </footer>
 </div>
+
+@code {
+    private string userName = "";
+
+    // ProtectedLocalStorage chỉ dùng được sau lần render đầu tiên
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        var name = await Auth.GetCurrentUserNameAsync();
+        if (!string.IsNullOrWhiteSpace(name))
+        {
+            userName = name;
+            StateHasChanged();
+        }
+    }
+}

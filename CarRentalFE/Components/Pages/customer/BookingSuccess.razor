@@ -1,0 +1,73 @@
+@page "/booking/success"
+@rendermode InteractiveServer
+@layout PublicLayout
+@using CarRentalFE.Components.Shared
+@using CarRentalFE.Services
+@inject AuthService Auth
+@inject CarApiService Api
+@inject NavigationManager Nav
+
+<PageTitle>Đã gửi yêu cầu đặt xe | RENTO</PageTitle>
+
+<main class="confirmation">
+    @if (loading)
+    {
+        <p>Đang tải thông tin đặt xe...</p>
+    }
+    else
+    {
+        <div class="success-icon"><Icon Name="check" Size="42" /></div>
+        <span class="badge badge-amber">Chờ xác nhận</span>
+        <div class="confirm-title">Yêu cầu đặt xe đã được gửi!</div>
+        <p>Cảm ơn bạn đã chọn RENTO. Chúng tôi sẽ xác nhận tình trạng xe và phản hồi trong vòng 30 phút.</p>
+
+        @if (booking is not null)
+        {
+            <div class="confirmation-card">
+                <div><span>Mã đặt xe</span><b>@BookingFormat.Code(booking.Id, booking.CreatedAt)</b></div>
+                <div><span>Xe đã chọn</span><b>@booking.CarName</b></div>
+                <div><span>Thời gian thuê</span><b>@BookingFormat.Date(booking.PickupDate) – @BookingFormat.Date(booking.ReturnDate)</b></div>
+                <div><span>Chi phí dự kiến</span><b>@BookingFormat.Money(booking.TotalAmount)</b></div>
+            </div>
+        }
+
+        <div class="notice">
+            <Icon Name="clock" />
+            <p>Đây là yêu cầu đặt xe, chưa phải xác nhận cuối cùng. Bạn sẽ nhận được thông báo khi nhân viên RENTO phê duyệt.</p>
+        </div>
+
+        <div class="confirm-actions">
+            <a class="btn btn-primary" href="@(booking is null ? "/user/profile" : $"/user/bookings/{booking.Id}")">Xem đơn thuê</a>
+            <a class="btn btn-secondary" href="/">Về trang chủ</a>
+        </div>
+    }
+</main>
+
+@code {
+    [SupplyParameterFromQuery(Name = "id")] public Guid? Id { get; set; }
+
+    private MyBookingItem? booking;
+    private bool loading = true;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        var customerId = await Auth.GetCurrentUserIdAsync();
+        if (customerId is null)
+        {
+            Nav.NavigateTo("/login", forceLoad: true);
+            return;
+        }
+
+        try
+        {
+            var list = await Api.GetMyBookingsAsync(customerId.Value);
+            booking = Id is null ? list.FirstOrDefault() : list.FirstOrDefault(b => b.Id == Id);
+        }
+        catch { /* vẫn hiển thị màn hình thành công, chỉ thiếu thẻ thông tin */ }
+
+        loading = false;
+        StateHasChanged();
+    }
+}

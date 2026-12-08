@@ -3,6 +3,7 @@
 @using CarRentalFE.Services
 @implements IDisposable
 @inject AuthService Auth
+@inject NavigationManager Nav
 
 <div class="admin-shell">
     <aside class="admin-sidebar @(sidebarCollapsed ? "is-collapsed" : "")">
@@ -19,32 +20,31 @@
 
         <nav class="admin-nav">
             <div class="nav-caption">TỔNG QUAN</div>
-            <a class="admin-nav-link active" href="/admin/dashboard">
-                <span class="nav-icon">▦</span><span class="nav-text">Bảng điều khiển</span>
-            </a>
+            <NavLink class="admin-nav-link" href="/admin/dashboard"><span class="nav-icon">▦</span><span class="nav-text">Bảng điều khiển</span></NavLink>
 
             <div class="nav-caption">QUẢN LÝ</div>
-            <a class="admin-nav-link" href="/admin/account-info"><span class="nav-icon">♙</span><span class="nav-text">Tài khoản</span></a>
-            <a class="admin-nav-link" href="/admin/cars"><span class="nav-icon">▣</span><span class="nav-text">Quản lý xe</span><span class="nav-count">128</span></a>
-            <a class="admin-nav-link" href="/admin/rentals"><span class="nav-icon">▤</span><span class="nav-text">Đơn thuê xe</span><span class="nav-count">12</span></a>
-            <a class="admin-nav-link" href="/admin/contracts"><span class="nav-icon">▧</span><span class="nav-text">Trả xe & Hợp đồng</span></a>
-            <a class="admin-nav-link" href="/admin/payments"><span class="nav-icon">▱</span><span class="nav-text">Thanh toán</span></a>
+            <NavLink class="admin-nav-link" href="/admin/account-info"><span class="nav-icon">♙</span><span class="nav-text">Tài khoản</span></NavLink>
+            <NavLink class="admin-nav-link" href="/admin/cars"><span class="nav-icon">▣</span><span class="nav-text">Quản lý xe</span></NavLink>
+            <NavLink class="admin-nav-link" href="/vehicles"><span class="nav-icon">▥</span><span class="nav-text">Loại xe &amp; hãng xe</span></NavLink>
+            <NavLink class="admin-nav-link" href="/admin/rentals"><span class="nav-icon">▤</span><span class="nav-text">Đơn thuê xe</span></NavLink>
+            <NavLink class="admin-nav-link" href="/admin/contracts"><span class="nav-icon">▧</span><span class="nav-text">Trả xe &amp; Hợp đồng</span></NavLink>
+            <NavLink class="admin-nav-link" href="/admin/payments"><span class="nav-icon">▱</span><span class="nav-text">Thanh toán</span></NavLink>
 
             <div class="nav-caption">KHÁCH HÀNG</div>
-            <a class="admin-nav-link" href="/admin/customers"><span class="nav-icon">♙</span><span class="nav-text">Hồ sơ khách hàng</span></a>
-            <a class="admin-nav-link" href="/admin/support"><span class="nav-icon">♧</span><span class="nav-text">Hỗ trợ</span><span class="nav-dot"></span></a>
-            <a class="admin-nav-link" href="/admin/reviews"><span class="nav-icon">☆</span><span class="nav-text">Đánh giá</span></a>
-            <a class="admin-nav-link" href="/admin/notifications"><span class="nav-icon">♧</span><span class="nav-text">Thông báo</span><span class="nav-count">6</span></a>
+            <NavLink class="admin-nav-link" href="/admin/customers"><span class="nav-icon">♙</span><span class="nav-text">Hồ sơ khách hàng</span></NavLink>
+            <NavLink class="admin-nav-link" href="/admin/support"><span class="nav-icon">♧</span><span class="nav-text">Hỗ trợ</span></NavLink>
+            <NavLink class="admin-nav-link" href="/admin/reviews"><span class="nav-icon">☆</span><span class="nav-text">Đánh giá</span></NavLink>
+            <NavLink class="admin-nav-link" href="/admin/notifications"><span class="nav-icon">♧</span><span class="nav-text">Thông báo</span></NavLink>
         </nav>
 
         <div class="admin-sidebar-bottom">
-            <a href="/login" class="sidebar-logout"><span class="nav-icon">⇥</span><span class="nav-text">Đăng xuất</span></a>
+            <a href="javascript:void(0)" class="sidebar-logout" @onclick="Logout"><span class="nav-icon">⇥</span><span class="nav-text">Đăng xuất</span></a>
         </div>
     </aside>
 
     <main class="admin-main">
         <header class="admin-topbar">
-            <div class="admin-breadcrumb"><span>RENTO</span><b>›</b><strong>Bảng điều khiển</strong></div>
+            <div class="admin-breadcrumb"><span>RENTO</span><b>›</b><strong>@PageTitleText</strong></div>
             <div class="admin-top-actions">
                 <label class="admin-search">
                     <span>⌕</span>
@@ -72,7 +72,11 @@
     private string userInitials = "?";
     private string userRole = "";
 
-    protected override void OnInitialized() => AuthService.SessionChanged += OnSessionChanged;
+    protected override void OnInitialized()
+    {
+        AuthService.SessionChanged += OnSessionChanged;
+        Nav.LocationChanged += OnLocationChanged;
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -100,7 +104,44 @@
         StateHasChanged();
     }
 
-    public void Dispose() => AuthService.SessionChanged -= OnSessionChanged;
+    public void Dispose()
+    {
+        AuthService.SessionChanged -= OnSessionChanged;
+        Nav.LocationChanged -= OnLocationChanged;
+    }
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+        => InvokeAsync(StateHasChanged);
+
+    // Tiêu đề breadcrumb theo trang đang mở
+    private string PageTitleText
+    {
+        get
+        {
+            var path = new Uri(Nav.Uri).AbsolutePath.TrimEnd('/').ToLowerInvariant();
+            return path switch
+            {
+                "/admin/dashboard" => "Bảng điều khiển",
+                "/admin/account-info" => "Tài khoản",
+                "/admin/cars" => "Quản lý xe",
+                "/vehicles" => "Loại xe & hãng xe",
+                "/admin/rentals" => "Đơn thuê xe",
+                "/admin/contracts" => "Trả xe & Hợp đồng",
+                "/admin/payments" => "Thanh toán",
+                "/admin/customers" => "Hồ sơ khách hàng",
+                "/admin/support" => "Hỗ trợ",
+                "/admin/reviews" => "Đánh giá",
+                "/admin/notifications" => "Thông báo",
+                _ => "Bảng điều khiển"
+            };
+        }
+    }
+
+    private async Task Logout()
+    {
+        await Auth.LogoutAsync();
+        Nav.NavigateTo("/login", forceLoad: true);
+    }
 
     private void ToggleSidebar()
     {

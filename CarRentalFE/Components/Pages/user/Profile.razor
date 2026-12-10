@@ -210,6 +210,16 @@
     </div>
 </div>
 
+<style>
+    .pm-grid { display: grid; gap: 10px; margin: 12px 0; text-align: left; }
+    .pm-card { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border: 1px solid #dbe3ea; border-radius: 10px; cursor: pointer; color: #07111f; }
+    .pm-card.selected { border-color: #22c1dc; background: #f2fcfe; }
+    .pm-card input { width: auto; accent-color: #22c1dc; }
+    .pm-card small { display: block; margin-top: 6px; color: #7b8794; }
+    .pm-icon { width: 30px; height: 30px; display: grid; place-items: center; font-size: 20px; }
+    .pm-icon.momo { background: #a50064; color: #fff; border-radius: 8px; font-weight: 700; }
+</style>
+
 @if (SelectedBooking is not null)
 {
     <div class="rento-modal-backdrop">
@@ -220,6 +230,40 @@
             <p><b>Thời gian:</b> @SelectedBooking.DateText</p>
             <p><b>Trạng thái:</b> @SelectedBooking.Status</p>
             <p><b>Tổng dự kiến:</b> @SelectedBooking.Price.ToString("N0") ₫</p>
+            @if (SelectedBooking.RawStatus is "Confirmed" or "Active")
+            {
+                var paid = PaidOf(SelectedBooking.BookingId);
+                <p><b>Đã thanh toán:</b> @paid.ToString("N0") ₫</p>
+                var chosen = payments.FirstOrDefault(p => p.BookingId == SelectedBooking.BookingId
+                    && (p.Status == "Success" || (p.Status == "Pending" && p.Method != "VNPay")));
+                @if (chosen?.Status == "Pending")
+                {
+                    <p>Đã chọn phương thức thanh toán. Chờ nhân viên xác nhận đã nhận tiền.</p>
+                }
+                @if (chosen is null && paid < SelectedBooking.Price)
+                {
+                    @if (paid == 0)
+                    {
+                        <label><input type="checkbox" @bind="payFull" /> Trả toàn bộ (bỏ chọn: cọc 20%)</label>
+                    }
+                    <div class="pm-grid">
+                        @foreach (var m in PayMethods)
+                        {
+                            <label class="pm-card @(payMethod == m.Value ? "selected" : "")">
+                                <input type="radio" name="paymethod" checked="@(payMethod == m.Value)" @onchange="() => payMethod = m.Value" />
+                                <span class="pm-icon @(m.Value == "MoMo" ? "momo" : "")">@m.Icon</span>
+                                <span><b>@m.Title</b><small>@m.Note</small></span>
+                            </label>
+                        }
+                    </div>
+                    <button disabled="@paying" @onclick="() => PayAsync(payMethod)">Thanh toán</button>
+                }
+                @if (SelectedBooking.RawStatus == "Confirmed")
+                {
+                    <p>Sau khi thanh toán, hãy đến nhận xe. Nhân viên sẽ xác nhận và lập hợp đồng.</p>
+                }
+            }
+            <p>@payMessage</p>
             <button @onclick="CloseBooking">Đóng</button>
         </div>
     </div>
@@ -275,6 +319,8 @@
                 var (text, css) = StatusInfo(b.Status);
                 return new BookingItem
                 {
+                    BookingId = b.Id,
+                    RawStatus = b.Status,
                     Id = "#" + b.Id.ToString("N")[..8].ToUpper(),
                     CarId = b.CarId.ToString(),
                     CarName = b.CarName,
@@ -286,6 +332,7 @@
                     Image = ImageUrl(b.PrimaryImage)
                 };
             }).ToList();
+            payments = await Api.GetPaymentsAsync(true);
         }
         catch (Exception ex)
         {
@@ -324,11 +371,46 @@
     private void SelectStatus(string status) => SelectedStatus = status;
     private void ToggleDateFilter() => ShowDateFilter = !ShowDateFilter;
     private void ClearDates() { FromDate = null; ToDate = null; }
-    private void ShowBooking(BookingItem booking) => SelectedBooking = booking;
+    private void ShowBooking(BookingItem booking) { SelectedBooking = booking; payMessage = ""; payFull = false; }
+
+    private List<PaymentInfo> payments = new();
+    private bool payFull, paying;
+    private string payMessage = "";
+    private decimal PaidOf(Guid id) => payments.Where(p => p.BookingId == id && p.Status == "Success").Sum(p => p.Amount);
+
+    private string payMethod = "VNPay";
+    private static readonly (string Value, string Icon, string Title, string Note)[] PayMethods =
+    {
+        ("VNPay", "💳", "Thẻ ngân hàng", "Visa, Mastercard, JCB"),
+        ("MoMo", "M", "Ví MoMo", "Thanh toán an toàn qua MoMo"),
+        ("Cash", "💵", "Trả tại chỗ", "Thanh toán khi nhận xe")
+    };
+
+    private async Task PayAsync(string method)
+    {
+        if (SelectedBooking is null || paying) return;
+        if (method == "MoMo") { payMessage = "MoMo chưa được kết nối. Vui lòng chọn cách khác."; return; }
+        paying = true;
+        try
+        {
+            var r = await Api.CreatePaymentAsync(SelectedBooking.BookingId, method, payFull);
+            if (!r.Ok) payMessage = r.Error ?? "Không thể thanh toán.";
+            else if (r.Url != null) Navigation.NavigateTo(r.Url, forceLoad: true);
+            else
+            {
+                payments = await Api.GetPaymentsAsync(true);
+                SelectedBooking = null;
+            }
+        }
+        catch (Exception ex) { payMessage = "Lỗi thanh toán: " + ex.Message; }
+        finally { paying = false; }
+    }
     private void CloseBooking() => SelectedBooking = null;
 
     private class BookingItem
     {
+        public Guid BookingId { get; set; }
+        public string RawStatus { get; set; } = "";
         public string Id { get; set; } = "";
         public string CarName { get; set; } = "";
         public string CarId { get; set; } = "";

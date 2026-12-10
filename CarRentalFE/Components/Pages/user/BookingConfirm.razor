@@ -119,47 +119,6 @@
                             <div class="bk-error">@uploadError</div>
                         }
                     </section>
-
-                    <!-- 3. PHƯƠNG THỨC THANH TOÁN -->
-                    <section class="bk-card">
-                        <h2 class="bk-step">
-                            <span>3</span>
-                            Phương thức thanh toán
-                        </h2>
-
-                        <div class="bk-pay-grid">
-
-                            <label class="bk-pay @(payment == "card" ? "selected" : "")">
-
-                                <input type="radio" name="payment" checked="@(payment == "card")"
-                                    @onchange="@(() => payment = "card")" />
-
-                                <span class="bk-pay-icon">💳</span>
-
-                                <span class="bk-pay-text">
-                                    <b>Thẻ ngân hàng</b>
-                                    <small>Visa, Mastercard, JCB</small>
-                                </span>
-
-                            </label>
-
-                            <label class="bk-pay @(payment == "momo" ? "selected" : "")">
-
-                                <input type="radio" name="payment" checked="@(payment == "momo")"
-                                    @onchange="@(() => payment = "momo")" />
-
-                                <span class="bk-pay-icon momo">M</span>
-
-                                <span class="bk-pay-text">
-                                    <b>Ví MoMo</b>
-                                    <small>Thanh toán an toàn qua MoMo</small>
-                                </span>
-
-                            </label>
-
-                        </div>
-                    </section>
-
                 </div>
 
                 <!-- CỘT PHẢI: TÓM TẮT ĐẶT XE -->
@@ -624,7 +583,7 @@
             }
 
             var (ok, error, booking) = await Api.CreateBookingAsync(
-            new BookingCreateRequest(customerId.Value, response!.Car!.Id, Pickup, Return));
+                new BookingCreateRequest(response!.Car!.Id, Pickup, Return));
 
             if (!ok)
             {

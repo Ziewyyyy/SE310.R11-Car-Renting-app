@@ -3,12 +3,14 @@ using System.Security.Cryptography;
 using System.Text;
 using CarRentalAPI.Data;
 using CarRentalAPI.Models;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace CarRentalAPI.Controllers;
 
-public record VnPayCreateDto(Guid ContractId, decimal? Amount);
+public record PaymentCreateDto(Guid BookingId, string Method, bool PayFull);
 
 [ApiController]
 [Route("payments")]
@@ -19,84 +21,95 @@ public class PaymentsController : ControllerBase
     public PaymentsController(AppDbContext db, IConfiguration cfg) { _db = db; _cfg = cfg; }
 
     // GET /payments?status=  (Staff, Admin) - kiểm tra giao dịch
+    [Authorize(Roles = "Admin,Staff")]
     [HttpGet]
     public async Task<IActionResult> GetAll([FromQuery] string? status)
     {
         var q = from p in _db.Payments.AsNoTracking()
-                join c in _db.Contracts on p.ContractId equals c.Id
-                join b in _db.Bookings on c.BookingId equals b.Id
+                join b in _db.Bookings on p.BookingId equals b.Id
                 where status == null || p.Status == status
                 orderby p.PaidAt descending
                 select new
                 {
-                    p.Id, p.ContractId, c.BookingId, p.Amount, p.PaidAt, p.Method, p.Status, p.TransactionCode,
+                    p.Id, p.ContractId, p.BookingId, p.Amount, p.PaidAt, p.Method, p.Status, p.TransactionCode,
                     CustomerName = b.Customer.FullName
                 };
         return Ok(await q.ToListAsync());
     }
 
-    // GET /payments/my?customerId=...  (Customer)
-    // TODO: khi BE1 xong JWT, bỏ tham số customerId và lấy từ User.FindFirst(ClaimTypes.NameIdentifier)
+    [Authorize]
     [HttpGet("my")]
-    public async Task<IActionResult> My([FromQuery] Guid customerId)
+    public async Task<IActionResult> My()
     {
+        if (!Guid.TryParse(UserId(), out var customerId)) return Unauthorized();
         var q = from p in _db.Payments.AsNoTracking()
-                join c in _db.Contracts on p.ContractId equals c.Id
-                join b in _db.Bookings on c.BookingId equals b.Id
+                join b in _db.Bookings on p.BookingId equals b.Id
                 where b.CustomerId == customerId
                 orderby p.PaidAt descending
                 select new
                 {
-                    p.Id, p.ContractId, c.BookingId, p.Amount, p.PaidAt, p.Method, p.Status, p.TransactionCode,
+                    p.Id, p.ContractId, p.BookingId, p.Amount, p.PaidAt, p.Method, p.Status, p.TransactionCode,
                     CarName = b.Car.Name
                 };
         return Ok(await q.ToListAsync());
     }
 
-    // PATCH /payments/{id}/confirm  (Staff, Admin) - xác nhận thủ công (tiền mặt / chuyển khoản)
+    // Xác nhận thủ công tiền mặt / chuyển khoản
+    [Authorize(Roles = "Admin,Staff")]
     [HttpPatch("{id:guid}/confirm")]
     public async Task<IActionResult> Confirm(Guid id)
     {
         var p = await _db.Payments.FindAsync(id);
         if (p == null) return NotFound(new { message = "Không tìm thấy giao dịch." });
-        if (p.Status == "Success") return BadRequest(new { message = "Giao dịch đã được xác nhận." });
+        if (p.Status != "Pending" || p.Method == "VNPay")
+            return BadRequest(new { message = "Chỉ xác nhận giao dịch tiền mặt/chuyển khoản đang chờ." });
+        var booking = await _db.Bookings.FindAsync(p.BookingId);
+        if (booking == null || booking.Status == "Cancelled")
+            return BadRequest(new { message = "Đơn thuê không hợp lệ." });
+        if (await PaidAsync(p.BookingId) + p.Amount > booking.TotalAmount)
+            return BadRequest(new { message = "Số tiền vượt quá tổng đơn." });
         p.Status = "Success";
         p.PaidAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
         return Ok(new { p.Id, p.Status });
     }
 
-    // POST /payments/vnpay/create  (Owner) - tạo URL thanh toán
-    [HttpPost("vnpay/create")]
-    public async Task<IActionResult> CreateVnPay(VnPayCreateDto dto)
+    // POST /payments - khách thanh toán đơn đã được xác nhận
+    [Authorize]
+    [HttpPost]
+    public async Task<IActionResult> Create(PaymentCreateDto dto)
     {
-        var tmn = _cfg["VNPay:TmnCode"]; var secret = _cfg["VNPay:HashSecret"];
-        var baseUrl = _cfg["VNPay:BaseUrl"]; var returnUrl = _cfg["VNPay:ReturnUrl"];
-        if (string.IsNullOrEmpty(tmn) || string.IsNullOrEmpty(secret) ||
-            string.IsNullOrEmpty(baseUrl) || string.IsNullOrEmpty(returnUrl))
-            return StatusCode(500, new { message = "Chưa cấu hình VNPay (TmnCode, HashSecret, BaseUrl, ReturnUrl)." });
+        if (dto.Method is not ("VNPay" or "Cash" or "BankTransfer"))
+            return BadRequest(new { message = "Phương thức không hợp lệ." });
+        var booking = await _db.Bookings.FindAsync(dto.BookingId);
+        if (booking == null || booking.CustomerId.ToString() != UserId())
+            return NotFound(new { message = "Không tìm thấy đơn thuê." });
+        if (booking.Status is not ("Confirmed" or "Active"))
+            return BadRequest(new { message = "Đơn chưa được xác nhận hoặc đã kết thúc." });
 
-        var contract = await _db.Contracts.FindAsync(dto.ContractId);
-        if (contract == null) return NotFound(new { message = "Không tìm thấy hợp đồng." });
-        var booking = await _db.Bookings.FindAsync(contract.BookingId);
-        if (booking == null) return NotFound(new { message = "Không tìm thấy đơn thuê." });
+        var tmn = _cfg["VNPay:TmnCode"] ?? ""; var secret = _cfg["VNPay:HashSecret"] ?? "";
+        var baseUrl = _cfg["VNPay:BaseUrl"] ?? ""; var returnUrl = _cfg["VNPay:ReturnUrl"] ?? "";
+        if (dto.Method == "VNPay" && (tmn == "" || secret == "" || baseUrl == "" || returnUrl == ""))
+            return StatusCode(500, new { message = "Chưa cấu hình VNPay." });
+        if (dto.Method != "VNPay" && await _db.Payments.AnyAsync(x =>
+                x.BookingId == booking.Id && x.Status == "Pending" && x.Method != "VNPay"))
+            return Conflict(new { message = "Bạn đã có khoản thanh toán đang chờ nhân viên xác nhận." });
 
-        // Số tiền: mặc định = cọc nếu chưa trả gì, ngược lại = số còn lại
-        var paid = await _db.Payments.Where(x => x.ContractId == contract.Id && x.Status == "Success")
-            .SumAsync(x => (decimal?)x.Amount) ?? 0m;
+        var paid = await PaidAsync(booking.Id);
         var remaining = booking.TotalAmount - paid;
-        if (remaining <= 0) return BadRequest(new { message = "Hợp đồng đã thanh toán đủ." });
-        var amount = dto.Amount ?? (paid == 0 ? contract.DepositAmount : remaining);
-        if (amount <= 0 || amount > remaining)
-            return BadRequest(new { message = $"Số tiền không hợp lệ (tối đa {remaining:N0})." });
+        if (remaining <= 0) return BadRequest(new { message = "Đơn đã thanh toán đủ." });
+        var deposit = Math.Round(booking.TotalAmount * 0.2m / 1000m) * 1000m;
+        var amount = dto.PayFull || paid > 0 || deposit <= 0 ? remaining : deposit;
 
+        var contract = await _db.Contracts.FirstOrDefaultAsync(x => x.BookingId == booking.Id);
         var payment = new Payment
         {
-            ContractId = contract.Id, Amount = amount, Method = "VNPay", Status = "Pending"
+            BookingId = booking.Id, ContractId = contract?.Id, Amount = amount, Method = dto.Method
         };
-        payment.TransactionCode = payment.Id.ToString("N");   // dùng làm vnp_TxnRef
+        payment.TransactionCode = payment.Id.ToString("N");
         _db.Payments.Add(payment);
         await _db.SaveChangesAsync();
+        if (dto.Method != "VNPay") return Ok(new { paymentId = payment.Id, paymentUrl = (string?)null });
 
         var vnNow = DateTime.UtcNow.AddHours(7);
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
@@ -113,7 +126,7 @@ public class PaymentsController : ControllerBase
             ["vnp_CurrCode"] = "VND",
             ["vnp_IpAddr"] = ip,
             ["vnp_Locale"] = "vn",
-            ["vnp_OrderInfo"] = $"Thanh toan hop dong {contract.Id:N}",
+            ["vnp_OrderInfo"] = $"Thanh toan don thue {booking.Id:N}",
             ["vnp_OrderType"] = "other",
             ["vnp_ReturnUrl"] = returnUrl,
             ["vnp_TxnRef"] = payment.TransactionCode
@@ -128,6 +141,8 @@ public class PaymentsController : ControllerBase
     public async Task<IActionResult> VnPayReturn()
     {
         var r = await Process();
+        var front = _cfg["VNPay:FrontendReturnUrl"];
+        if (!string.IsNullOrEmpty(front)) return Redirect(front);
         return Ok(new { success = r.Code == "00", message = r.Message, code = r.Code });
     }
 
@@ -168,6 +183,13 @@ public class PaymentsController : ControllerBase
         await _db.SaveChangesAsync();
         return ("00", ok ? "Confirm Success" : "Payment failed");
     }
+
+    private string? UserId() =>
+        User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? User.FindFirst("sub")?.Value;
+
+    private async Task<decimal> PaidAsync(Guid bookingId) =>
+        await _db.Payments.Where(x => x.BookingId == bookingId && x.Status == "Success")
+            .SumAsync(x => (decimal?)x.Amount) ?? 0m;
 
     private static string BuildQuery(SortedDictionary<string, string> p) =>
         string.Join("&", p.Where(kv => !string.IsNullOrEmpty(kv.Value))

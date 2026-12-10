@@ -1,33 +1,84 @@
 using System.Net;
 using System.Net.Http.Json;
-using System.Text;
 using CarRentalFE.Models;
 
 namespace CarRentalFE.Services;
 
-// Gọi CarRentalAPI (BE). Địa chỉ lấy từ appsettings: "Api:BaseUrl" (mặc định http://localhost:5110/)
 public class CarApiService
 {
     private readonly HttpClient _http;
-    public CarApiService(HttpClient http) => _http = http;
-
+    private readonly AuthService _auth;
+    public CarApiService(HttpClient http, AuthService auth) { _http = http; _auth = auth; }
 
     public async Task<(bool Ok, string? Error, BookingCreated? Booking)> CreateBookingAsync(BookingCreateRequest r)
     {
-        using var res = await _http.PostAsJsonAsync("bookings", r);
-        if (res.IsSuccessStatusCode)
-            return (true, null, await res.Content.ReadFromJsonAsync<BookingCreated>());
+        var client = await _auth.GetAuthorizedClientAsync();
+        using var res = await client.PostAsJsonAsync("bookings", r);
+        if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<BookingCreated>());
         return (false, await ReadErrorAsync(res), null);
     }
 
-    public async Task<List<MyBookingItem>> GetMyBookingsAsync(Guid customerId) =>
-    await _http.GetFromJsonAsync<List<MyBookingItem>>($"bookings/my?customerId={customerId}") ?? new();
+    public async Task<List<MyBookingItem>> GetMyBookingsAsync(Guid? unused = null)
+    {
+        var client = await _auth.GetAuthorizedClientAsync();
+        return await client.GetFromJsonAsync<List<MyBookingItem>>("bookings/my") ?? new();
+    }
 
-    // ---------- Xe ----------
+    public async Task<List<AdminBookingItem>> GetAdminBookingsAsync(string? status = null)
+    {
+        var client = await _auth.GetAuthorizedClientAsync();
+        var url = "bookings" + (string.IsNullOrWhiteSpace(status) ? "" : "?status=" + Uri.EscapeDataString(status));
+        return await client.GetFromJsonAsync<List<AdminBookingItem>>(url) ?? new();
+    }
+
+    public async Task<(bool Ok, string? Error)> UpdateBookingStatusAsync(Guid id, string status)
+    {
+        var client = await _auth.GetAuthorizedClientAsync();
+        using var response = await client.PatchAsJsonAsync($"bookings/{id}/status", new { status });
+        return response.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(response));
+    }
+
+    public Task<(bool Ok, string? Error)> ConfirmBookingAsync(Guid bookingId) =>
+        AuthSendAsync(HttpMethod.Post, "contracts/confirm-booking", new { bookingId });
+    public Task<(bool Ok, string? Error)> CreateContractAsync(Guid bookingId) =>
+        AuthSendAsync(HttpMethod.Post, "contracts", new { bookingId });
+    public Task<(bool Ok, string? Error)> ConfirmPaymentAsync(Guid id) =>
+        AuthSendAsync(HttpMethod.Patch, $"payments/{id}/confirm", null);
+
+    public async Task<List<PaymentInfo>> GetPaymentsAsync(bool mine)
+    {
+        var client = await _auth.GetAuthorizedClientAsync();
+        return await client.GetFromJsonAsync<List<PaymentInfo>>(mine ? "payments/my" : "payments") ?? new();
+    }
+
+    public async Task<(bool Ok, string? Error, string? Url)> CreatePaymentAsync(Guid bookingId, string method, bool payFull)
+    {
+        var client = await _auth.GetAuthorizedClientAsync();
+        using var res = await client.PostAsJsonAsync("payments", new { bookingId, method, payFull });
+        if (!res.IsSuccessStatusCode) return (false, await ReadErrorAsync(res), null);
+        return (true, null, (await res.Content.ReadFromJsonAsync<PaymentCreated>())?.PaymentUrl);
+    }
+
+    private async Task<(bool Ok, string? Error)> AuthSendAsync(HttpMethod method, string url, object? body)
+    {
+        var client = await _auth.GetAuthorizedClientAsync();
+        using var req = new HttpRequestMessage(method, url);
+        if (body != null) req.Content = JsonContent.Create(body);
+        using var res = await client.SendAsync(req);
+        return res.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(res));
+    }
+
+    public async Task<List<ContractListItem>> GetContractsAsync(string? status = null)
+    {
+        var client = await _auth.GetAuthorizedClientAsync();
+        var url = "contracts" + (string.IsNullOrWhiteSpace(status) ? "" : "?status=" + Uri.EscapeDataString(status));
+        return await client.GetFromJsonAsync<List<ContractListItem>>(url) ?? new();
+    }
+
     public async Task<PagedResult<CarListItem>> GetCarsAsync(CarQuery q)
     {
         var p = new List<string>();
-        void Add(string k, object? v) { if (v != null && v.ToString() != "") p.Add($"{k}={WebUtility.UrlEncode(v.ToString())}"); }
+        void Add(string k, object? v) { if (v != null && v.ToString() != "") p.Add($"{k}={Uri.EscapeDataString(v.ToString()!)}"); }
         Add("keyword", q.Keyword); Add("brandId", q.BrandId); Add("categoryId", q.CategoryId);
         Add("minPrice", q.MinPrice); Add("maxPrice", q.MaxPrice); Add("seats", q.Seats);
         Add("status", q.Status); Add("sort", q.Sort);
@@ -44,69 +95,44 @@ public class CarApiService
         return await res.Content.ReadFromJsonAsync<CarDetailResponse>();
     }
 
-    // Các hàm ghi trả về (thành công?, thông báo lỗi từ BE)
-    // Tạo xe: trả thêm Id của xe mới (để gắn ảnh ngay sau đó)
     public async Task<(bool Ok, string? Error, Guid? Id)> CreateCarAsync(CarSaveRequest r)
     {
         using var res = await _http.PostAsJsonAsync("cars", r);
-        if (res.IsSuccessStatusCode)
-        {
-            var created = await res.Content.ReadFromJsonAsync<CreatedResult>();
-            return (true, null, created?.Id);
-        }
+        if (res.IsSuccessStatusCode) return (true, null, (await res.Content.ReadFromJsonAsync<CreatedResult>())?.Id);
         return (false, await ReadErrorAsync(res), null);
     }
     public Task<(bool Ok, string? Error)> UpdateCarAsync(Guid id, CarSaveRequest r) => SendAsync(HttpMethod.Put, $"cars/{id}", r);
     public Task<(bool Ok, string? Error)> SetCarStatusAsync(Guid id, string status) => SendAsync(HttpMethod.Patch, $"cars/{id}/status", new { status });
     public Task<(bool Ok, string? Error)> DeleteCarAsync(Guid id) => SendAsync(HttpMethod.Delete, $"cars/{id}", null);
-    public Task<(bool Ok, string? Error)> AddCarImageAsync(Guid id, string url, bool isPrimary) =>
-        SendAsync(HttpMethod.Post, $"cars/{id}/images", new { url, isPrimary });
+    public Task<(bool Ok, string? Error)> AddCarImageAsync(Guid id, string url, bool isPrimary) => SendAsync(HttpMethod.Post, $"cars/{id}/images", new { url, isPrimary });
+    public async Task<List<BrandItem>> GetBrandsAsync() => await _http.GetFromJsonAsync<List<BrandItem>>("car-brands") ?? new();
+    public async Task<List<CategoryItem>> GetCategoriesAsync() => await _http.GetFromJsonAsync<List<CategoryItem>>("car-categories") ?? new();
+    public Task<(bool Ok, string? Error)> SaveBrandAsync(Guid? id, BrandSaveRequest r) => id == null ? SendAsync(HttpMethod.Post, "car-brands", r) : SendAsync(HttpMethod.Put, $"car-brands/{id}", r);
+    public Task<(bool Ok, string? Error)> SaveCategoryAsync(Guid? id, CategorySaveRequest r) => id == null ? SendAsync(HttpMethod.Post, "car-categories", r) : SendAsync(HttpMethod.Put, $"car-categories/{id}", r);
+    public async Task<DashboardSummary?> GetDashboardAsync() => await _http.GetFromJsonAsync<DashboardSummary>("admin/dashboard");
 
-    // ---------- Hãng / Loại ----------
-    public async Task<List<BrandItem>> GetBrandsAsync() =>
-        await _http.GetFromJsonAsync<List<BrandItem>>("car-brands") ?? new();
-    public async Task<List<CategoryItem>> GetCategoriesAsync() =>
-        await _http.GetFromJsonAsync<List<CategoryItem>>("car-categories") ?? new();
-
-    public Task<(bool Ok, string? Error)> SaveBrandAsync(Guid? id, BrandSaveRequest r) =>
-        id == null ? SendAsync(HttpMethod.Post, "car-brands", r) : SendAsync(HttpMethod.Put, $"car-brands/{id}", r);
-    public Task<(bool Ok, string? Error)> SaveCategoryAsync(Guid? id, CategorySaveRequest r) =>
-        id == null ? SendAsync(HttpMethod.Post, "car-categories", r) : SendAsync(HttpMethod.Put, $"car-categories/{id}", r);
-
-    // ---------- Dashboard ----------
-    public async Task<DashboardSummary?> GetDashboardAsync() =>
-        await _http.GetFromJsonAsync<DashboardSummary>("admin/dashboard");
-
-    // ---------- Chung ----------
     private async Task<(bool, string?)> SendAsync(HttpMethod method, string url, object? body)
     {
         using var req = new HttpRequestMessage(method, url);
         if (body != null) req.Content = JsonContent.Create(body);
         using var res = await _http.SendAsync(req);
-        if (res.IsSuccessStatusCode) return (true, null);
-        return (false, await ReadErrorAsync(res));
+        return res.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(res));
     }
-
-    // BE trả lỗi dạng { "message": "..." }
     private static async Task<string> ReadErrorAsync(HttpResponseMessage res)
     {
-        try
-        {
-            var err = await res.Content.ReadFromJsonAsync<ApiError>();
-            if (!string.IsNullOrWhiteSpace(err?.Message)) return err.Message;
-        }
-        catch { /* không phải JSON */ }
+        try { var err = await res.Content.ReadFromJsonAsync<ApiError>(); if (!string.IsNullOrWhiteSpace(err?.Message)) return err.Message; }
+        catch { }
         return $"Lỗi {(int)res.StatusCode}: {res.ReasonPhrase}";
     }
-
     private class ApiError { public string? Message { get; set; } }
     private class CreatedResult { public Guid Id { get; set; } }
 }
 
-public record BookingCreateRequest(Guid CustomerId, Guid CarId, DateTime PickupDate, DateTime ReturnDate);
+public record BookingCreateRequest(Guid CarId, DateTime PickupDate, DateTime ReturnDate);
 public record BookingCreated(Guid Id, decimal TotalAmount, string Status);
+public record MyBookingItem(Guid Id, DateTime PickupDate, DateTime ReturnDate, decimal TotalAmount, string Status, DateTime CreatedAt, Guid CarId, string CarName, string? LicensePlate, string? PrimaryImage);
+public record AdminBookingItem(Guid Id, DateTime PickupDate, DateTime ReturnDate, decimal TotalAmount, string Status, DateTime CreatedAt, Guid CustomerId, string CustomerName, string? Phone, string? Email, Guid CarId, string CarName, string PlateNumber);
 
-public record MyBookingItem(
-    Guid Id, DateTime PickupDate, DateTime ReturnDate, decimal TotalAmount,
-    string Status, DateTime CreatedAt, Guid CarId, string CarName,
-    string? LicensePlate, string? PrimaryImage);
+public record PaymentInfo(Guid Id, Guid BookingId, decimal Amount, string Method, string Status);
+public record PaymentCreated(Guid PaymentId, string? PaymentUrl);
+public record ContractListItem(Guid Id, Guid BookingId, DateTime SignedAt, DateTime StartDate, DateTime EndDate, decimal DepositAmount, string Status, string CustomerName, string CarName, decimal TotalAmount);

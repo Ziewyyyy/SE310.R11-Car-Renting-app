@@ -57,6 +57,8 @@ public class AppDbContext : DbContext
             .HasForeignKey(x => x.BookingId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<Payment>().HasOne<Contract>().WithMany()
             .HasForeignKey(x => x.ContractId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<Payment>().HasOne<Booking>().WithMany()
+            .HasForeignKey(x => x.BookingId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<RentalExtension>().HasOne<Booking>().WithMany()
             .HasForeignKey(x => x.BookingId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<CarHandoverRecord>().HasOne<Booking>().WithMany()

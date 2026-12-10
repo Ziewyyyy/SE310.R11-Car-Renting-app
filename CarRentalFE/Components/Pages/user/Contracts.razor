@@ -5,6 +5,7 @@
 @layout EmptyLayout
 @using CarRentalFE.Services
 @inject AuthService AuthService
+@inject CarApiService Api
 @inject NavigationManager Navigation
 
 <PageTitle>Hợp đồng thuê xe - RENTO</PageTitle>
@@ -19,7 +20,7 @@
         <nav class="rento-nav">
             <a href="/user/profile">Trang chủ</a>
             <a href="/user/cars">Thuê xe</a>
-            <a href="/user/guide">Hướng dẫn thuê xe</a>
+            <a href="/files/huong-dan-thue-xe.pdf" target="_blank">Hướng dẫn thuê xe</a>
             <a href="/user/support">Hỗ trợ</a>
         </nav>
 
@@ -188,10 +189,25 @@
 
         var name = await AuthService.GetCurrentUserNameAsync();
         if (!string.IsNullOrWhiteSpace(name))
-        {
             fullName = name;
-            StateHasChanged();
+
+        try
+        {
+            ContractList = (await Api.GetMyContractsAsync()).Select(c => new ContractItem
+            {
+                Id = "HD-" + c.Id.ToString("N")[..8].ToUpperInvariant(),
+                CarName = c.CarName,
+                RentalPeriod = $"{c.StartDate:dd/MM/yyyy} – {c.EndDate:dd/MM/yyyy}",
+                SignedDate = c.SignedAt.ToLocalTime().ToString("dd/MM/yyyy"),
+                Status = c.Status switch { "Active" => "Đã ký", "Completed" => "Đã kết thúc", "Cancelled" => "Đã hủy", _ => c.Status },
+                StatusClass = "signed"
+            }).ToList();
         }
+        catch (Exception ex)
+        {
+            Message = "Không tải được hợp đồng: " + ex.Message;
+        }
+        StateHasChanged();
     }
 
     private string SelectedTab = "all";

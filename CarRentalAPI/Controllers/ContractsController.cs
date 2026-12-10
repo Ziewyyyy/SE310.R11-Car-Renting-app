@@ -37,6 +37,25 @@ public class ContractsController : ControllerBase
         return Ok(await q.ToListAsync());
     }
 
+    // GET /contracts/my - hợp đồng của khách đang đăng nhập
+    [Authorize]
+    [HttpGet("my")]
+    public async Task<IActionResult> My()
+    {
+        var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? User.FindFirst("sub")?.Value;
+        if (!Guid.TryParse(userId, out var customerId)) return Unauthorized();
+        var q = from c in _db.Contracts.AsNoTracking()
+                join b in _db.Bookings on c.BookingId equals b.Id
+                where b.CustomerId == customerId
+                orderby c.SignedAt descending
+                select new
+                {
+                    c.Id, c.BookingId, c.SignedAt, c.StartDate, c.EndDate, c.DepositAmount, c.Status,
+                    CustomerName = b.Customer.FullName, CarName = b.Car.Name, b.TotalAmount
+                };
+        return Ok(await q.ToListAsync());
+    }
+
     // GET /contracts/{id}  (Owner, Staff, Admin)  TODO: kiểm tra Owner khi có JWT
     [Authorize]
     [HttpGet("{id:guid}")]

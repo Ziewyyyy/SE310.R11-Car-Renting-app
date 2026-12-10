@@ -75,6 +75,12 @@ public class CarApiService
         return await client.GetFromJsonAsync<List<ContractListItem>>(url) ?? new();
     }
 
+    public async Task<List<ContractListItem>> GetMyContractsAsync()
+    {
+        var client = await _auth.GetAuthorizedClientAsync();
+        return await client.GetFromJsonAsync<List<ContractListItem>>("contracts/my") ?? new();
+    }
+
     public async Task<PagedResult<CarListItem>> GetCarsAsync(CarQuery q)
     {
         var p = new List<string>();

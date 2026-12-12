@@ -21,7 +21,7 @@ public class ContractsController : ControllerBase
     public ContractsController(AppDbContext db) => _db = db;
 
     // GET /contracts?status=  (Staff, Admin) - danh sách hợp đồng
-    [Authorize(Roles = "Admin,Staff")]
+    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
     [HttpGet]
     public async Task<IActionResult> GetAll([FromQuery] string? status)
     {
@@ -38,15 +38,15 @@ public class ContractsController : ControllerBase
     }
 
     // GET /contracts/my - hợp đồng của khách đang đăng nhập
-    [Authorize]
+    [Authorize(Roles =UserRoles.Customer)]
     [HttpGet("my")]
     public async Task<IActionResult> My()
     {
-        var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? User.FindFirst("sub")?.Value;
-        if (!Guid.TryParse(userId, out var customerId)) return Unauthorized();
+        var userId = GetCurrentUserId();
+        if (userId is null) return Unauthorized();
         var q = from c in _db.Contracts.AsNoTracking()
                 join b in _db.Bookings on c.BookingId equals b.Id
-                where b.CustomerId == customerId
+                where b.CustomerId == userId.Value
                 orderby c.SignedAt descending
                 select new
                 {
@@ -56,7 +56,7 @@ public class ContractsController : ControllerBase
         return Ok(await q.ToListAsync());
     }
 
-    // GET /contracts/{id}  (Owner, Staff, Admin)  TODO: kiểm tra Owner khi có JWT
+    // GET /contracts/{id}  (Owner, Staff, Admin)
     [Authorize]
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Get(Guid id)
@@ -89,7 +89,7 @@ public class ContractsController : ControllerBase
     }
 
     // POST /contracts/confirm-booking: chỉ xác nhận đơn, hợp đồng tạo sau khi khách thanh toán.
-    [Authorize(Roles = "Admin,Staff")]
+    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
     [HttpPost("confirm-booking")]
     public async Task<IActionResult> ConfirmBooking(ConfirmBookingContractDto dto)
     {
@@ -119,7 +119,7 @@ public class ContractsController : ControllerBase
     }
 
     // POST /contracts  (Staff, Admin) - chỉ tạo cho đơn đã Confirmed
-    [Authorize(Roles = "Admin,Staff")]
+    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
     [HttpPost]
     public async Task<IActionResult> Create(ContractCreateDto dto)
     {
@@ -159,7 +159,7 @@ public class ContractsController : ControllerBase
     }
 
     // PATCH /contracts/{id}/status  (Staff, Admin) - cập nhật hợp đồng
-    [Authorize(Roles = "Admin,Staff")]
+    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
     [HttpPatch("{id:guid}/status")]
     public async Task<IActionResult> UpdateStatus(Guid id, ContractStatusDto dto)
     {
@@ -172,7 +172,13 @@ public class ContractsController : ControllerBase
         return NoContent();
     }
 
+    private Guid? GetCurrentUserId()
+    {
+        var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? User.FindFirst("sub")?.Value;
+        return Guid.TryParse(userId, out var customerId) ? customerId : null;
+    }
+
     private bool CanView(Guid customerId) =>
-        User.IsInRole("Admin") || User.IsInRole("Staff") ||
-        (User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? User.FindFirst("sub")?.Value) == customerId.ToString();
+        User.IsInRole(UserRoles.Admin) || User.IsInRole(UserRoles.Staff) ||
+        GetCurrentUserId() == customerId;
 }

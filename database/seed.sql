@@ -184,10 +184,10 @@ INSERT INTO "Contracts" ("Id", "BookingId", "SignedAt", "StartDate", "EndDate", 
 ON CONFLICT DO NOTHING;
 
 -- Payments: 3 rows
-INSERT INTO "Payments" ("Id", "ContractId", "Amount", "PaidAt", "Method", "Status", "TransactionCode") VALUES
-  ('95d48067-4b92-5f7e-a57b-28318b92c6a5', '7301aeab-83f2-5d2d-bc6e-35118bccf062', 300000, '2026-10-28 08:00:00+00', 'VNPay', 'Success', 'DEMO-VNPAY-B1'),
-  ('6b7c48bc-d64e-5145-b7f2-d50874b2f551', '58993405-a4b4-5031-a91a-314f3c873faf', 1400000, '2026-10-28 08:00:00+00', 'VNPay', 'Success', 'DEMO-VNPAY-B4'),
-  ('e339cda6-2abf-5bbe-aa9f-c9db535e7bff', '08b5abd0-67ae-5efb-bee6-9dea3b7932b5', 1960000, '2026-10-28 08:00:00+00', 'VNPay', 'Success', 'DEMO-VNPAY-B5')
+INSERT INTO "Payments" ("Id", "ContractId", "BookingId", "Amount", "PaidAt", "Method", "Status", "TransactionCode") VALUES
+  ('95d48067-4b92-5f7e-a57b-28318b92c6a5', '7301aeab-83f2-5d2d-bc6e-35118bccf062', 'dd770fae-d64e-5641-b94e-04148445afb8', 300000,  '2026-10-28 08:00:00+00', 'VNPay', 'Success', 'DEMO-VNPAY-B1'),
+  ('6b7c48bc-d64e-5145-b7f2-d50874b2f551', '58993405-a4b4-5031-a91a-314f3c873faf', '070755b5-35bb-5c58-859a-8928f7ae4876', 1400000, '2026-10-28 08:00:00+00', 'VNPay', 'Success', 'DEMO-VNPAY-B4'),
+  ('e339cda6-2abf-5bbe-aa9f-c9db535e7bff', '08b5abd0-67ae-5efb-bee6-9dea3b7932b5', '810fbae5-5584-5e43-9242-d76f8232fad0', 1960000, '2026-10-28 08:00:00+00', 'VNPay', 'Success', 'DEMO-VNPAY-B5')
 ON CONFLICT DO NOTHING;
 
 -- RentalExtensions: 1 rows

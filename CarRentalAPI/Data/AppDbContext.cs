@@ -114,5 +114,9 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<SupportReply>().HasOne<User>().WithMany()
             .HasForeignKey(x => x.StaffId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<SupportReply>().HasIndex(x => x.SupportRequestId);
+        modelBuilder.Entity<User>().ToTable("Users", table =>
+    table.HasCheckConstraint(
+        "CK_Users_Role",
+        "\"Role\" IN ('Customer', 'Staff', 'Admin')"));
     }
 }

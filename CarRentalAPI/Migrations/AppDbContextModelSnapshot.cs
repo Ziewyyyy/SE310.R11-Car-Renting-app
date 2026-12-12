@@ -728,7 +728,10 @@ namespace CarRentalAPI.Migrations
                     b.HasIndex("GoogleSubject")
                         .IsUnique();
 
-                    b.ToTable("Users");
+                    b.ToTable("Users", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Users_Role", "\"Role\" IN ('Customer', 'Staff', 'Admin')");
+                        });
                 });
 
             modelBuilder.Entity("CarRentalAPI.Models.AuditLog", b =>

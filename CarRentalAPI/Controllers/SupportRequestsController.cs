@@ -17,7 +17,6 @@ public record CreateCustomerMessageDto(string Content);
 [Route("support-requests")]
 public class SupportRequestsController : ControllerBase
 {
-    private const string StaffRoles = "Staff,Admin";
     private static readonly string[] AllowedStatuses = { "Open", "InProgress", "Waiting", "Resolved", "Closed" };
 
     private readonly AppDbContext _db;
@@ -35,11 +34,24 @@ public class SupportRequestsController : ControllerBase
     // ───────────────────────── STAFF / ADMIN ─────────────────────────
 
     // GET /support-requests?status=
-    [Authorize(Roles = StaffRoles)]
+    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
     [HttpGet]
     public async Task<IActionResult> GetAll([FromQuery] string? status)
     {
-        var q = from s in _db.SupportRequests.AsNoTracking()
+        var query = _db.SupportRequests.AsNoTracking().AsQueryable();
+
+        // if (!User.IsInRole(UserRoles.Admin))
+        // {
+        //     var staffId = GetCurrentUserId();
+        //     if (staffId is null) return Unauthorized();
+
+        //     query = query.Where(s => s.StaffId == staffId.Value);
+        // }
+
+        // if (!string.IsNullOrWhiteSpace(status))
+        //     query = query.Where(s => s.Status == status);
+        
+        var q = from s in query
                 join c in _db.Users on s.CustomerId equals c.Id
                 join st in _db.Users on s.StaffId equals st.Id into staffJoin
                 from st in staffJoin.DefaultIfEmpty()
@@ -81,7 +93,7 @@ public class SupportRequestsController : ControllerBase
 
     // GET /support-requests/assignees  - danh sách nhân viên để gán
     // LƯU Ý: giả định User có thuộc tính Role (string). Sửa lại nếu của bạn khác.
-    [Authorize(Roles = StaffRoles)]
+    [Authorize(Roles = UserRoles.Admin)]
     [HttpGet("assignees")]
     public async Task<IActionResult> GetAssignees()
     {
@@ -95,7 +107,7 @@ public class SupportRequestsController : ControllerBase
     }
 
     // GET /support-requests/{id}  - chi tiết + hội thoại
-    [Authorize(Roles = StaffRoles)]
+    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetById(Guid id)
     {
@@ -106,6 +118,12 @@ public class SupportRequestsController : ControllerBase
             .Where(u => u.Id == s.CustomerId)
             .Select(u => new { u.Id, u.FullName, u.Email, u.Phone })
             .FirstOrDefaultAsync();
+
+        var currentUserId = GetCurrentUserId();
+        if (!User.IsInRole(UserRoles.Admin) && (currentUserId is null || s.StaffId != currentUserId.Value))
+        {
+            return NotFound();
+        }
 
         var staffName = s.StaffId == null
             ? null
@@ -179,7 +197,7 @@ public class SupportRequestsController : ControllerBase
     }
 
     // PATCH /support-requests/{id}/status
-    [Authorize(Roles = StaffRoles)]
+    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
     [HttpPatch("{id:guid}/status")]
     public async Task<IActionResult> UpdateStatus(Guid id, [FromBody] SupportStatusDto dto)
     {
@@ -189,18 +207,29 @@ public class SupportRequestsController : ControllerBase
         var s = await _db.SupportRequests.FindAsync(id);
         if (s == null) return NotFound(new { message = "Không tìm thấy yêu cầu hỗ trợ." });
 
+        var currentUserId = GetCurrentUserId();
+        if (!User.IsInRole(UserRoles.Admin) && (currentUserId is null || s.StaffId != currentUserId.Value) && s.StaffId.HasValue)
+        {
+            return NotFound();
+        }
+
         s.Status = dto.Status;
 
         // Nhân viên tiếp nhận ticket chưa có người phụ trách thì tự được gán
-        if (dto.StaffId.HasValue) s.StaffId = dto.StaffId;
-        else if (s.StaffId == null) s.StaffId = GetCurrentUserId();
+        if (s.StaffId is null && User.IsInRole(UserRoles.Staff))
+        {
+            var staffId = GetCurrentUserId();
+            if (staffId is null) return Unauthorized();
+            s.StaffId = staffId;
+        }
+        
 
         await _db.SaveChangesAsync();
         return NoContent();
     }
 
     // PATCH /support-requests/{id}/assign
-    [Authorize(Roles = StaffRoles)]
+    [Authorize(Roles = UserRoles.Admin)]
     [HttpPatch("{id:guid}/assign")]
     public async Task<IActionResult> Assign(Guid id, [FromBody] AssignSupportDto dto)
     {
@@ -210,6 +239,11 @@ public class SupportRequestsController : ControllerBase
         if (dto.StaffId.HasValue && !await _db.Users.AnyAsync(u => u.Id == dto.StaffId.Value))
             return BadRequest(new { message = "Nhân viên không tồn tại." });
 
+        var isStaff = await _db.Users.AnyAsync(u => u.Id == dto.StaffId.Value && u.Role == UserRoles.Staff);
+
+        if (!isStaff)
+            return BadRequest(new { message = "Assignee must be a staff member." });
+
         s.StaffId = dto.StaffId;
         if (dto.StaffId.HasValue && s.Status == "Open") s.Status = "InProgress";
 
@@ -218,7 +252,7 @@ public class SupportRequestsController : ControllerBase
     }
 
     // POST /support-requests/{id}/replies  - phản hồi khách hoặc ghi chú nội bộ
-    [Authorize(Roles = StaffRoles)]
+    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
     [HttpPost("{id:guid}/replies")]
     public async Task<IActionResult> AddReply(Guid id, [FromBody] CreateSupportReplyDto dto)
     {
@@ -233,6 +267,11 @@ public class SupportRequestsController : ControllerBase
 
         var s = await _db.SupportRequests.FirstOrDefaultAsync(x => x.Id == id);
         if (s == null) return NotFound(new { message = "Không tìm thấy yêu cầu hỗ trợ." });
+
+        if (!User.IsInRole(UserRoles.Admin) && (staffId is null || s.StaffId != staffId.Value))
+        {
+            return NotFound();
+        }
 
         if (s.Status == "Closed")
             return BadRequest(new { message = "Yêu cầu đã đóng, không thể phản hồi thêm." });
@@ -259,7 +298,7 @@ public class SupportRequestsController : ControllerBase
     // ───────────────────────── CUSTOMER ─────────────────────────
 
     // POST /support-requests
-    [Authorize]
+    [Authorize(Roles = UserRoles.Customer)]
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateSupportRequestDto dto)
     {
@@ -300,7 +339,7 @@ public class SupportRequestsController : ControllerBase
     }
 
     // GET /support-requests/mine
-    [Authorize]
+    [Authorize(Roles = UserRoles.Customer)]
     [HttpGet("mine")]
     public async Task<IActionResult> GetMine()
     {
@@ -340,7 +379,7 @@ public class SupportRequestsController : ControllerBase
     }
 
     // GET /support-requests/mine/{id}  - khách xem hội thoại của chính mình (không có ghi chú nội bộ)
-    [Authorize]
+    [Authorize(Roles = UserRoles.Customer)]
     [HttpGet("mine/{id:guid}")]
     public async Task<IActionResult> GetMineById(Guid id)
     {
@@ -380,7 +419,7 @@ public class SupportRequestsController : ControllerBase
     }
 
     // POST /support-requests/mine/{id}/messages  - khách nhắn thêm trong ticket
-    [Authorize]
+    [Authorize(Roles = UserRoles.Customer)]
     [HttpPost("mine/{id:guid}/messages")]
     public async Task<IActionResult> AddCustomerMessage(Guid id, [FromBody] CreateCustomerMessageDto dto)
     {

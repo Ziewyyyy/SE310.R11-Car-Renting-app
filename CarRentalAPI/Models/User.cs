@@ -10,7 +10,7 @@ public class User
     public string Email { get; set; } = "";
     public string PasswordHash { get; set; } = "";
     public string Phone { get; set; } = "";
-    public string Role { get; set; } = "Customer";
+    public string Role { get; set; } = UserRoles.Customer; // Default role is Customer
 
     [Column(TypeName = "date")]
     public DateTime? DateOfBirth { get; set; }

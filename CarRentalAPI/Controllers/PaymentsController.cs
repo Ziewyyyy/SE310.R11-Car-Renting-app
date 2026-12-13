@@ -21,7 +21,7 @@ public class PaymentsController : ControllerBase
     public PaymentsController(AppDbContext db, IConfiguration cfg) { _db = db; _cfg = cfg; }
 
     // GET /payments?status=  (Staff, Admin) - kiểm tra giao dịch
-    [Authorize(Roles = "Admin,Staff")]
+    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
     [HttpGet]
     public async Task<IActionResult> GetAll([FromQuery] string? status)
     {
@@ -37,14 +37,15 @@ public class PaymentsController : ControllerBase
         return Ok(await q.ToListAsync());
     }
 
-    [Authorize]
+    [Authorize(Roles = UserRoles.Customer)]
     [HttpGet("my")]
     public async Task<IActionResult> My()
     {
-        if (!Guid.TryParse(UserId(), out var customerId)) return Unauthorized();
+        var currentUserId = GetCurrentUserId();
+        if (currentUserId is null) return Unauthorized();
         var q = from p in _db.Payments.AsNoTracking()
                 join b in _db.Bookings on p.BookingId equals b.Id
-                where b.CustomerId == customerId
+                where b.CustomerId == currentUserId.Value
                 orderby p.PaidAt descending
                 select new
                 {
@@ -55,7 +56,7 @@ public class PaymentsController : ControllerBase
     }
 
     // Xác nhận thủ công tiền mặt / chuyển khoản
-    [Authorize(Roles = "Admin,Staff")]
+    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
     [HttpPatch("{id:guid}/confirm")]
     public async Task<IActionResult> Confirm(Guid id)
     {
@@ -75,14 +76,15 @@ public class PaymentsController : ControllerBase
     }
 
     // POST /payments - khách thanh toán đơn đã được xác nhận
-    [Authorize]
+    [Authorize(Roles = UserRoles.Customer)]
     [HttpPost]
     public async Task<IActionResult> Create(PaymentCreateDto dto)
     {
         if (dto.Method is not ("VNPay" or "Cash" or "BankTransfer"))
             return BadRequest(new { message = "Phương thức không hợp lệ." });
         var booking = await _db.Bookings.FindAsync(dto.BookingId);
-        if (booking == null || booking.CustomerId.ToString() != UserId())
+        var currentUserId = GetCurrentUserId();
+        if (booking == null || currentUserId is null || booking.CustomerId != currentUserId.Value)
             return NotFound(new { message = "Không tìm thấy đơn thuê." });
         if (booking.Status is not ("Confirmed" or "Active"))
             return BadRequest(new { message = "Đơn chưa được xác nhận hoặc đã kết thúc." });
@@ -138,6 +140,7 @@ public class PaymentsController : ControllerBase
 
     // GET /payments/vnpay/return  (Public, verify signature) - trình duyệt quay lại
     [HttpGet("vnpay/return")]
+    [AllowAnonymous]
     public async Task<IActionResult> VnPayReturn()
     {
         var r = await Process();
@@ -148,6 +151,7 @@ public class PaymentsController : ControllerBase
 
     // GET /payments/vnpay/ipn  (VNPay gọi server-to-server)
     [HttpGet("vnpay/ipn")]
+    [AllowAnonymous]
     public async Task<IActionResult> VnPayIpn()
     {
         var r = await Process();
@@ -184,8 +188,11 @@ public class PaymentsController : ControllerBase
         return ("00", ok ? "Confirm Success" : "Payment failed");
     }
 
-    private string? UserId() =>
-        User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? User.FindFirst("sub")?.Value;
+    private Guid? GetCurrentUserId()
+    {
+        var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? User.FindFirst("sub")?.Value;
+        return Guid.TryParse(userId, out var customerId) ? customerId : null;
+    }
 
     private async Task<decimal> PaidAsync(Guid bookingId) =>
         await _db.Payments.Where(x => x.BookingId == bookingId && x.Status == "Success")

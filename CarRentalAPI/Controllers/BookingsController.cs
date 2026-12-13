@@ -18,12 +18,12 @@ public class BookingsController : ControllerBase
     public BookingsController(AppDbContext db) => _db = db;
 
     // Khách hàng tạo đơn; CustomerId luôn lấy từ JWT, không nhận từ client.
-    [Authorize(Roles = "Customer")]
+    [Authorize(Roles = UserRoles.Customer)]
     [HttpPost]
     public async Task<IActionResult> Create(BookingCreateDto dto)
     {
-        var customerIdValue = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (!Guid.TryParse(customerIdValue, out var customerId)) return Unauthorized();
+        var currentUserId = GetCurrentUserId();
+        if (!currentUserId.HasValue) return Unauthorized();
 
         var from = Common.Utc(dto.PickupDate);
         var to = Common.Utc(dto.ReturnDate);
@@ -43,7 +43,7 @@ public class BookingsController : ControllerBase
         var days = Math.Max(1, (int)Math.Ceiling((to - from).TotalDays));
         var booking = new Booking
         {
-            CustomerId = customerId,
+            CustomerId = currentUserId.Value,
             CarId = dto.CarId,
             PickupDate = from,
             ReturnDate = to,
@@ -57,15 +57,15 @@ public class BookingsController : ControllerBase
     }
 
     // Khách hàng chỉ xem được đơn của chính mình.
-    [Authorize(Roles = "Customer")]
+    [Authorize(Roles = UserRoles.Customer)]
     [HttpGet("my")]
     public async Task<IActionResult> My()
     {
-        var customerIdValue = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (!Guid.TryParse(customerIdValue, out var customerId)) return Unauthorized();
+        var currentUserId = GetCurrentUserId();
+        if (!currentUserId.HasValue) return Unauthorized();
 
         var list = await _db.Bookings.AsNoTracking()
-            .Where(b => b.CustomerId == customerId)
+            .Where(b => b.CustomerId == currentUserId.Value)
             .OrderByDescending(b => b.CreatedAt)
             .Select(b => new
             {
@@ -80,7 +80,7 @@ public class BookingsController : ControllerBase
     }
 
     // Danh sách dành cho nhân viên/quản trị.
-    [Authorize(Roles = "Admin,Staff")]
+    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
     [HttpGet]
     public async Task<IActionResult> GetAll([FromQuery] string? status)
     {
@@ -98,7 +98,7 @@ public class BookingsController : ControllerBase
     }
 
     // Admin/nhân viên chỉ được chuyển Pending sang Confirmed hoặc Cancelled.
-    [Authorize(Roles = "Admin,Staff")]
+    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
     [HttpPatch("{id:guid}/status")]
     public async Task<IActionResult> UpdateStatus(Guid id, BookingStatusDto dto)
     {
@@ -121,5 +121,11 @@ public class BookingsController : ControllerBase
         booking.Status = dto.Status;
         await _db.SaveChangesAsync();
         return Ok(new { booking.Id, booking.Status, message = dto.Status == "Confirmed" ? "Đã xác nhận đơn thuê." : "Đã từ chối đơn thuê." });
+    }
+
+    private Guid? GetCurrentUserId()
+    {
+        var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? User.FindFirst("sub")?.Value;
+        return Guid.TryParse(userId, out var customerId) ? customerId : null;
     }
 }

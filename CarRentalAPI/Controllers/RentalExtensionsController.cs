@@ -2,6 +2,8 @@ using CarRentalAPI.Data;
 using CarRentalAPI.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Authorization;
+using System.Security.Claims;
 
 namespace CarRentalAPI.Controllers;
 
@@ -16,6 +18,7 @@ public class RentalExtensionsController : ControllerBase
     public RentalExtensionsController(AppDbContext db) => _db = db;
 
     // GET /rental-extensions?status=Pending  (Staff, Admin)
+    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
     [HttpGet]
     public async Task<IActionResult> GetAll([FromQuery] string? status)
     {
@@ -33,17 +36,35 @@ public class RentalExtensionsController : ControllerBase
     }
 
     // GET /rental-extensions/booking/{bookingId}  - khách xem các yêu cầu của đơn mình
+    [Authorize]
     [HttpGet("booking/{bookingId:guid}")]
-    public async Task<IActionResult> GetByBooking(Guid bookingId) =>
-        Ok(await _db.RentalExtensions.AsNoTracking().Where(e => e.BookingId == bookingId)
-            .OrderByDescending(e => e.RequestedAt).ToListAsync());
+    public async Task<IActionResult> GetByBooking(Guid bookingId) 
+    {
+        var booking = await _db.Bookings.FindAsync(bookingId);
+        if (booking is null) return NotFound();
 
-    // POST /rental-extensions  (Owner) TODO: kiểm tra Owner khi có JWT
+        if (!CanView(booking.CustomerId)) return Forbid();
+
+        var extensions = await _db.RentalExtensions
+            .AsNoTracking()
+            .Where(e => e.BookingId == bookingId)
+            .OrderByDescending(e => e.RequestedAt)
+            .ToListAsync();
+
+        return Ok(extensions);
+    }   
+    // POST /rental-extensions
+    [Authorize]
     [HttpPost]
     public async Task<IActionResult> Create(ExtensionCreateDto dto)
     {
         var booking = await _db.Bookings.Include(b => b.Car).FirstOrDefaultAsync(b => b.Id == dto.BookingId);
         if (booking == null) return NotFound(new { message = "Không tìm thấy đơn thuê." });
+        
+        var currentUserId = GetCurrentUserId();
+        if (!currentUserId.HasValue) return Unauthorized();
+        if (booking.CustomerId != currentUserId.Value) return Forbid();
+
         if (booking.Status != "Confirmed")
             return BadRequest(new { message = "Chỉ gia hạn được đơn đang thuê (Confirmed)." });
 
@@ -73,6 +94,7 @@ public class RentalExtensionsController : ControllerBase
     }
 
     // PATCH /rental-extensions/{id}/review  (Staff, Admin)
+    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
     [HttpPatch("{id:guid}/review")]
     public async Task<IActionResult> Review(Guid id, ExtensionReviewDto dto)
     {
@@ -95,4 +117,14 @@ public class RentalExtensionsController : ControllerBase
         await _db.SaveChangesAsync();
         return Ok(new { ext.Id, ext.Status });
     }
+
+    private Guid? GetCurrentUserId()
+    {
+        var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? User.FindFirst("sub")?.Value;
+        return Guid.TryParse(userId, out var customerId) ? customerId : null;
+    }
+
+    private bool CanView(Guid customerId) =>
+        User.IsInRole(UserRoles.Admin) || User.IsInRole(UserRoles.Staff) ||
+        GetCurrentUserId() == customerId;
 }

@@ -2,6 +2,7 @@ using CarRentalAPI.Data;
 using CarRentalAPI.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Authorization;
 
 namespace CarRentalAPI.Controllers;
 
@@ -16,6 +17,7 @@ public class CarBrandsController : ControllerBase
     public CarBrandsController(AppDbContext db) => _db = db;
 
     // Trả thêm CarCount (số xe chưa ngừng hoạt động của hãng)
+    [AllowAnonymous]
     [HttpGet]
     public async Task<IActionResult> GetAll() =>
         Ok(await _db.CarBrands.AsNoTracking().OrderBy(b => b.Name)
@@ -25,7 +27,8 @@ public class CarBrandsController : ControllerBase
                 CarCount = b.Cars.Count(c => c.Status != "Inactive")
             }).ToListAsync());
 
-    // TODO: [Authorize(Roles = "Staff,Admin")]
+    
+    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
     [HttpPost]
     public async Task<IActionResult> Create(BrandDto dto)
     {
@@ -39,6 +42,7 @@ public class CarBrandsController : ControllerBase
         return Created($"/car-brands/{b.Id}", new { b.Id, b.Name, b.Country });
     }
 
+    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, BrandDto dto)
     {
@@ -54,6 +58,7 @@ public class CarBrandsController : ControllerBase
     }
 
     // MỚI: xóa hãng (chỉ khi chưa có xe nào thuộc hãng, kể cả xe đã ngừng hoạt động)
+    [Authorize(Roles = UserRoles.Admin)]
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id)
     {
@@ -74,6 +79,7 @@ public class CarCategoriesController : ControllerBase
     private readonly AppDbContext _db;
     public CarCategoriesController(AppDbContext db) => _db = db;
 
+    [AllowAnonymous]
     [HttpGet]
     public async Task<IActionResult> GetAll() =>
         Ok(await _db.CarCategories.AsNoTracking().OrderBy(c => c.Name)
@@ -83,7 +89,8 @@ public class CarCategoriesController : ControllerBase
                 CarCount = c.Cars.Count(x => x.Status != "Inactive")
             }).ToListAsync());
 
-    // TODO: [Authorize(Roles = "Staff,Admin")]
+    
+    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
     [HttpPost]
     public async Task<IActionResult> Create(CategoryDto dto)
     {
@@ -97,6 +104,7 @@ public class CarCategoriesController : ControllerBase
         return Created($"/car-categories/{c.Id}", new { c.Id, c.Name, c.Description });
     }
 
+    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, CategoryDto dto)
     {
@@ -112,6 +120,7 @@ public class CarCategoriesController : ControllerBase
     }
 
     // MỚI: xóa loại xe (chỉ khi chưa có xe nào thuộc loại)
+    [Authorize(Roles = UserRoles.Admin)]
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id)
     {

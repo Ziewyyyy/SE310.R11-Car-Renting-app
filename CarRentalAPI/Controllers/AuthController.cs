@@ -1,5 +1,6 @@
-using CarRentalAPI.Models;
+using CarRentalAPI.Dtos.Auth;
 using CarRentalAPI.Services;
+using CarRentalAPI.Services.Results;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.IdentityModel.Tokens.Jwt;

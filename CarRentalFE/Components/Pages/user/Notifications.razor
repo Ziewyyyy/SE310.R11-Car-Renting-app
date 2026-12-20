@@ -5,6 +5,7 @@
 @layout EmptyLayout
 @using CarRentalFE.Services
 @inject AuthService AuthService
+@inject NotificationApiService NotificationApi
 @inject NavigationManager Navigation
 
 <PageTitle>Thông báo - RENTO</PageTitle>
@@ -79,6 +80,7 @@
                 </button>
             </div>
 
+            @if (!string.IsNullOrWhiteSpace(errorMessage)) { <p style="color:#d33">@errorMessage</p> }
             <div class="notification-list">
                 @foreach (var notification in FilteredNotifications)
                 {
@@ -86,13 +88,13 @@
                         @onclick="() => MarkAsRead(notification)">
 
                         <span class="notification-icon">
-                            @notification.Icon
+                            @GetIcon(notification.Type)
                         </span>
 
                         <div class="notification-content">
                             <h3>@notification.Title</h3>
                             <p>@notification.Description</p>
-                            <small>@notification.Time</small>
+                            <small>@notification.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</small>
                         </div>
 
                         @if (!notification.IsRead)
@@ -134,6 +136,7 @@
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender) return;
+        await LoadAsync();
 
         var name = await AuthService.GetCurrentUserNameAsync();
         if (!string.IsNullOrWhiteSpace(name))
@@ -145,76 +148,26 @@
 
     private string SelectedTab = "all";
 
-    private List<NotificationItem> NotificationList = new()
-{
-new()
-{
-Id = 1,
-Title = "Yêu cầu đặt xe đã được ghi nhận",
-Description = "Đơn #RT250622-0186 đang chờ RENTO xác nhận.",
-Time = "5 phút trước",
-Icon = "🚘",
-IsRead = false
-},
-new()
-{
-Id = 2,
-Title = "Hoàn tiền đặt cọc thành công",
-Description = "15.000.000 đ đã được hoàn vào thẻ Visa •••• 4582.",
-Time = "20/05/2025",
-Icon = "▣",
-IsRead = false
-},
-new()
-{
-Id = 3,
-Title = "Hợp đồng của bạn đã sẵn sàng",
-Description = "Hợp đồng #HD-250515-094 có thể tải xuống.",
-Time = "14/05/2025",
-Icon = "▤",
-IsRead = true
-},
-new()
-{
-Id = 4,
-Title = "Hỗ trợ đã phản hồi",
-Description = "Yêu cầu #SP-0156 đã có phản hồi mới.",
-Time = "18/05/2025",
-Icon = "ⓘ",
-IsRead = true
-}
-};
-
-    private IEnumerable<NotificationItem> FilteredNotifications =>
-    NotificationList.Where(n =>
-    SelectedTab == "all" || !n.IsRead);
-
-    private void SelectTab(string tab)
+    private string errorMessage = "";
+    private List<NotificationDto> NotificationList = new();
+    private IEnumerable<NotificationDto> FilteredNotifications => NotificationList.Where(n => SelectedTab == "all" || !n.IsRead);
+    private void SelectTab(string tab) => SelectedTab = tab;
+    private static string GetIcon(string type) => type switch { "booking" => "🚘", "payment" => "▣", "support" => "ⓘ", "warning" => "⚠", _ => "🔔" };
+    private async Task LoadAsync()
     {
-        SelectedTab = tab;
+        try { NotificationList = await NotificationApi.GetMineAsync(); errorMessage = ""; }
+        catch (Exception) { errorMessage = "Không tải được thông báo. Vui lòng đăng nhập lại hoặc kiểm tra API."; }
+        StateHasChanged();
     }
-
-    private void MarkAsRead(NotificationItem notification)
+    private async Task MarkAsRead(NotificationDto notification)
     {
-        notification.IsRead = true;
+        try { await NotificationApi.MarkAsync(notification.Id); notification.IsRead = true; }
+        catch (Exception) { errorMessage = "Không thể đánh dấu đã đọc."; }
     }
-
-    private void MarkAllAsRead()
+    private async Task MarkAllAsRead()
     {
-        foreach (var notification in NotificationList)
-        {
-            notification.IsRead = true;
-        }
-    }
-
-    private class NotificationItem
-    {
-        public int Id { get; set; }
-        public string Title { get; set; } = "";
-        public string Description { get; set; } = "";
-        public string Time { get; set; } = "";
-        public string Icon { get; set; } = "";
-        public bool IsRead { get; set; }
+        try { await NotificationApi.MarkAllAsync(); foreach (var n in NotificationList) n.IsRead = true; }
+        catch (Exception) { errorMessage = "Không thể cập nhật thông báo."; }
     }
 
     private async Task Logout()

@@ -287,6 +287,7 @@ public class SupportRequestsController : ControllerBase
 
         if (!dto.IsInternal)
         {
+            _db.Notifications.Add(new Notification { UserId = s.CustomerId, Type = "support", Content = "Hỗ trợ đã phản hồi\nYêu cầu hỗ trợ " + MakeCode(s.Id) + " có phản hồi mới." });
             s.StaffId ??= staffId;
             s.Status = "Waiting"; // đã trả lời, chờ khách phản hồi
         }

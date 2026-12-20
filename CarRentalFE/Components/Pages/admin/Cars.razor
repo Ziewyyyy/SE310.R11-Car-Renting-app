@@ -21,8 +21,6 @@
 
     <div class="cars-tabs">
         <button class="cars-tab @(activeTab == "list" ? "active" : "")" @onclick='() => activeTab = "list"'>Danh sách xe</button>
-        <button class="cars-tab @(activeTab == "types" ? "active" : "")" @onclick='() => activeTab = "types"'>Loại xe</button>
-        <button class="cars-tab @(activeTab == "brands" ? "active" : "")" @onclick='() => activeTab = "brands"'>Hãng xe</button>
     </div>
 
     @if (activeTab == "list")

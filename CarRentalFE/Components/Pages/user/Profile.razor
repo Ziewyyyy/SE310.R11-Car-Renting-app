@@ -264,10 +264,47 @@
                 }
             }
             <p>@payMessage</p>
-            <button @onclick="CloseBooking">Đóng</button>
+            <div class="profile-return-actions">
+                <button type="button" class="profile-close-button" @onclick="CloseBooking">Đóng</button>
+                @if (SelectedBooking.RawStatus is "Active" or "InProgress")
+                {
+                    <button type="button" class="profile-return-button" @onclick="() => showReturnDialog = true">🚗 Trả xe</button>
+                }
+                else if (SelectedBooking.RawStatus == "ReturnRequested")
+                {
+                    <span class="profile-return-pending">Đang chờ nhân viên nhận xe</span>
+                }
+            </div>
         </div>
     </div>
 }
+
+@if (showReturnDialog && SelectedBooking is not null)
+{
+    <div class="rento-modal-backdrop profile-return-overlay">
+        <div class="rento-modal profile-return-confirm" role="dialog" aria-modal="true" aria-label="Xác nhận yêu cầu trả xe">
+            <h2>Xác nhận yêu cầu trả xe</h2>
+            <p>Bạn muốn gửi yêu cầu trả xe <strong>@SelectedBooking.CarName</strong>?</p>
+            <p>Nhân viên sẽ kiểm tra xe và hoàn tất hợp đồng. Gửi yêu cầu không đồng nghĩa với việc xe đã được trả.</p>
+            @if (!string.IsNullOrWhiteSpace(returnError)) { <p class="profile-return-error">@returnError</p> }
+            <div class="profile-return-actions">
+                <button type="button" class="profile-close-button" disabled="@sendingReturn" @onclick="() => showReturnDialog = false">Quay lại</button>
+                <button type="button" class="profile-return-button" disabled="@sendingReturn" @onclick="SendReturnRequestAsync">@(sendingReturn ? "Đang gửi..." : "Gửi yêu cầu")</button>
+            </div>
+        </div>
+    </div>
+}
+<style>
+    .profile-return-actions { display:flex; align-items:center; justify-content:flex-end; gap:12px; margin-top:20px; flex-wrap:wrap; }
+    .profile-return-actions button { border-radius:9px; padding:11px 18px; font-weight:700; cursor:pointer; border:1px solid #d7e0e8; }
+    .profile-close-button { background:#f4f7fa; color:#263746; }
+    .profile-return-button { background:#13bad3; color:#06232c; border-color:#13bad3 !important; }
+    .profile-return-actions button:disabled { opacity:.6; cursor:not-allowed; }
+    .profile-return-pending { color:#a66b00; font-weight:650; }
+    .profile-return-overlay { z-index:1100; }
+    .profile-return-confirm { max-width:470px; }
+    .profile-return-error { color:#c62828; }
+</style>
 
 @code {
     private string SelectedStatus = "Tất cả";
@@ -276,6 +313,27 @@
     private DateTime? FromDate;
     private DateTime? ToDate;
     private BookingItem? SelectedBooking;
+    private bool showReturnDialog;
+    private bool sendingReturn;
+    private string? returnError;
+
+    private async Task SendReturnRequestAsync()
+    {
+        if (SelectedBooking is null || sendingReturn) return;
+        sendingReturn = true;
+        returnError = null;
+        try
+        {
+            var result = await Api.RequestReturnCarAsync(SelectedBooking.BookingId);
+            if (!result.Ok) { returnError = result.Error ?? "Không thể gửi yêu cầu."; return; }
+            showReturnDialog = false;
+            SelectedBooking = null;
+            await LoadBookingsAsync();
+        }
+        catch (Exception ex) { returnError = "Không thể gửi yêu cầu: " + ex.Message; }
+        finally { sendingReturn = false; }
+    }
+
 
     private bool loading = true;
     private string? error;
@@ -345,6 +403,7 @@
         "Pending" => ("Chờ xác nhận", "pending"),
         "Confirmed" => ("Sắp nhận xe", "upcoming"),
         "Active" or "Renting" or "InProgress" => ("Đang thuê", "renting"),
+        "ReturnRequested" => ("Chờ trả xe", "renting"),
         "Completed" => ("Hoàn thành", "completed"),
         "Cancelled" => ("Đã hủy", "cancelled"),
         _ => (s, "")
@@ -405,7 +464,7 @@
         catch (Exception ex) { payMessage = "Lỗi thanh toán: " + ex.Message; }
         finally { paying = false; }
     }
-    private void CloseBooking() => SelectedBooking = null;
+    private void CloseBooking() { SelectedBooking = null; showReturnDialog = false; }
 
     private class BookingItem
     {

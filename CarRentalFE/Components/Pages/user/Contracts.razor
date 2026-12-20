@@ -5,6 +5,7 @@
 @layout EmptyLayout
 @using CarRentalFE.Services
 @inject AuthService AuthService
+@inject CarApiService Api
 @inject NavigationManager Navigation
 
 <PageTitle>Hợp đồng thuê xe - RENTO</PageTitle>
@@ -19,7 +20,7 @@
         <nav class="rento-nav">
             <a href="/user/profile">Trang chủ</a>
             <a href="/user/cars">Thuê xe</a>
-            <a href="/user/guide">Hướng dẫn thuê xe</a>
+            <a href="/files/huong-dan-thue-xe.pdf" target="_blank">Hướng dẫn thuê xe</a>
             <a href="/user/support">Hỗ trợ</a>
         </nav>
 
@@ -188,64 +189,32 @@
 
         var name = await AuthService.GetCurrentUserNameAsync();
         if (!string.IsNullOrWhiteSpace(name))
-        {
             fullName = name;
-            StateHasChanged();
+
+        try
+        {
+            ContractList = (await Api.GetMyContractsAsync()).Select(c => new ContractItem
+            {
+                Id = "HD-" + c.Id.ToString("N")[..8].ToUpperInvariant(),
+                CarName = c.CarName,
+                RentalPeriod = $"{c.StartDate:dd/MM/yyyy} – {c.EndDate:dd/MM/yyyy}",
+                SignedDate = c.SignedAt.ToLocalTime().ToString("dd/MM/yyyy"),
+                Status = c.Status switch { "Active" => "Đã ký", "Completed" => "Đã kết thúc", "Cancelled" => "Đã hủy", _ => c.Status },
+                StatusClass = "signed"
+            }).ToList();
         }
+        catch (Exception ex)
+        {
+            Message = "Không tải được hợp đồng: " + ex.Message;
+        }
+        StateHasChanged();
     }
 
     private string SelectedTab = "all";
     private string Message = "";
     private ContractItem? ContractToSign;
 
-    private List<ContractItem> ContractList = new()
-{
-new()
-{
-Id = "#HD-250515-094",
-CarName = "Audi Q7 Premium",
-RentalPeriod = "15/05 – 18/05/2025",
-SignedDate = "14/05/2025",
-Status = "Đã ký",
-StatusClass = "signed"
-},
-new()
-{
-Id = "#HD-250402-041",
-CarName = "Porsche Panamera 4S",
-RentalPeriod = "02/04 – 04/04/2025",
-SignedDate = "01/04/2025",
-Status = "Đã kết thúc",
-StatusClass = "finished"
-},
-new()
-{
-Id = "#HD-250622-186",
-CarName = "BMW 430i M Sport",
-RentalPeriod = "22/06 – 25/06/2025",
-SignedDate = "—",
-Status = "Chờ ký",
-StatusClass = "pending"
-},
-new()
-{
-Id = "#HD-250301-032",
-CarName = "Mercedes-Benz C200",
-RentalPeriod = "01/03 – 04/03/2025",
-SignedDate = "28/02/2025",
-Status = "Đã ký",
-StatusClass = "signed"
-},
-new()
-{
-Id = "#HD-250210-018",
-CarName = "BMW 430i M Sport",
-RentalPeriod = "10/02 – 12/02/2025",
-SignedDate = "09/02/2025",
-Status = "Đã ký",
-StatusClass = "signed"
-}
-};
+    private List<ContractItem> ContractList = new();
 
     private IEnumerable<ContractItem> FilteredContracts =>
     ContractList.Where(c =>

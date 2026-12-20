@@ -1,6 +1,8 @@
-
 @page "/admin/contracts"
 @layout AdminLayout
+@using CarRentalFE.Services
+@inject CarApiService Api
+@inject AuthService Auth
 
 <PageTitle>Trả xe & Hợp đồng | RENTO</PageTitle>
 
@@ -11,20 +13,19 @@
             <h1>@(activeTab == "inspection" ? "Kiểm tra trả xe" : "Hợp đồng thuê")</h1>
             <p>
                 @(activeTab == "inspection"
-                    ? "Ghi nhận tình trạng xe và quyết toán tiền đặt cọc."
-                    : "Theo dõi thông tin và trạng thái hợp đồng thuê xe.")
+                ? "Ghi nhận tình trạng xe và quyết toán tiền đặt cọc."
+                : "Theo dõi thông tin và trạng thái hợp đồng thuê xe.")
             </p>
         </div>
     </div>
 
     <div class="return-tabs">
         <button class="return-tab @(activeTab == "inspection" ? "active" : "")"
-                @onclick='() => ChangeTab("inspection")'>
+            @onclick='() => ChangeTab("inspection")'>
             Kiểm tra trả xe
         </button>
 
-        <button class="return-tab @(activeTab == "contract" ? "active" : "")"
-                @onclick='() => ChangeTab("contract")'>
+        <button class="return-tab @(activeTab == "contract" ? "active" : "")" @onclick='() => ChangeTab("contract")'>
             Hợp đồng thuê
         </button>
     </div>
@@ -37,18 +38,18 @@
                 <section class="return-card return-order-info">
                     <div class="return-order-left">
                         <span class="return-muted-label">ĐƠN THUÊ</span>
-                        <strong class="return-order-code">RE-240727</strong>
-                        <span class="return-status renting">● Đang thuê</span>
+                        <strong class="return-order-code">---</strong>
+                        <span class="return-status">Chưa có đơn thuê</span>
                     </div>
 
                     <div class="return-order-right">
                         <div>
                             <span>Khách hàng</span>
-                            <strong>Trần Hoàng Nam</strong>
+                            <strong>---</strong>
                         </div>
                         <div>
                             <span>Thời gian thuê</span>
-                            <strong>27/07 – 30/07/2025</strong>
+                            <strong>---</strong>
                         </div>
                     </div>
                 </section>
@@ -73,15 +74,12 @@
                     <div class="return-input-grid three-columns">
                         <div class="return-field">
                             <label>Số km trước thuê</label>
-                            <input value="18.420 km" readonly />
+                            <input value="" readonly />
                         </div>
 
                         <div class="return-field">
                             <label>Số km sau trả <span class="required">*</span></label>
-                            <input type="number"
-                                   min="0"
-                                   placeholder="Nhập số km hiện tại"
-                                   @bind="currentKm" />
+                            <input type="number" min="0" placeholder="Nhập số km hiện tại" @bind="currentKm" />
                         </div>
 
                         <div class="return-field">
@@ -121,9 +119,8 @@
 
                     <div class="return-field return-notes-field">
                         <label>Ghi chú hư hỏng</label>
-                        <textarea rows="3"
-                                  placeholder="Mô tả chi tiết vị trí và mức độ hư hỏng nếu có..."
-                                  @bind="damageNote"></textarea>
+                        <textarea rows="3" placeholder="Mô tả chi tiết vị trí và mức độ hư hỏng nếu có..."
+                        @bind="damageNote"></textarea>
                     </div>
                 </section>
 
@@ -134,18 +131,14 @@
                     </div>
 
                     <div class="return-photo-grid">
-                        <div class="return-photo-preview">
-                            <div class="return-photo-placeholder">Ảnh xe đã kiểm tra</div>
-                            <span>Ảnh phía trước</span>
-                        </div>
-
-                        @foreach (var photoName in new[] { "Bên sau", "Bên trái", "Bên phải" })
+                        @foreach (var photoName in new[] { "Phía trước", "Bên sau", "Bên trái", "Bên phải" })
                         {
                             <label class="return-upload-box">
                                 <span>＋</span>
                                 <strong>@photoName</strong>
-                                <InputFile accept="image/png,image/jpeg"
-                                           OnChange="e => AddPhoto(e, photoName)" />
+
+                                <InputFile accept="image/png,image/jpeg" OnChange="e => AddPhoto(e, photoName)" />
+
                                 @if (uploadedPhotos.ContainsKey(photoName))
                                 {
                                     <small>@uploadedPhotos[photoName]</small>
@@ -169,7 +162,6 @@
                         <input type="number" min="0" @bind="lateFee" />
                         <span>đ</span>
                     </div>
-                    <small>Trễ 2 giờ · 250.000 đ/giờ</small>
                 </div>
 
                 <div class="return-settlement-field">
@@ -228,16 +220,22 @@
                 <span>Quản lý hợp đồng trong hệ thống</span>
             </div>
 
+            @if (!string.IsNullOrWhiteSpace(contractError))
+            {
+                <div class="return-settlement-message">@contractError</div>
+            }
+            @if (contractLoading)
+            {
+                <p>Đang tải hợp đồng...</p>
+            }
             <div class="contract-toolbar">
-                <input placeholder="Tìm mã hợp đồng, khách hàng..."
-                       @bind="contractSearch"
-                       @bind:event="oninput" />
+                <input placeholder="Tìm mã hợp đồng, khách hàng..." @bind="contractSearch" @bind:event="oninput" />
 
                 <select @bind="contractStatus">
                     <option value="">Tất cả trạng thái</option>
-                    <option value="Đang hiệu lực">Đang hiệu lực</option>
-                    <option value="Đã hoàn thành">Đã hoàn thành</option>
-                    <option value="Đã hủy">Đã hủy</option>
+                    <option value="Active">Đang hiệu lực</option>
+                    <option value="Completed">Đã hoàn thành</option>
+                    <option value="Cancelled">Đã hủy</option>
                 </select>
             </div>
 
@@ -257,13 +255,13 @@
                         @foreach (var contract in filteredContracts)
                         {
                             <tr>
-                                <td class="contract-code">@contract.Code</td>
-                                <td>@contract.Customer</td>
-                                <td>@contract.Car</td>
-                                <td>@contract.StartDate</td>
-                                <td>@contract.EndDate</td>
+                                <td class="contract-code">@ContractCode(contract.Id)</td>
+                                <td>@contract.CustomerName</td>
+                                <td>@contract.CarName</td>
+                                <td>@contract.StartDate.ToLocalTime().ToString("dd/MM/yyyy")</td>
+                                <td>@contract.EndDate.ToLocalTime().ToString("dd/MM/yyyy")</td>
                                 <td>
-                                    <span class="contract-status">@contract.Status</span>
+                                    <span class="contract-status">@ContractStatusText(contract.Status)</span>
                                 </td>
                             </tr>
                         }
@@ -289,51 +287,79 @@
     private int currentKm;
     private string batteryLevel = "100%";
     private string damageNote = "";
-
-    private decimal deposit = 2000000;
-    private decimal lateFee = 500000;
-    private decimal damageFee = 0;
-
     private string settlementMessage = "";
+
+    private decimal deposit = 0;
+    private decimal lateFee = 0;
+    private decimal damageFee = 0;
 
     private decimal totalDeduction => lateFee + damageFee;
     private decimal refundAmount => Math.Max(0, deposit - totalDeduction);
 
     private string contractSearch = "";
     private string contractStatus = "";
+    private bool contractLoading;
+    private string? contractError;
 
     private Dictionary<string, string> uploadedPhotos = new();
 
     private List<InspectionItem> inspectionItems = new()
     {
-        new() { Name = "Ngoại thất", Checked = true },
-        new() { Name = "Nội thất", Checked = true },
-        new() { Name = "Lốp xe", Checked = true },
-        new() { Name = "Đèn & tín hiệu", Checked = true },
+        new() { Name = "Ngoại thất", Checked = false },
+        new() { Name = "Nội thất", Checked = false },
+        new() { Name = "Lốp xe", Checked = false },
+        new() { Name = "Đèn & tín hiệu", Checked = false },
         new() { Name = "Gương & kính", Checked = false },
         new() { Name = "Giấy tờ xe", Checked = false }
     };
 
     private bool allChecked => inspectionItems.All(x => x.Checked);
 
-    private List<ContractItem> contracts = new()
-    {
-        new() { Code = "HD-240727", Customer = "Trần Hoàng Nam", Car = "VinFast VF 8 Plus", StartDate = "27/07/2025", EndDate = "30/07/2025", Status = "Đang hiệu lực" },
-        new() { Code = "HD-240726", Customer = "Lê Thanh Huyền", Car = "Mazda CX-5 Premium", StartDate = "25/07/2025", EndDate = "28/07/2025", Status = "Đã hoàn thành" },
-        new() { Code = "HD-240725", Customer = "Phạm Đức Long", Car = "Toyota Camry 2.5Q", StartDate = "24/07/2025", EndDate = "29/07/2025", Status = "Đã hủy" },
-        new() { Code = "HD-240724", Customer = "Đỗ Khánh Linh", Car = "Tesla Model 3", StartDate = "23/07/2025", EndDate = "27/07/2025", Status = "Đã hoàn thành" }
-    };
+    private List<ContractListItem> contracts = new();
 
-    private IEnumerable<ContractItem> filteredContracts =>
+    private IEnumerable<ContractListItem> filteredContracts =>
         contracts.Where(x =>
             (string.IsNullOrWhiteSpace(contractSearch) ||
-             x.Code.Contains(contractSearch, StringComparison.OrdinalIgnoreCase) ||
-             x.Customer.Contains(contractSearch, StringComparison.OrdinalIgnoreCase)) &&
+             ContractCode(x.Id).Contains(contractSearch, StringComparison.OrdinalIgnoreCase) ||
+             x.CustomerName.Contains(contractSearch, StringComparison.OrdinalIgnoreCase)) &&
             (string.IsNullOrWhiteSpace(contractStatus) || x.Status == contractStatus));
 
-    private void ChangeTab(string tab)
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadContractsAsync();
+    }
+
+    private async Task LoadContractsAsync()
+    {
+        contractLoading = true;
+        contractError = null;
+        try
+        {
+            var user = await Auth.GetCurrentUserAsync();
+            if (user == null) { contractError = "Vui lòng đăng nhập để xem hợp đồng."; return; }
+            if (user.Role is not ("Admin" or "Staff")) { contractError = "Bạn không có quyền xem danh sách hợp đồng."; return; }
+            contracts = await Api.GetContractsAsync();
+        }
+        catch (Exception ex)
+        {
+            contractError = "Không thể tải danh sách hợp đồng: " + ex.Message;
+        }
+        finally { contractLoading = false; }
+    }
+
+    private static string ContractCode(Guid id) => "HD-" + id.ToString("N")[..8].ToUpperInvariant();
+    private static string ContractStatusText(string status) => status switch
+    {
+        "Active" => "Đang hiệu lực",
+        "Completed" => "Đã hoàn thành",
+        "Cancelled" => "Đã hủy",
+        _ => status
+    };
+
+    private async Task ChangeTab(string tab)
     {
         activeTab = tab;
+        if (tab == "contract") await LoadContractsAsync();
     }
 
     private void ToggleAllChecks()
@@ -379,7 +405,7 @@
             return;
         }
 
-        settlementMessage = "Đã ghi nhận hoàn tất trả xe (dữ liệu mẫu).";
+        settlementMessage = "Chưa kết nối chức năng trả xe với hệ thống.";
     }
 
     private class InspectionItem
@@ -388,13 +414,4 @@
         public bool Checked { get; set; }
     }
 
-    private class ContractItem
-    {
-        public string Code { get; set; } = "";
-        public string Customer { get; set; } = "";
-        public string Car { get; set; } = "";
-        public string StartDate { get; set; } = "";
-        public string EndDate { get; set; } = "";
-        public string Status { get; set; } = "";
-    }
 }

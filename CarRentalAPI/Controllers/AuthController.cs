@@ -1,5 +1,6 @@
-using CarRentalAPI.Models;
+using CarRentalAPI.Dtos.Auth;
 using CarRentalAPI.Services;
+using CarRentalAPI.Services.Results;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.IdentityModel.Tokens.Jwt;
@@ -19,18 +20,21 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("register")]
+    [AllowAnonymous]
     public async Task<IActionResult> Register(RegisterRequest request)
     {
         return ToActionResult(await _authService.RegisterAsync(request));
     }
 
     [HttpPost("login")]
+    [AllowAnonymous]
     public async Task<IActionResult> Login(LoginRequest request)
     {
         return ToActionResult(await _authService.LoginAsync(request));
     }
 
     [HttpPost("refresh")]
+    [AllowAnonymous]
     public async Task<IActionResult> Refresh(RefreshRequest request)
     {
         return ToActionResult(await _authService.RefreshAsync(request));
@@ -69,18 +73,21 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("confirm-email")]
+    [AllowAnonymous]
     public async Task<IActionResult> ConfirmEmail(ConfirmEmailRequest request)
     {
         return ToActionResult(await _authService.ConfirmEmailAsync(request));
     }
 
     [HttpPost("resend-confirmation")]
+    [AllowAnonymous]
     public async Task<IActionResult> ResendConfirmation(ResendConfirmationRequest request)
     {
         return ToActionResult(await _authService.ResendConfirmationAsync(request));
     }
 
     [HttpPost("google")]
+    [AllowAnonymous]
     public async Task<IActionResult> Google(GoogleLoginRequest request)
     {
         return ToActionResult(await _authService.GoogleLoginAsync(request));

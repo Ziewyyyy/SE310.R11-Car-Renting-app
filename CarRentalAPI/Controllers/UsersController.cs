@@ -30,6 +30,7 @@ public class UsersController : ControllerBase
         return ToActionResult(await _profileService.GetProfileAsync(userId.Value));
     }
 
+    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Customer)]
     [HttpPut("me")]
     public async Task<IActionResult> UpdateMyProfile(UpdateUserProfileRequest request)
     {
@@ -55,7 +56,7 @@ public class UsersController : ControllerBase
     }
 
     [HttpGet]
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = UserRoles.Admin)]
     public async Task<IActionResult> GetAll(
         [FromQuery] string? role,
         [FromQuery] string? keyword)

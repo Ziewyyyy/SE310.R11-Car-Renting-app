@@ -1,4 +1,5 @@
-using CarRentalAPI.Models;
+using CarRentalAPI.Dtos.Auth;
+using CarRentalAPI.Services.Results;
 
 namespace CarRentalAPI.Services;
 

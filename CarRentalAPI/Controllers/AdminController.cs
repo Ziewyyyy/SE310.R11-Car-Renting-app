@@ -1,17 +1,21 @@
 using CarRentalAPI.Data;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Authorization;
+using CarRentalAPI.Models;
 
 namespace CarRentalAPI.Controllers;
 
 [ApiController]
 [Route("admin")]
+[Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
 public class AdminController : ControllerBase
 {
     private readonly AppDbContext _db;
     public AdminController(AppDbContext db) => _db = db;
 
     // GET /admin/dashboard  (Staff, Admin)
+    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
     [HttpGet("dashboard")]
     public async Task<IActionResult> Dashboard()
     {
@@ -51,6 +55,7 @@ public class AdminController : ControllerBase
     }
 
     // GET /admin/reports?from=2026-10-01&to=2026-11-30  (Admin)
+    [Authorize(Roles = UserRoles.Admin)]
     [HttpGet("reports")]
     public async Task<IActionResult> Reports([FromQuery] DateTime? from, [FromQuery] DateTime? to)
     {

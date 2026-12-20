@@ -2,6 +2,7 @@ using CarRentalAPI.Data;
 using CarRentalAPI.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Authorization;
 
 namespace CarRentalAPI.Controllers;
 
@@ -44,6 +45,7 @@ public class CarsController : ControllerBase
 
     // GET /cars  (Public) - tìm / lọc xe
     [HttpGet]
+    [AllowAnonymous]
     public async Task<IActionResult> GetCars([FromQuery] CarFilter f)
     {
         var q = _db.Cars.AsNoTracking().AsQueryable();
@@ -96,8 +98,9 @@ public class CarsController : ControllerBase
 
         return Ok(new { items, total, page, pageSize = size });
     }
-
+    
     // GET /cars/{id}  (Public)
+    [AllowAnonymous]
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetCar(Guid id)
     {
@@ -131,7 +134,8 @@ public class CarsController : ControllerBase
         return Ok(new { car, images, features });
     }
 
-    // POST /cars  (Staff, Admin)  TODO: [Authorize(Roles = "Staff,Admin")]
+    // POST /cars  (Staff, Admin)
+    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
     [HttpPost]
     public async Task<IActionResult> Create(CarUpsertDto dto)
     {
@@ -158,6 +162,7 @@ public class CarsController : ControllerBase
     }
 
     // PUT /cars/{id}  (Staff, Admin)
+    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, CarUpsertDto dto)
     {
@@ -183,6 +188,7 @@ public class CarsController : ControllerBase
     }
 
     // PATCH /cars/{id}/status  (Staff, Admin) - cập nhật trạng thái nhanh
+    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
     [HttpPatch("{id:guid}/status")]
     public async Task<IActionResult> UpdateStatus(Guid id, CarStatusDto dto)
     {
@@ -196,6 +202,7 @@ public class CarsController : ControllerBase
     }
 
     // DELETE /cars/{id}  (Admin) - xóa mềm: chuyển sang Inactive
+    [Authorize(Roles = UserRoles.Admin)]
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id)
     {
@@ -213,6 +220,7 @@ public class CarsController : ControllerBase
     }
 
     // GET /cars/{id}/images  (Public)
+    [AllowAnonymous]
     [HttpGet("{id:guid}/images")]
     public async Task<IActionResult> GetImages(Guid id)
     {
@@ -223,6 +231,7 @@ public class CarsController : ControllerBase
     }
 
     // POST /cars/{id}/images  (Staff, Admin)
+    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
     [HttpPost("{id:guid}/images")]
     public async Task<IActionResult> AddImage(Guid id, CarImageDto dto)
     {
@@ -242,6 +251,7 @@ public class CarsController : ControllerBase
     }
 
     // DELETE /cars/{id}/images/{imageId}  (Staff, Admin)
+    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
     [HttpDelete("{id:guid}/images/{imageId:guid}")]
     public async Task<IActionResult> DeleteImage(Guid id, Guid imageId)
     {

@@ -20,6 +20,7 @@ public class AppDbContext : DbContext
     public DbSet<Contract> Contracts => Set<Contract>();
     public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<RentalExtension> RentalExtensions => Set<RentalExtension>();
+    public DbSet<HandoverPhoto> HandoverPhotos => Set<HandoverPhoto>();
     public DbSet<CarHandoverRecord> CarHandoverRecords => Set<CarHandoverRecord>();
     public DbSet<Review> Reviews => Set<Review>();
     public DbSet<TestDriveBooking> TestDriveBookings => Set<TestDriveBooking>();
@@ -62,6 +63,11 @@ public class AppDbContext : DbContext
             .HasForeignKey(x => x.BookingId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<RentalExtension>().HasOne<Booking>().WithMany()
             .HasForeignKey(x => x.BookingId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<HandoverPhoto>().HasOne<CarHandoverRecord>().WithMany()
+            .HasForeignKey(photo => photo.HandoverId);
+        modelBuilder.Entity<HandoverPhoto>().HasIndex(photo => new { photo.HandoverId, photo.Position }).IsUnique();
+        modelBuilder.Entity<CarHandoverRecord>().Property(record => record.LateFee).HasPrecision(18, 2);
+        modelBuilder.Entity<CarHandoverRecord>().Property(record => record.DamageFee).HasPrecision(18, 2);
         modelBuilder.Entity<CarHandoverRecord>().HasOne<Booking>().WithMany()
             .HasForeignKey(x => x.BookingId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<CarHandoverRecord>().HasOne<User>().WithMany()

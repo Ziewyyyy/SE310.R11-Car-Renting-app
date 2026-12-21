@@ -73,6 +73,12 @@
                         <InputText id="register-address" class="user-login-input" maxlength="255" @bind-Value="model.Address" />
                     </div>
                     <div class="user-login-field">
+                        <label for="register-citizen-id">Số CCCD (không bắt buộc)</label>
+                        <InputText id="register-citizen-id" class="user-login-input" inputmode="numeric" maxlength="12"
+                            @bind-Value="model.CitizenId" />
+                        <ValidationMessage For="@(() => model.CitizenId)" />
+                    </div>
+                    <div class="user-login-field">
                         <label>Mật khẩu</label>
                         <InputText class="user-login-input" type="password" @bind-Value="model.Password"
                             autocomplete="new-password" placeholder="Tối thiểu 8 ký tự" />
@@ -118,7 +124,8 @@
                 Phone = model.Phone,
                 Password = model.Password,
                 BirthDate = model.BirthDate?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
-                Address = model.Address
+                Address = model.Address,
+                CitizenId = model.CitizenId
             };
 
             var result = await AuthService.RegisterAsync(request);
@@ -152,6 +159,8 @@
 
         public DateTime? BirthDate { get; set; }
         public string? Address { get; set; }
+        [RegularExpression("[0-9]{12}", ErrorMessage = "CCCD phải gồm đúng 12 chữ số.")]
+        public string? CitizenId { get; set; }
 
         [Required(ErrorMessage = "Vui lòng nhập mật khẩu.")]
         [MinLength(8, ErrorMessage = "Mật khẩu tối thiểu 8 ký tự.")]

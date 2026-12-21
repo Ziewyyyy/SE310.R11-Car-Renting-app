@@ -10,11 +10,11 @@ namespace CarRentalAPI.Controllers;
 
 public record BookingCreateDto(Guid CarId, DateTime PickupDate, DateTime ReturnDate);
 public record BookingStatusDto(string Status);
-public record ReturnCarDto(int Mileage, string? ConditionNotes, DateTime? ActualReturnDate, string CarStatus = "Available");
+public record ReturnCarDto(int Mileage, string? ConditionNotes, DateTime? ActualReturnDate, string CarStatus = "Available", decimal LateFee = 0, decimal DamageFee = 0);
 
 [ApiController]
 [Route("bookings")]
-public class BookingsController : ControllerBase
+public partial class BookingsController : ControllerBase
 {
     private readonly AppDbContext _db;
     private readonly NotificationPublisher _publisher;
@@ -195,8 +195,12 @@ public class BookingsController : ControllerBase
     // Admin/Staff ghi nhận trả xe. Thực hiện một lần, cập nhật đơn, hợp đồng và biên bản trong transaction.
     [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
     [HttpPost("{id:guid}/return")]
-    public async Task<IActionResult> ReturnCar(Guid id, ReturnCarDto dto)
+    public Task<IActionResult> ReturnCar(Guid id, ReturnCarDto dto) => CompleteReturnAsync(id, dto, []);
+
+    private async Task<IActionResult> CompleteReturnAsync(Guid id, ReturnCarDto dto, List<HandoverPhoto> photos)
     {
+        if (!ValidFee(dto.LateFee) || !ValidFee(dto.DamageFee))
+            return BadRequest(new { message = "Phí phải là số nguyên VND từ 0 đến 1 tỷ." });
         if (dto.CarStatus is not ("Available" or "Maintenance" or "Damaged"))
             return BadRequest(new { message = "Tình trạng xe sau trả không hợp lệ." });
         if (dto.Mileage < 0) return BadRequest(new { message = "Số km không hợp lệ." });
@@ -220,10 +224,13 @@ public class BookingsController : ControllerBase
         if (contract == null || contract.Status != "Active")
             return Conflict(new { message = "Không tìm thấy hợp đồng đang hiệu lực." });
 
-        _db.CarHandoverRecords.Add(new CarHandoverRecord {
+        var record = new CarHandoverRecord
+        {
             BookingId = id, StaffId = staffId.Value, RecordType = "Return", RecordedAt = returnedAt,
-            Mileage = dto.Mileage, ConditionNotes = dto.ConditionNotes?.Trim() ?? ""
-        });
+            Mileage = dto.Mileage, ConditionNotes = dto.ConditionNotes?.Trim() ?? "",
+            LateFee = dto.LateFee, DamageFee = dto.DamageFee
+        };
+        AddHandover(record, photos);
         booking.ActualReturnDate = returnedAt;
         booking.Status = "Completed";
         contract.Status = "Completed";
@@ -232,9 +239,16 @@ public class BookingsController : ControllerBase
         var otherActive = await _db.Bookings.AnyAsync(b => b.Id != id && b.CarId == booking.CarId &&
             (b.Status == "Active" || b.Status == "InProgress" || b.Status == "ReturnRequested"));
         if (!otherActive) booking.Car.Status = dto.CarStatus;
-        _publisher.Add(booking.CustomerId, "booking", "Đã hoàn tất trả xe", $"Đơn {booking.Id} và hợp đồng đã hoàn tất. Việc quyết toán phí/hoàn cọc được xử lý riêng.");
-        await _db.SaveChangesAsync();
-        await tx.CommitAsync();
+        _publisher.Add(booking.CustomerId, "booking", "Đã hoàn tất trả xe", $"Đơn {booking.Id} và hợp đồng đã hoàn tất. Phí trả muộn {dto.LateFee:N0} VND, phí hư hỏng {dto.DamageFee:N0} VND.");
+        try
+        {
+            await _db.SaveChangesAsync();
+            await tx.CommitAsync();
+        }
+        catch (Exception ex) when (BookingSchedule.IsSerializationFailure(ex))
+        {
+            return Conflict(new { message = "Đơn thuê vừa thay đổi. Hãy tải lại trước khi thử lại." });
+        }
 
         return Ok(new { booking.Id, booking.Status, booking.ActualReturnDate, booking.Car.Mileage,
             message = "Đã ghi nhận trả xe và hoàn thành hợp đồng." });

@@ -23,6 +23,9 @@ public class User
     [System.Text.Json.Serialization.JsonIgnore]
     public string? AvatarContentType { get; set; }
 
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? ProtectedCitizenId { get; set; }
+
     public bool IsDisabled { get; set; }
     [System.Text.Json.Serialization.JsonIgnore]
     public int SessionVersion { get; set; }

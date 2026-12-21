@@ -110,6 +110,12 @@
                                     <label>Địa chỉ</label>
                                     <input @bind="Address" @bind:event="oninput" />
                                 </div>
+                                <div class="account-field">
+                                    <label for="profile-citizen-id">Số CCCD</label>
+                                    <input id="profile-citizen-id" type="password" inputmode="numeric" maxlength="12"
+                                        autocomplete="off" @bind="CitizenId"
+                                        placeholder="@(HasCitizenId ? "Đã lưu, chỉ nhập khi cần thay đổi" : "Không bắt buộc")" />
+                                </div>
                             </div>
 
                             @if (!string.IsNullOrEmpty(ProfileMessage))
@@ -233,9 +239,13 @@
                     ? dob.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)
                     : "";
             SavedAddress = Address = profile.Address ?? "";
+            HasCitizenId = profile.HasCitizenId;
             StateHasChanged();
         }
     }
+
+    private string CitizenId = "";
+    private bool HasCitizenId;
 
     private const int MaxAvatarBytes = 512 * 1024;
     private string AvatarMessage = "";
@@ -366,7 +376,8 @@
                 Email = Email.Trim(),
                 Phone = phone,
                 BirthDate = birthDateIso,
-                Address = address.Length == 0 ? null : address
+                Address = address.Length == 0 ? null : address,
+                CitizenId = string.IsNullOrWhiteSpace(CitizenId) ? null : CitizenId.Trim()
             });
 
             if (!result.Success)
@@ -379,6 +390,8 @@
             SavedPhone = Phone = phone;
             SavedBirthDate = BirthDate = birthDateText;
             SavedAddress = Address = address;
+            HasCitizenId |= !string.IsNullOrWhiteSpace(CitizenId);
+            CitizenId = "";
             ProfileMessage = result.Message;
         }
         finally
@@ -394,6 +407,7 @@
         Email = SavedEmail;
         BirthDate = SavedBirthDate;
         Address = SavedAddress;
+        CitizenId = "";
 
         ProfileMessage = "";
     }

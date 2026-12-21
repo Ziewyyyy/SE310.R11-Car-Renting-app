@@ -16,7 +16,7 @@ public record RecordRefundDto(decimal Amount, string Reference, string Reason);
 
 [ApiController]
 [Route("payments")]
-public class PaymentsController : ControllerBase
+public partial class PaymentsController : ControllerBase
 {
     private readonly AppDbContext _db;
     private readonly IConfiguration _cfg;
@@ -36,6 +36,13 @@ public class PaymentsController : ControllerBase
                 {
                     p.Id, p.ContractId, p.BookingId, p.Amount, p.PaidAt, p.Method, p.Status, p.TransactionCode,
                     CustomerName = b.Customer.FullName, BookingStatus = b.Status,
+                    CanRefundViaVnPay = p.Method == "VNPay" && p.VnPayCreatedDate != null,
+                    PendingGatewayRefundId = _db.Refunds.Where(r => r.PaymentId == p.Id && r.Status == "PendingGateway")
+                        .Select(r => (Guid?)r.Id).FirstOrDefault(),
+                    PendingGatewayRefundReference = _db.Refunds.Where(r => r.PaymentId == p.Id && r.Status == "PendingGateway")
+                        .Select(r => r.Reference).FirstOrDefault(),
+                    PendingGatewayRefundAmount = _db.Refunds.Where(r => r.PaymentId == p.Id && r.Status == "PendingGateway")
+                        .Select(r => (decimal?)r.Amount).FirstOrDefault(),
                     RefundedAmount = _db.Refunds.Where(r => r.PaymentId == p.Id && r.Status == "Success")
                         .Sum(r => (decimal?)r.Amount) ?? 0m
                 };
@@ -82,6 +89,8 @@ public class PaymentsController : ControllerBase
             if (payment.Status != "Success" || booking?.Status is not ("Completed" or "Cancelled"))
                 return Conflict(new { message = "Chỉ ghi hoàn tiền cho giao dịch đã thu của đơn đã kết thúc." });
 
+            if (await _db.Refunds.AnyAsync(r => r.PaymentId == id && r.Status == "PendingGateway"))
+                return Conflict(new { message = "Yêu cầu VNPay đang chờ đối soát." });
             var refunded = await _db.Refunds.Where(r => r.PaymentId == id && r.Status == "Success")
                 .SumAsync(r => (decimal?)r.Amount) ?? 0m;
             if (input.Amount > payment.Amount - refunded)
@@ -162,11 +171,13 @@ public class PaymentsController : ControllerBase
             BookingId = booking.Id, ContractId = contract?.Id, Amount = amount, Method = dto.Method
         };
         payment.TransactionCode = payment.Id.ToString("N");
+        var vnNow = DateTime.UtcNow.AddHours(7);
+        if (dto.Method == "VNPay")
+            payment.VnPayCreatedDate = vnNow.ToString("yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture);
         _db.Payments.Add(payment);
         await _db.SaveChangesAsync();
         if (dto.Method != "VNPay") return Ok(new { paymentId = payment.Id, paymentUrl = (string?)null });
 
-        var vnNow = DateTime.UtcNow.AddHours(7);
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
         if (ip.Contains(':')) ip = "127.0.0.1";
 
@@ -176,7 +187,7 @@ public class PaymentsController : ControllerBase
             ["vnp_Command"] = "pay",
             ["vnp_TmnCode"] = tmn,
             ["vnp_Amount"] = ((long)(amount * 100)).ToString(),
-            ["vnp_CreateDate"] = vnNow.ToString("yyyyMMddHHmmss"),
+            ["vnp_CreateDate"] = payment.VnPayCreatedDate!,
             ["vnp_ExpireDate"] = vnNow.AddMinutes(15).ToString("yyyyMMddHHmmss"),
             ["vnp_CurrCode"] = "VND",
             ["vnp_IpAddr"] = ip,
@@ -236,7 +247,13 @@ public class PaymentsController : ControllerBase
         var ok = p.GetValueOrDefault("vnp_ResponseCode") == "00" &&
                  p.GetValueOrDefault("vnp_TransactionStatus") == "00";
         payment.Status = ok ? "Success" : "Failed";
-        if (ok) payment.PaidAt = DateTime.UtcNow;
+        if (ok)
+        {
+            payment.PaidAt = DateTime.UtcNow;
+            var transactionNo = p.GetValueOrDefault("vnp_TransactionNo");
+            if (transactionNo is { Length: > 0 and <= 15 } && transactionNo.All(char.IsAsciiDigit))
+                payment.VnPayTransactionNo = transactionNo;
+        }
         var customerId = await _db.Bookings.Where(b => b.Id == payment.BookingId).Select(b => b.CustomerId).FirstOrDefaultAsync();
         if (customerId != Guid.Empty)
             _publisher.Add(customerId, "payment", ok ? "Thanh toán thành công" : "Thanh toán thất bại",

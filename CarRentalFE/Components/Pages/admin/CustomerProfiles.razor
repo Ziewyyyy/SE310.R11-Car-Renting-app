@@ -11,7 +11,7 @@
     </div>
     <div class="customer-summary">
         <div><span>Tổng khách hàng</span><strong>@customers.Count</strong></div>
-        <div><span>Đã xác thực email</span><strong>@customers.Count(x => x.EmailConfirmed)</strong></div>
+        <div><span>Đang hoạt động</span><strong>@customers.Count(x => !x.IsDisabled)</strong></div>
         <div><span>Đã từng thuê xe</span><strong>@customers.Count(x => x.OrderCount > 0)</strong></div>
         <div><span>Tổng giá trị đơn thuê*</span><strong>@customers.Sum(x => x.TotalSpent).ToString("N0") đ</strong></div>
     </div>
@@ -20,11 +20,11 @@
         <div class="customer-toolbar">
             <div class="customer-search"><span class="search-icon">⌕</span><input placeholder="Tên, số điện thoại, email..." @bind="searchText" @bind:event="oninput" @bind:after="ResetPage" /></div>
             <div class="customer-date-filter"><span>▦</span><input type="date" aria-label="Từ ngày" @bind="fromDate" @bind:after="ResetPage" /><span class="date-separator">đến</span><input type="date" aria-label="Đến ngày" @bind="toDate" @bind:after="ResetPage" /></div>
-            <div class="customer-status-filter"><span>Email</span><select @bind="selectedStatus" @bind:after="ResetPage"><option value="">Tất cả</option><option value="verified">Đã xác thực</option><option value="unverified">Chưa xác thực</option></select></div>
+            <div class="customer-status-filter"><span>Trạng thái</span><select @bind="selectedStatus" @bind:after="ResetPage"><option value="">Tất cả</option><option value="active">Đang hoạt động</option><option value="disabled">Đã khóa</option></select></div>
             <button class="customer-refresh" @onclick="LoadAsync" disabled="@loading">↻ Làm mới</button>
             <span class="customer-result-count">@filteredCustomers.Count() kết quả</span>
         </div>
-        <div class="customer-table-wrap"><table class="customer-table"><thead><tr><th>KHÁCH HÀNG</th><th>LIÊN HỆ</th><th>TỔNG ĐƠN</th><th>GIÁ TRỊ ĐƠN*</th><th>ĐƠN GẦN NHẤT</th><th>EMAIL</th><th></th></tr></thead><tbody>
+        <div class="customer-table-wrap"><table class="customer-table"><thead><tr><th>KHÁCH HÀNG</th><th>LIÊN HỆ</th><th>TỔNG ĐƠN</th><th>GIÁ TRỊ ĐƠN*</th><th>ĐƠN GẦN NHẤT</th><th>TRẠNG THÁI</th><th></th></tr></thead><tbody>
             @if (loading) { <tr><td colspan="7" class="customer-empty">Đang tải khách hàng...</td></tr> }
             else if (!pagedCustomers.Any()) { <tr><td colspan="7" class="customer-empty">Không tìm thấy khách hàng phù hợp.</td></tr> }
             else { @foreach (var c in pagedCustomers) { <tr>
@@ -32,7 +32,7 @@
                 <td><div class="customer-contact"><strong>@(string.IsNullOrWhiteSpace(c.Phone) ? "—" : c.Phone)</strong><small>@c.Email</small></div></td>
                 <td class="center-cell">@c.OrderCount</td><td class="money-cell">@c.TotalSpent.ToString("N0") đ</td>
                 <td>@(c.LastOrderDate?.ToString("dd/MM/yyyy") ?? "Chưa có")</td>
-                <td><span class="customer-status @(c.EmailConfirmed ? "is-active" : "is-locked")"><i></i>@(c.EmailConfirmed ? "Đã xác thực" : "Chưa xác thực")</span></td>
+                <td><span class="customer-status @(c.IsDisabled ? "is-locked" : "is-active")"><i></i>@(c.IsDisabled ? "Đã khóa" : "Đang hoạt động")</span></td>
                 <td class="action-cell"><button class="view-customer" @onclick="() => OpenCustomerAsync(c)">Xem hồ sơ ›</button></td>
             </tr> } }
         </tbody></table></div>
@@ -43,8 +43,8 @@
 @if (selectedCustomer is not null) {
     <div class="customer-modal-backdrop" @onclick="CloseCustomer"><section class="customer-modal" role="dialog" aria-modal="true" aria-labelledby="customer-modal-title" @onclick:stopPropagation="true">
         <div class="customer-modal-header"><div><span class="customer-eyebrow">THÔNG TIN KHÁCH HÀNG</span><h2 id="customer-modal-title">Hồ sơ khách hàng</h2></div><button class="modal-close" @onclick="CloseCustomer">×</button></div>
-        <div class="customer-profile"><span class="customer-avatar large">@GetInitials(selectedCustomer.Name)</span><div><strong>@selectedCustomer.Name</strong><span class="customer-status @(selectedCustomer.EmailConfirmed ? "is-active" : "is-locked")"><i></i>@(selectedCustomer.EmailConfirmed ? "Email đã xác thực" : "Email chưa xác thực")</span></div></div>
-        <div class="customer-detail-grid"><div><span>Số điện thoại</span><strong>@selectedCustomer.Phone</strong></div><div><span>Email</span><strong>@selectedCustomer.Email</strong></div><div><span>Địa chỉ</span><strong>@(selectedCustomer.Address ?? "Chưa cập nhật")</strong></div><div><span>Tổng đơn</span><strong>@selectedCustomer.OrderCount</strong></div><div><span>Giá trị đơn thuê*</span><strong>@selectedCustomer.TotalSpent.ToString("N0") đ</strong></div><div><span>Đơn gần nhất</span><strong>@(selectedCustomer.LastOrderDate?.ToString("dd/MM/yyyy") ?? "Chưa có")</strong></div></div>
+        <div class="customer-profile"><span class="customer-avatar large">@GetInitials(selectedCustomer.Name)</span><div><strong>@selectedCustomer.Name</strong><span class="customer-status @(selectedCustomer.IsDisabled ? "is-locked" : "is-active")"><i></i>@(selectedCustomer.IsDisabled ? "Đã khóa" : "Đang hoạt động")</span></div></div>
+        <div class="customer-detail-grid"><div><span>Số điện thoại</span><strong>@selectedCustomer.Phone</strong></div><div><span>Trạng thái</span><strong>@selectedCustomer.Email</strong></div><div><span>Địa chỉ</span><strong>@(selectedCustomer.Address ?? "Chưa cập nhật")</strong></div><div><span>Tổng đơn</span><strong>@selectedCustomer.OrderCount</strong></div><div><span>Giá trị đơn thuê*</span><strong>@selectedCustomer.TotalSpent.ToString("N0") đ</strong></div><div><span>Đơn gần nhất</span><strong>@(selectedCustomer.LastOrderDate?.ToString("dd/MM/yyyy") ?? "Chưa có")</strong></div></div>
         <h3 class="customer-history-title">Lịch sử thuê xe</h3>
         @if (loadingHistory) { <p class="customer-history-empty">Đang tải lịch sử...</p> }
         else if (!string.IsNullOrEmpty(historyError)) { <p class="customer-history-empty">@historyError</p> }
@@ -66,7 +66,7 @@
     private async Task LoadAsync() { loading = true; error = ""; try { customers = await Api.GetAdminCustomersAsync(); } catch (Exception ex) { error = "Không tải được danh sách khách hàng: " + ex.Message; } finally { loading = false; } }
     private IEnumerable<AdminCustomerInfo> filteredCustomers => customers.Where(c =>
         (string.IsNullOrWhiteSpace(searchText) || c.Name.Contains(searchText, StringComparison.OrdinalIgnoreCase) || c.Phone.Contains(searchText, StringComparison.OrdinalIgnoreCase) || c.Email.Contains(searchText, StringComparison.OrdinalIgnoreCase)) &&
-        (selectedStatus == "" || (selectedStatus == "verified" ? c.EmailConfirmed : !c.EmailConfirmed)) &&
+        (selectedStatus == "" || (selectedStatus == "active" ? !c.IsDisabled : c.IsDisabled)) &&
         (!fromDate.HasValue || (c.LastOrderDate.HasValue && c.LastOrderDate.Value.Date >= fromDate.Value.Date)) &&
         (!toDate.HasValue || (c.LastOrderDate.HasValue && c.LastOrderDate.Value.Date <= toDate.Value.Date)));
     private int totalPages => Math.Max(1, (int)Math.Ceiling(filteredCustomers.Count() / (double)PageSize));

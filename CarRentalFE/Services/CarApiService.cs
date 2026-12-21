@@ -166,6 +166,6 @@ public record PaymentCreated(Guid PaymentId, string? PaymentUrl);
 public record ContractListItem(Guid Id, Guid BookingId, DateTime SignedAt, DateTime StartDate, DateTime EndDate, decimal DepositAmount, string Status, string CustomerName, string CarName, decimal TotalAmount);
 
 public record AdminCustomerInfo(Guid Id, string Name, string Email, string Phone, string? Address,
-    bool EmailConfirmed, int OrderCount, decimal TotalSpent, DateTime? LastOrderDate);
+    bool IsDisabled, int OrderCount, decimal TotalSpent, DateTime? LastOrderDate);
 public record AdminCustomerBooking(Guid Id, DateTime CreatedAt, DateTime PickupDate, DateTime ReturnDate,
     decimal TotalAmount, string Status, string CarName, string? LicensePlate);

@@ -217,7 +217,16 @@ public partial class BookingsController : ControllerBase
         if (booking == null) return NotFound(new { message = "Không tìm thấy đơn thuê." });
         if (booking.Status is not ("Active" or "InProgress" or "ReturnRequested"))
             return Conflict(new { message = "Chỉ đơn đang thuê mới được trả xe." });
-        if (returnedAt < booking.PickupDate) return BadRequest(new { message = "Ngày trả thực tế trước ngày nhận xe." });
+        var actualPickup = await _db.CarHandoverRecords
+            .Where(record => record.BookingId == id && record.RecordType == "Pickup")
+            .MinAsync(record => (DateTime?)record.RecordedAt);
+        if (returnedAt < (actualPickup ?? booking.PickupDate))
+        {
+            var message = actualPickup.HasValue
+                ? "Giờ trả thực tế trước giờ nhận trong biên bản bàn giao."
+                : "Chưa đến giờ nhận xe dự kiến. Nếu đã giao xe sớm, hãy lưu biên bản nhận xe trước khi hoàn tất trả xe.";
+            return BadRequest(new { message });
+        }
         if (dto.Mileage < booking.Car.Mileage)
             return BadRequest(new { message = "Số km khi trả không được nhỏ hơn số km hiện tại của xe." });
         if (await _db.CarHandoverRecords.AnyAsync(r => r.BookingId == id && r.RecordType == "Return"))

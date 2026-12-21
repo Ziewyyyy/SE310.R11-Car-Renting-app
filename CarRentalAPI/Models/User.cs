@@ -18,6 +18,11 @@ public class User
     [MaxLength(255)]
     public string? Address { get; set; }
 
+    [System.Text.Json.Serialization.JsonIgnore]
+    public byte[]? AvatarImage { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? AvatarContentType { get; set; }
+
     public bool EmailConfirmed { get; set; }
     public string? EmailConfirmationTokenHash { get; set; }
     public DateTime? EmailConfirmationExpiresAt { get; set; }

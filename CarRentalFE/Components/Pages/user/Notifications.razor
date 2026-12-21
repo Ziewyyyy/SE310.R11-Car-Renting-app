@@ -52,7 +52,7 @@
                 <a href="/user/payments">▣ &nbsp; Thanh toán</a>
                 <a href="/user/reviews">☆ &nbsp; Đánh giá của tôi</a>
                 <a href="/user/support">ⓘ &nbsp; Yêu cầu hỗ trợ</a>
-                <a href="/user/notifications" class="active @(Refresh.UnreadCount > 0 ? "notification-attention" : "")">♧ &nbsp; Thông báo</a>
+                <a href="/user/notifications" class="active">♧ &nbsp; Thông báo</a>
                 <a href="/user/account-info">♙ &nbsp; Thông tin cá nhân</a>
             </nav>
 
@@ -72,7 +72,7 @@
                     Tất cả
                 </button>
 
-                <button class="@(SelectedTab == "unread" ? "active" : "") @(NotificationList.Any(n => !n.IsRead) ? "notification-attention" : "")" @onclick='() => SelectTab("unread")'>
+                <button class="@(SelectedTab == "unread" ? "active" : "")" @onclick='() => SelectTab("unread")'>
                     Chưa đọc (@NotificationList.Count(n => !n.IsRead))
                 </button>
 
@@ -182,7 +182,3 @@
         Navigation.NavigateTo("/login", forceLoad: true);
     }
 }
-<style>
-.notification-attention { background: rgba(255, 193, 7, .18) !important; color: #b45309 !important; box-shadow: inset 3px 0 #f59e0b, 0 0 12px rgba(245,158,11,.3); animation: notification-glow 2s ease-in-out infinite; }
-@@keyframes notification-glow { 50% { box-shadow: inset 3px 0 #f59e0b, 0 0 20px rgba(245,158,11,.55); } }
-</style>

@@ -58,7 +58,6 @@
             </a>
         </aside>
 
-@using CarRentalFE.Models.Reviews
         <main class="rentals-main">
             <h1>Đánh giá của tôi</h1>
             <p class="page-subtitle">Chia sẻ trải nghiệm sau khi hoàn tất thuê xe.</p>
@@ -82,12 +81,12 @@
                 <section class="reviews-history"><h2>Đánh giá đã gửi (@ReviewList.Count)</h2>
                     @foreach (var review in ReviewList)
                     {
-                        <div class="review-item" @key="review.Id">
+                        <div class="customer-review-item" @key="review.Id">
                             <div class="review-item-header">
                                 <div class="review-title"><strong>@review.CarName</strong><span class="review-stars">@(new string('★', review.Rating))@(new string('☆', 5 - review.Rating))</span></div>
                                 <small>@review.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</small>
                             </div>
-                            <p class="review-content">@review.Content</p>
+                            <p class="customer-review-content">@review.Content</p>
                             <small>@StatusLabel(review.Status)</small>
                             @if (!string.IsNullOrWhiteSpace(review.AdminReply))
                             { <div class="review-response"><strong>RENTO phản hồi</strong><p>@review.AdminReply</p></div> }

@@ -798,7 +798,7 @@ body {
   margin: 0 0 20px;
 }
 
-.review-item + .review-item {
+.customer-review-item + .customer-review-item {
   border-top: 1px solid #e2e8f0;
   margin-top: 20px;
   padding-top: 20px;
@@ -826,14 +826,17 @@ body {
   font-size: 14px;
 }
 
-.review-item-header small {
-  font-size: 10px;
-  color: #8094a9;
+.customer-review-item .review-item-header small {
+  font-size: 12px;
+  color: #50687d;
 }
 
-.review-content {
-  font-size: 12px;
-  color: #71869c;
+.customer-review-content {
+  font-size: 15px;
+  line-height: 1.65;
+  color: #263f53;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   margin: 18px 0 14px;
 }
 
@@ -850,8 +853,8 @@ body {
 
 .review-response p {
   margin: 6px 0 0;
-  color: #71869c;
-  font-size: 11px;
+  color: #40596d;
+  font-size: 14px;
 }
 
 .review-modal {
@@ -1104,17 +1107,24 @@ body {
   font-weight: 700;
 }
 
-.account-avatar-add {
-  position: absolute;
-  bottom: 0;
-  right: 0;
-  width: 20px;
-  height: 20px;
+.account-avatar-image {
+  width: 100%;
+  height: 100%;
   border-radius: 50%;
-  border: none;
-  background: #20bfdc;
-  color: white;
-  cursor: pointer;
+  object-fit: cover;
+}
+
+.account-avatar-wrapper label,
+.account-avatar-wrapper small {
+  display: block;
+  margin-top: 8px;
+}
+
+.account-avatar-wrapper input {
+  display: block;
+  width: 100%;
+  max-width: 200px;
+  font-size: 13px;
 }
 
 .account-form-area {

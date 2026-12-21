@@ -38,18 +38,18 @@
                 <section class="return-card return-order-info">
                     <div class="return-order-left">
                         <span class="return-muted-label">ĐƠN THUÊ</span>
-                        <strong class="return-order-code">---</strong>
-                        <span class="return-status">Chưa có đơn thuê</span>
+                        <strong class="return-order-code">@(selectedContract == null ? "Chưa chọn hợp đồng" : ContractCode(selectedContract.Id))</strong>
+                        <span class="return-status">@(selectedBooking?.Status ?? "Chưa chọn đơn đang thuê")</span>
                     </div>
 
                     <div class="return-order-right">
                         <div>
                             <span>Khách hàng</span>
-                            <strong>---</strong>
+                            <strong>@(selectedContract?.CustomerName ?? "---")</strong>
                         </div>
                         <div>
                             <span>Thời gian thuê</span>
-                            <strong>---</strong>
+                            <strong>@(selectedContract == null ? "---" : $"{selectedContract.StartDate.ToLocalTime():dd/MM/yyyy} - {selectedContract.EndDate.ToLocalTime():dd/MM/yyyy}")</strong>
                         </div>
                     </div>
                 </section>
@@ -57,24 +57,24 @@
                 <section class="return-card">
                     <div class="return-section-heading">
                         <h3>Thông tin phương tiện</h3>
-                        <span>VinFast VF 8 Plus · 30K-218.46</span>
+                        <span>@(selectedContract?.CarName ?? "Chưa chọn xe")</span>
                     </div>
 
                     <div class="return-car-info">
                         <div class="return-car-image">
-                            <span>VF 8</span>
+                            <span>RENTO</span>
                         </div>
                         <div>
-                            <strong>VinFast VF 8 Plus</strong>
-                            <p>SUV điện · Màu xanh · Năm 2024</p>
-                            <p>Đã nhận xe: 27/07/2025 lúc 08:00</p>
+                            <strong>@(selectedContract?.CarName ?? "Chưa chọn xe")</strong>
+                            <p>@(selectedBooking?.PlateNumber ?? "---")</p>
+                            <p>Ngày nhận: @(selectedContract?.StartDate.ToLocalTime().ToString("dd/MM/yyyy HH:mm") ?? "---")</p>
                         </div>
                     </div>
 
                     <div class="return-input-grid three-columns">
                         <div class="return-field">
                             <label>Số km trước thuê</label>
-                            <input value="" readonly />
+                            <input value="@(selectedBooking == null ? "---" : "Xem số km trên hồ sơ xe")" readonly />
                         </div>
 
                         <div class="return-field">
@@ -170,7 +170,7 @@
                         <input type="number" min="0" @bind="damageFee" />
                         <span>đ</span>
                     </div>
-                    <small>Nhập theo biên bản kiểm tra</small>
+                    <small>Chỉ là số tiền dự tính, chưa ghi nhận vào database</small>
                 </div>
 
                 <div class="return-settlement-breakdown">
@@ -202,12 +202,12 @@
                     <div class="return-settlement-message">@settlementMessage</div>
                 }
 
-                <button class="return-complete-btn" @onclick="CompleteReturn">
+                <button class="return-complete-btn" disabled="@(!CanReturn)" @onclick="CompleteReturn">
                     Hoàn tất trả xe
                 </button>
 
                 <small class="return-settlement-note">
-                    Thao tác sẽ kết thúc đơn thuê và cập nhật trạng thái xe.
+                    Chỉ hoàn tất đơn và hợp đồng. Ảnh, phí phát sinh và hoàn cọc chưa được API này lưu.
                 </small>
             </aside>
         </div>
@@ -249,6 +249,7 @@
                             <th>NGÀY BẮT ĐẦU</th>
                             <th>NGÀY KẾT THÚC</th>
                             <th>TRẠNG THÁI</th>
+                            <th>THAO TÁC</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -263,13 +264,21 @@
                                 <td>
                                     <span class="contract-status">@ContractStatusText(contract.Status)</span>
                                 </td>
+                                                <td>
+                                    @if (contract.Status == "Active" && activeBookings.Any(b => b.Id == contract.BookingId && b.Status is "Active" or "InProgress" or "ReturnRequested"))
+                                    {
+                                        <button type="button" class="return-text-btn" @onclick="() => SelectForReturn(contract.BookingId)">
+                                            @(activeBookings.Any(b => b.Id == contract.BookingId && b.Status == "ReturnRequested") ? "Yêu cầu trả xe" : "Kiểm tra trả xe")
+                                        </button>
+                                    }
+                                </td>
                             </tr>
                         }
 
                         @if (!filteredContracts.Any())
                         {
                             <tr>
-                                <td colspan="6" class="contract-empty">
+                                <td colspan="7" class="contract-empty">
                                     Không tìm thấy hợp đồng.
                                 </td>
                             </tr>
@@ -282,9 +291,15 @@
 </div>
 
 @code {
-    private string activeTab = "inspection";
+    private string activeTab = "contract";
 
     private int currentKm;
+    private Guid? selectedBookingId;
+    private bool returning;
+    private bool CanReturn => !returning && selectedBookingId.HasValue && (selectedBooking?.Status is "Active" or "InProgress" or "ReturnRequested");
+    private List<AdminBookingItem> activeBookings = new();
+    private ContractListItem? selectedContract => contracts.FirstOrDefault(c => c.BookingId == selectedBookingId);
+    private AdminBookingItem? selectedBooking => activeBookings.FirstOrDefault(b => b.Id == selectedBookingId);
     private string batteryLevel = "100%";
     private string damageNote = "";
     private string settlementMessage = "";
@@ -339,6 +354,8 @@
             if (user == null) { contractError = "Vui lòng đăng nhập để xem hợp đồng."; return; }
             if (user.Role is not ("Admin" or "Staff")) { contractError = "Bạn không có quyền xem danh sách hợp đồng."; return; }
             contracts = await Api.GetContractsAsync();
+            activeBookings = await Api.GetAdminBookingsAsync();
+            if (selectedBookingId.HasValue && !contracts.Any(c => c.BookingId == selectedBookingId.Value && c.Status == "Active")) selectedBookingId = null;
         }
         catch (Exception ex)
         {
@@ -360,6 +377,15 @@
     {
         activeTab = tab;
         if (tab == "contract") await LoadContractsAsync();
+    }
+
+    private void SelectForReturn(Guid bookingId)
+    {
+        selectedBookingId = bookingId;
+        currentKm = 0;
+        damageNote = "";
+        settlementMessage = "";
+        activeTab = "inspection";
     }
 
     private void ToggleAllChecks()
@@ -385,7 +411,7 @@
         uploadedPhotos[photoName] = file.Name;
     }
 
-    private void CompleteReturn()
+    private async Task CompleteReturn()
     {
         if (currentKm <= 0)
         {
@@ -405,7 +431,18 @@
             return;
         }
 
-        settlementMessage = "Chưa kết nối chức năng trả xe với hệ thống.";
+        if (!selectedBookingId.HasValue) { settlementMessage = "Vui lòng chọn hợp đồng."; return; }
+        returning = true;
+        try
+        {
+            var result = await Api.ReturnCarAsync(selectedBookingId.Value, currentKm, damageNote);
+            if (!result.Ok) { settlementMessage = result.Error ?? "Không thể ghi nhận trả xe."; return; }
+            await LoadContractsAsync();
+            activeTab = "contract";
+            settlementMessage = "Đã ghi nhận trả xe và hoàn tất hợp đồng.";
+        }
+        catch (Exception ex) { settlementMessage = "Lỗi trả xe: " + ex.Message; }
+        finally { returning = false; }
     }
 
     private class InspectionItem

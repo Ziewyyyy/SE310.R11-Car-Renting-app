@@ -45,6 +45,12 @@ public class CarApiService
     public Task<(bool Ok, string? Error)> ConfirmPaymentAsync(Guid id) =>
         AuthSendAsync(HttpMethod.Patch, $"payments/{id}/confirm", null);
 
+    public Task<(bool Ok, string? Error)> RequestReturnCarAsync(Guid bookingId) =>
+        AuthSendAsync(HttpMethod.Post, $"bookings/{bookingId}/return-request", null);
+
+    public Task<(bool Ok, string? Error)> ReturnCarAsync(Guid bookingId, int mileage, string? notes) =>
+        AuthSendAsync(HttpMethod.Post, $"bookings/{bookingId}/return", new { mileage, conditionNotes = notes });
+
     public async Task<List<PaymentInfo>> GetPaymentsAsync(bool mine)
     {
         var client = await _auth.GetAuthorizedClientAsync();
@@ -130,6 +136,18 @@ public class CarApiService
         catch { }
         return $"Lỗi {(int)res.StatusCode}: {res.ReasonPhrase}";
     }
+    public async Task<List<AdminCustomerInfo>> GetAdminCustomersAsync()
+    {
+        var client = await _auth.GetAuthorizedClientAsync();
+        return await client.GetFromJsonAsync<List<AdminCustomerInfo>>("admin/customers") ?? new();
+    }
+
+    public async Task<List<AdminCustomerBooking>> GetAdminCustomerBookingsAsync(Guid customerId)
+    {
+        var client = await _auth.GetAuthorizedClientAsync();
+        return await client.GetFromJsonAsync<List<AdminCustomerBooking>>($"admin/customers/{customerId}/bookings") ?? new();
+    }
+
     private class ApiError { public string? Message { get; set; } }
     private class CreatedResult { public Guid Id { get; set; } }
 }
@@ -139,6 +157,11 @@ public record BookingCreated(Guid Id, decimal TotalAmount, string Status);
 public record MyBookingItem(Guid Id, DateTime PickupDate, DateTime ReturnDate, decimal TotalAmount, string Status, DateTime CreatedAt, Guid CarId, string CarName, string? LicensePlate, string? PrimaryImage);
 public record AdminBookingItem(Guid Id, DateTime PickupDate, DateTime ReturnDate, decimal TotalAmount, string Status, DateTime CreatedAt, Guid CustomerId, string CustomerName, string? Phone, string? Email, Guid CarId, string CarName, string PlateNumber);
 
-public record PaymentInfo(Guid Id, Guid BookingId, decimal Amount, string Method, string Status);
+public record PaymentInfo(Guid Id, Guid BookingId, decimal Amount, string Method, string Status, DateTime? PaidAt = null, string? TransactionCode = null, string? CustomerName = null, Guid? ContractId = null);
 public record PaymentCreated(Guid PaymentId, string? PaymentUrl);
 public record ContractListItem(Guid Id, Guid BookingId, DateTime SignedAt, DateTime StartDate, DateTime EndDate, decimal DepositAmount, string Status, string CustomerName, string CarName, decimal TotalAmount);
+
+public record AdminCustomerInfo(Guid Id, string Name, string Email, string Phone, string? Address,
+    bool EmailConfirmed, int OrderCount, decimal TotalSpent, DateTime? LastOrderDate);
+public record AdminCustomerBooking(Guid Id, DateTime CreatedAt, DateTime PickupDate, DateTime ReturnDate,
+    decimal TotalAmount, string Status, string CarName, string? LicensePlate);

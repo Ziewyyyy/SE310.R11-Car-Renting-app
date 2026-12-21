@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using CarRentalAPI.Data;
 using CarRentalAPI.Models;
+using CarRentalAPI.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -9,13 +10,15 @@ namespace CarRentalAPI.Controllers;
 
 public record BookingCreateDto(Guid CarId, DateTime PickupDate, DateTime ReturnDate);
 public record BookingStatusDto(string Status);
+public record ReturnCarDto(int Mileage, string? ConditionNotes, DateTime? ActualReturnDate);
 
 [ApiController]
 [Route("bookings")]
 public class BookingsController : ControllerBase
 {
     private readonly AppDbContext _db;
-    public BookingsController(AppDbContext db) => _db = db;
+    private readonly NotificationPublisher _publisher;
+    public BookingsController(AppDbContext db, NotificationPublisher publisher) { _db = db; _publisher = publisher; }
 
     // Khách hàng tạo đơn; CustomerId luôn lấy từ JWT, không nhận từ client.
     [Authorize(Roles = UserRoles.Customer)]
@@ -36,7 +39,7 @@ public class BookingsController : ControllerBase
 
         await using var tx = await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         var overlap = await _db.Bookings.AnyAsync(b => b.CarId == dto.CarId &&
-            (b.Status == "Pending" || b.Status == "Confirmed" || b.Status == "Active" || b.Status == "InProgress") &&
+            (b.Status == "Pending" || b.Status == "Confirmed" || b.Status == "Active" || b.Status == "InProgress" || b.Status == "ReturnRequested") &&
             b.PickupDate < to && b.ReturnDate > from);
         if (overlap) return Conflict(new { message = "Xe đã có người đặt trong khoảng thời gian này." });
 
@@ -51,8 +54,10 @@ public class BookingsController : ControllerBase
             Status = "Pending"
         };
         _db.Bookings.Add(booking);
+        _db.Notifications.Add(new Notification { UserId = booking.CustomerId, Type = "booking", Content = "Đã tiếp nhận đơn thuê\nĐơn thuê của bạn đã được ghi nhận và đang chờ xác nhận." });
         await _db.SaveChangesAsync();
         await tx.CommitAsync();
+
         return Created($"/bookings/{booking.Id}", new { booking.Id, booking.TotalAmount, booking.Status });
     }
 
@@ -113,14 +118,88 @@ public class BookingsController : ControllerBase
         if (dto.Status == "Confirmed")
         {
             var overlap = await _db.Bookings.AnyAsync(b => b.Id != id && b.CarId == booking.CarId &&
-                (b.Status == "Confirmed" || b.Status == "Active" || b.Status == "InProgress") &&
+                (b.Status == "Confirmed" || b.Status == "Active" || b.Status == "InProgress" || b.Status == "ReturnRequested") &&
                 b.PickupDate < booking.ReturnDate && b.ReturnDate > booking.PickupDate);
             if (overlap) return Conflict(new { message = "Xe đã được xác nhận cho đơn khác trong khoảng thời gian này." });
         }
 
         booking.Status = dto.Status;
+        _db.Notifications.Add(new Notification { UserId = booking.CustomerId, Type = "booking", Content = dto.Status == "Confirmed" ? "Đơn thuê đã được xác nhận\nĐơn thuê của bạn đã được xác nhận." : "Đơn thuê bị từ chối\nĐơn thuê của bạn đã bị từ chối." });
         await _db.SaveChangesAsync();
+
         return Ok(new { booking.Id, booking.Status, message = dto.Status == "Confirmed" ? "Đã xác nhận đơn thuê." : "Đã từ chối đơn thuê." });
+    }
+
+    // Khách hàng gửi yêu cầu trả xe; chỉ thay đổi trạng thái, không tự hoàn tất hợp đồng.
+    [Authorize(Roles = UserRoles.Customer)]
+    [HttpPost("{id:guid}/return-request")]
+    public async Task<IActionResult> RequestReturn(Guid id)
+    {
+        var userId = GetCurrentUserId();
+        if (!userId.HasValue) return Unauthorized();
+        await using var tx = await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        var booking = await _db.Bookings.FirstOrDefaultAsync(b => b.Id == id && b.CustomerId == userId.Value);
+        if (booking == null) return NotFound(new { message = "Không tìm thấy đơn thuê của bạn." });
+        if (booking.Status == "ReturnRequested")
+            return Conflict(new { message = "Bạn đã gửi yêu cầu trả xe. Vui lòng chờ nhân viên." });
+        if (booking.Status is not ("Active" or "InProgress"))
+            return Conflict(new { message = "Chỉ đơn đang thuê mới được yêu cầu trả xe." });
+        var contractActive = await _db.Contracts.AnyAsync(c => c.BookingId == id && c.Status == "Active");
+        if (!contractActive) return Conflict(new { message = "Đơn thuê chưa có hợp đồng đang hiệu lực." });
+        booking.Status = "ReturnRequested";
+        _publisher.Add(booking.CustomerId, "booking", "Đã gửi yêu cầu trả xe", $"Yêu cầu trả xe cho đơn {booking.Id} đang chờ xử lý.");
+        var admins = await _publisher.AdminIdsAsync();
+        foreach (var adminId in admins) _publisher.Add(adminId, "booking", "Có yêu cầu trả xe mới", $"Đơn thuê {booking.Id} đang chờ tiếp nhận xe.");
+        await _db.SaveChangesAsync();
+        await tx.CommitAsync();
+
+        return Ok(new { booking.Id, booking.Status, message = "Đã gửi yêu cầu trả xe đến nhân viên." });
+    }
+
+    // Admin/Staff ghi nhận trả xe. Thực hiện một lần, cập nhật đơn, hợp đồng và biên bản trong transaction.
+    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
+    [HttpPost("{id:guid}/return")]
+    public async Task<IActionResult> ReturnCar(Guid id, ReturnCarDto dto)
+    {
+        if (dto.Mileage < 0) return BadRequest(new { message = "Số km không hợp lệ." });
+        if (dto.ConditionNotes?.Length > 2000) return BadRequest(new { message = "Ghi chú tối đa 2000 ký tự." });
+        var returnedAt = dto.ActualReturnDate.HasValue ? Common.Utc(dto.ActualReturnDate.Value) : DateTime.UtcNow;
+        if (returnedAt > DateTime.UtcNow.AddMinutes(5)) return BadRequest(new { message = "Thời điểm trả xe không thể ở tương lai." });
+        var staffId = GetCurrentUserId();
+        if (!staffId.HasValue) return Unauthorized();
+
+        await using var tx = await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        var booking = await _db.Bookings.Include(b => b.Car).FirstOrDefaultAsync(b => b.Id == id);
+        if (booking == null) return NotFound(new { message = "Không tìm thấy đơn thuê." });
+        if (booking.Status is not ("Active" or "InProgress" or "ReturnRequested"))
+            return Conflict(new { message = "Chỉ đơn đang thuê mới được trả xe." });
+        if (returnedAt < booking.PickupDate) return BadRequest(new { message = "Ngày trả thực tế trước ngày nhận xe." });
+        if (dto.Mileage < booking.Car.Mileage)
+            return BadRequest(new { message = "Số km khi trả không được nhỏ hơn số km hiện tại của xe." });
+        if (await _db.CarHandoverRecords.AnyAsync(r => r.BookingId == id && r.RecordType == "Return"))
+            return Conflict(new { message = "Đơn đã có biên bản trả xe." });
+        var contract = await _db.Contracts.FirstOrDefaultAsync(c => c.BookingId == id);
+        if (contract == null || contract.Status != "Active")
+            return Conflict(new { message = "Không tìm thấy hợp đồng đang hiệu lực." });
+
+        _db.CarHandoverRecords.Add(new CarHandoverRecord {
+            BookingId = id, StaffId = staffId.Value, RecordType = "Return", RecordedAt = returnedAt,
+            Mileage = dto.Mileage, ConditionNotes = dto.ConditionNotes?.Trim() ?? ""
+        });
+        booking.ActualReturnDate = returnedAt;
+        booking.Status = "Completed";
+        contract.Status = "Completed";
+        booking.Car.Mileage = dto.Mileage;
+        // Không giải phóng xe nếu còn một lượt thuê khác đang diễn ra.
+        var otherActive = await _db.Bookings.AnyAsync(b => b.Id != id && b.CarId == booking.CarId &&
+            (b.Status == "Active" || b.Status == "InProgress" || b.Status == "ReturnRequested"));
+        if (!otherActive) booking.Car.Status = "Available";
+        _publisher.Add(booking.CustomerId, "booking", "Đã hoàn tất trả xe", $"Đơn {booking.Id} và hợp đồng đã hoàn tất. Việc quyết toán phí/hoàn cọc được xử lý riêng.");
+        await _db.SaveChangesAsync();
+        await tx.CommitAsync();
+
+        return Ok(new { booking.Id, booking.Status, booking.ActualReturnDate, booking.Car.Mileage,
+            message = "Đã ghi nhận trả xe và hoàn thành hợp đồng." });
     }
 
     private Guid? GetCurrentUserId()

@@ -2,6 +2,7 @@
 @rendermode InteractiveServer
 @using CarRentalFE.Components.Layout
 @using CarRentalFE.Services
+@using CarRentalFE.Models.Reviews
 @inject AuthService AuthService
 @inject NavigationManager Navigation
 @layout EmptyLayout
@@ -57,113 +58,64 @@
             </a>
         </aside>
 
+@using CarRentalFE.Models.Reviews
         <main class="rentals-main">
             <h1>Đánh giá của tôi</h1>
-            <p class="page-subtitle">
-                Chia sẻ trải nghiệm để giúp cộng đồng chọn xe tốt hơn.
-            </p>
-
-            @if (!HasReviewedAudi)
+            <p class="page-subtitle">Chia sẻ trải nghiệm sau khi hoàn tất thuê xe.</p>
+            @if (!string.IsNullOrEmpty(Message)) { <p class="review-error" role="alert">@Message</p> }
+            @if (Loading) { <p>Đang tải đánh giá...</p> }
+            else
             {
-                <div class="review-eligible-card">
-                    <img src="https://images.unsplash.com/photo-1541348263662-e068662d82af?w=400" alt="Audi Q7 Premium" />
-
-                    <div class="review-eligible-info">
-                        <span class="review-eligible-badge">
-                            Có thể đánh giá
-                        </span>
-
-                        <h3>Audi Q7 Premium</h3>
-
-                        <p>
-                            Đơn thuê #RT250515-0094 ·
-                            Hoàn thành 18/05/2025
-                        </p>
-                    </div>
-
-                    <button class="write-review-btn" @onclick="OpenReviewModal">
-                        Viết đánh giá
-                    </button>
-                </div>
-            }
-
-            <section class="reviews-history">
-                <h2>Đánh giá đã gửi</h2>
-
-                @foreach (var review in ReviewList)
+                <h2>Xe có thể đánh giá (@Eligible.Count)</h2>
+                @if (Eligible.Count == 0) { <p>Bạn chưa có đơn thuê hoàn tất nào chưa được đánh giá.</p> }
+                @foreach (var booking in Eligible)
                 {
-                    <div class="review-item">
-                        <div class="review-item-header">
-                            <div class="review-title">
-                                <strong>@review.CarName</strong>
-
-                                <span class="review-stars">
-                                    @for (int i = 0; i < review.Rating; i++)
-                                    {
-                                        <span>★</span>
-                                    }
-                                </span>
-                            </div>
-
-                            <small>@review.Date</small>
+                    <div class="review-eligible-card" @key="booking.Id">
+                        <div class="review-eligible-info">
+                            <span class="review-eligible-badge">Có thể đánh giá</span>
+                            <h3>@booking.CarName</h3>
+                            <p>Đơn @booking.Id.ToString()[..8] · Hoàn thành @booking.CompletedAt.ToString("dd/MM/yyyy")</p>
                         </div>
-
-                        <p class="review-content">
-                            @review.Content
-                        </p>
-
-                        @if (!string.IsNullOrEmpty(review.Response))
-                        {
-                            <div class="review-response">
-                                <strong>RENTO phản hồi</strong>
-                                <p>@review.Response</p>
-                            </div>
-                        }
+                        <button class="write-review-btn" @onclick="() => OpenReviewModal(booking)">Viết đánh giá</button>
                     </div>
                 }
-            </section>
+                <section class="reviews-history"><h2>Đánh giá đã gửi (@ReviewList.Count)</h2>
+                    @foreach (var review in ReviewList)
+                    {
+                        <div class="review-item" @key="review.Id">
+                            <div class="review-item-header">
+                                <div class="review-title"><strong>@review.CarName</strong><span class="review-stars">@(new string('★', review.Rating))@(new string('☆', 5 - review.Rating))</span></div>
+                                <small>@review.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</small>
+                            </div>
+                            <p class="review-content">@review.Content</p>
+                            <small>@StatusLabel(review.Status)</small>
+                            @if (!string.IsNullOrWhiteSpace(review.AdminReply))
+                            { <div class="review-response"><strong>RENTO phản hồi</strong><p>@review.AdminReply</p></div> }
+                        </div>
+                    }
+                </section>
+            }
         </main>
     </div>
 </div>
-
-@if (ShowReviewModal)
+@if (ActiveBooking is not null)
 {
-    <div class="rento-modal-backdrop">
+    <div class="rento-modal-backdrop" role="dialog" aria-modal="true" aria-label="Viết đánh giá">
         <div class="rento-modal review-modal">
-            <h2>Đánh giá Audi Q7 Premium</h2>
-
-            <p>Trải nghiệm của bạn với chiếc xe này thế nào?</p>
-
+            <h2>Đánh giá @ActiveBooking.CarName</h2>
             <div class="review-rating-input">
                 @for (int i = 1; i <= 5; i++)
                 {
-                    int star = i;
-
-                    <button type="button" class="@(star <= SelectedRating ? "selected" : "")" @onclick="() => SetRating(star)">
-                        ★
-                    </button>
+                    var rating = i;
+                    <button type="button" aria-label="@($"{rating} sao")" class="@(rating <= SelectedRating ? "selected" : "")" @onclick="() => SelectedRating = rating">★</button>
                 }
             </div>
-
-            <label class="review-label">Nội dung đánh giá</label>
-
-            <textarea class="review-textarea" placeholder="Chia sẻ trải nghiệm thuê xe của bạn..." @bind="ReviewContent"
-            @bind:event="oninput">
-            </textarea>
-
-            @if (!string.IsNullOrEmpty(ErrorMessage))
-            {
-                <p class="review-error">@ErrorMessage</p>
-            }
-
+            <label class="review-label">Nhận xét (10-2000 ký tự)</label>
+            <textarea class="review-textarea" maxlength="2000" @bind="ReviewContent" @bind:event="oninput" placeholder="Trải nghiệm của bạn với xe..."></textarea>
+            @if (!string.IsNullOrEmpty(ModalError)) { <p class="review-error">@ModalError</p> }
             <div class="review-modal-actions">
-                <button class="cancel-review" @onclick="CloseReviewModal">
-                    Hủy
-                </button>
-
-                <button class="submit-review" @onclick="SubmitReview">
-                    Gửi đánh giá
-                </button>
+                <button class="cancel-review" disabled="@Submitting" @onclick="() => ActiveBooking = null">Hủy</button>
+                <button class="submit-review" disabled="@Submitting" @onclick="SubmitAsync">@(Submitting ? "Đang gửi..." : "Gửi đánh giá")</button>
             </div>
         </div>
     </div>
@@ -171,108 +123,44 @@
 
 @code {
     private string fullName = "";
-
     private string DisplayName => string.IsNullOrWhiteSpace(fullName) ? "Tài khoản" : fullName;
+    private string Initials { get { var p = fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries); return p.Length == 0 ? "U" : p.Length == 1 ? p[0][..1].ToUpperInvariant() : (p[0][..1] + p[^1][..1]).ToUpperInvariant(); } }
+    private List<EligibleReviewBooking> Eligible = new();
+    private List<ReviewDto> ReviewList = new();
+    private EligibleReviewBooking? ActiveBooking;
+    private int SelectedRating;
+    private string ReviewContent = "";
+    private string ModalError = "";
+    private string Message = "";
+    private bool Loading = true;
+    private bool Submitting;
+    [Inject] private ReviewApiService ReviewApi { get; set; } = default!;
 
-    // Lấy chữ cái đầu của từ đầu và từ cuối: "Nguyễn Minh Tú" -> "NT"
-    private string Initials
-    {
-        get
-        {
-            var parts = fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length == 0) return "U";
-            if (parts.Length == 1) return parts[0][..1].ToUpper();
-            return (parts[0][..1] + parts[^1][..1]).ToUpper();
-        }
-    }
-
-    // ProtectedLocalStorage chỉ dùng được sau khi render xong
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender) return;
-
-        var name = await AuthService.GetCurrentUserNameAsync();
-        if (!string.IsNullOrWhiteSpace(name))
-        {
-            fullName = name;
-            StateHasChanged();
-        }
+        if (!firstRender) return; // ProtectedLocalStorage is available after initial render
+        fullName = await AuthService.GetCurrentUserNameAsync() ?? "";
+        await ReloadAsync();
+        StateHasChanged();
     }
-
-    private bool ShowReviewModal = false;
-    private bool HasReviewedAudi = false;
-    private int SelectedRating = 0;
-    private string ReviewContent = "";
-    private string ErrorMessage = "";
-
-    private List<ReviewItem> ReviewList = new()
-{
-new()
-{
-CarName = "Porsche Panamera 4S",
-Rating = 5,
-Date = "05/04/2025",
-Content = "Xe sạch, vận hành tuyệt vời. Quy trình nhận xe nhanh và nhân viên hỗ trợ rất chuyên nghiệp.",
-Response = "Cảm ơn anh Tú đã tin tưởng RENTO. Hẹn gặp lại anh trong hành trình tiếp theo!"
-}
-};
-
-    private void OpenReviewModal()
+    private async Task ReloadAsync()
     {
-        SelectedRating = 0;
-        ReviewContent = "";
-        ErrorMessage = "";
-        ShowReviewModal = true;
+        Loading = true;
+        try { Eligible = await ReviewApi.EligibleAsync(); ReviewList = await ReviewApi.MineAsync(); Message = ""; }
+        catch (Exception ex) { Message = "Không tải được đánh giá: " + ex.Message; }
+        finally { Loading = false; }
     }
-
-    private async Task Logout()
+    private void OpenReviewModal(EligibleReviewBooking b) { ActiveBooking = b; SelectedRating = 0; ReviewContent = ""; ModalError = ""; }
+    private async Task SubmitAsync()
     {
-        await AuthService.LogoutAsync();
-        Navigation.NavigateTo("/login", forceLoad: true);
+        if (ActiveBooking is null) return;
+        if (SelectedRating is < 1 or > 5) { ModalError = "Vui lòng chọn từ 1 đến 5 sao."; return; }
+        if (ReviewContent.Trim().Length < 10) { ModalError = "Hãy viết ít nhất 10 ký tự."; return; }
+        Submitting = true;
+        try { await ReviewApi.CreateAsync(ActiveBooking.Id, SelectedRating, ReviewContent.Trim()); ActiveBooking = null; await ReloadAsync(); }
+        catch (Exception ex) { ModalError = ex.Message; }
+        finally { Submitting = false; }
     }
-    private void CloseReviewModal()
-    {
-        ShowReviewModal = false;
-    }
-
-    private void SetRating(int rating)
-    {
-        SelectedRating = rating;
-    }
-
-    private void SubmitReview()
-    {
-        if (SelectedRating == 0)
-        {
-            ErrorMessage = "Vui lòng chọn số sao đánh giá.";
-            return;
-        }
-
-        if (string.IsNullOrWhiteSpace(ReviewContent))
-        {
-            ErrorMessage = "Vui lòng nhập nội dung đánh giá.";
-            return;
-        }
-
-        ReviewList.Insert(0, new ReviewItem
-        {
-            CarName = "Audi Q7 Premium",
-            Rating = SelectedRating,
-            Date = DateTime.Now.ToString("dd/MM/yyyy"),
-            Content = ReviewContent.Trim(),
-            Response = ""
-        });
-
-        HasReviewedAudi = true;
-        ShowReviewModal = false;
-    }
-
-    private class ReviewItem
-    {
-        public string CarName { get; set; } = "";
-        public int Rating { get; set; }
-        public string Date { get; set; } = "";
-        public string Content { get; set; } = "";
-        public string Response { get; set; } = "";
-    }
+    private static string StatusLabel(string value) => value switch { "Pending" => "Đang chờ duyệt", "Approved" => "Đã duyệt", "Hidden" => "Đã ẩn", _ => value };
+    private async Task Logout() { await AuthService.LogoutAsync(); Navigation.NavigateTo("/login", forceLoad: true); }
 }

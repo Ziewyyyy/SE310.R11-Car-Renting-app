@@ -1,0 +1,23 @@
+@implements IAsyncDisposable
+@inject CarRentalFE.Services.NotificationRefreshService Refresh
+@inject NavigationManager Navigation
+
+<button type="button" title="Thông báo" @onclick="Open" style="position:relative;border:0;background:transparent;color:inherit;cursor:pointer;padding:6px 12px;font-size:18px">
+    🔔
+    @if (Refresh.UnreadCount > 0)
+    {
+        <span aria-label="@($"{Refresh.UnreadCount} thông báo chưa đọc")" style="position:absolute;top:0;right:0;background:#e53e58;color:white;border-radius:12px;padding:1px 5px;font-size:11px;font-weight:700">@(Refresh.UnreadCount > 99 ? "99+" : Refresh.UnreadCount.ToString())</span>
+    }
+</button>
+
+@code {
+    [Parameter] public string Href { get; set; } = "/user/notifications";
+    protected override void OnInitialized() => Refresh.Changed += OnChanged;
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await Refresh.StartAsync();
+    }
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+    private void Open() => Navigation.NavigateTo(Href);
+    public ValueTask DisposeAsync() { Refresh.Changed -= OnChanged; return ValueTask.CompletedTask; }
+}

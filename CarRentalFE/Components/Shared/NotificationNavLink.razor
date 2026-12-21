@@ -4,7 +4,7 @@
 <NavLink class="@NavCssClass" href="@Href">
     @if (Admin) { <span class="nav-icon">♧</span><span class="nav-text">Thông báo</span> }
     else { <span>♧ &nbsp; Thông báo</span> }
-    @if (Refresh.UnreadCount > 0) { <span class="notification-nav-count">@(Refresh.UnreadCount > 99 ? "99+" : Refresh.UnreadCount.ToString())</span> }
+    @if (Refresh.NewCount > 0) { <span class="notification-nav-count" title="Thông báo mới kể từ lần xem trước" aria-label="@($"{Refresh.NewCount} thông báo mới")">@(Refresh.NewCount > 99 ? "99+" : Refresh.NewCount.ToString())</span> }
 </NavLink>
 
 <style>
@@ -14,7 +14,7 @@
 </style>
 
 @code {
-    private string NavCssClass => $"{(Admin ? "admin-nav-link" : "")} {(Refresh.UnreadCount > 0 ? "notification-attention" : "")}".Trim();
+    private string NavCssClass => $"{(Admin ? "admin-nav-link" : "")} {(Refresh.NewCount > 0 ? "notification-attention" : "")}".Trim();
     [Parameter] public string Href { get; set; } = "/user/notifications";
     [Parameter] public bool Admin { get; set; }
     protected override void OnInitialized() => Refresh.Changed += OnChanged;

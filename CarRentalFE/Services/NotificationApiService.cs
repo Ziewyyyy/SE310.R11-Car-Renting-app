@@ -32,13 +32,20 @@ public class NotificationApiService
         res.EnsureSuccessStatusCode();
         return await res.Content.ReadFromJsonAsync<List<NotificationDto>>() ?? new();
     }
-    public async Task<int> GetUnreadCountAsync()
+    public async Task<int> GetUnreadCountAsync() => (await GetCountsAsync()).Count;
+
+    public async Task<NotificationCounts> GetCountsAsync(DateTime? after = null)
     {
-        using var res = await Send(HttpMethod.Get, "notifications/unread-count");
+        var path = "notifications/unread-count";
+        if (after.HasValue)
+            path += "?after=" + Uri.EscapeDataString(after.Value.ToUniversalTime().ToString("O"));
+        using var res = await Send(HttpMethod.Get, path);
         res.EnsureSuccessStatusCode();
-        return (await res.Content.ReadFromJsonAsync<UnreadResult>())?.Count ?? 0;
+        return await res.Content.ReadFromJsonAsync<NotificationCounts>()
+            ?? throw new InvalidOperationException("Không đọc được số thông báo.");
     }
-    private class UnreadResult { public int Count { get; set; } }
+
+    public sealed record NotificationCounts(int Count, int NewCount, DateTime AsOf);
     public async Task MarkAsync(Guid id, bool read = true)
     {
         using var res = await Send(HttpMethod.Patch, $"notifications/{id}/read?isRead={read.ToString().ToLowerInvariant()}");

@@ -55,10 +55,11 @@ public partial class BookingsController
         {
             var booking = await _db.Bookings.Include(b => b.Car).SingleOrDefaultAsync(b => b.Id == id, token);
             if (booking is null) return NotFound();
-            if (booking.Status is not ("Confirmed" or "Active" or "InProgress") ||
+            if (booking.Status is not ("Active" or "InProgress" or "ReturnRequested") ||
+                !await _db.Contracts.AnyAsync(c => c.BookingId == id && c.Status == "Active", token) ||
                 await _db.CarHandoverRecords.AnyAsync(r => r.BookingId == id &&
                     (r.RecordType == "Pickup" || r.RecordType == "Return"), token))
-                return Conflict(new { message = "Đơn không còn đủ điều kiện lập biên bản nhận xe." });
+                return Conflict(new { message = "Chỉ kiểm tra nhận xe sau khi đã giao xe và tạo hợp đồng hiệu lực; mỗi đơn chỉ có một biên bản nhận." });
             if (form.Mileage < booking.Car.Mileage)
                 return BadRequest(new { message = "Số km mới không thể thấp hơn số đang lưu của xe." });
 

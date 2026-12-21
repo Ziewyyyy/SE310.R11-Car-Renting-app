@@ -52,7 +52,7 @@
                 <a href="/user/payments">▣ &nbsp; Thanh toán</a>
                 <a href="/user/reviews">☆ &nbsp; Đánh giá của tôi</a>
                 <a href="/user/support">ⓘ &nbsp; Yêu cầu hỗ trợ</a>
-                <a href="/user/notifications" class="active">♧ &nbsp; Thông báo</a>
+                <NotificationNavLink />
                 <a href="/user/account-info">♙ &nbsp; Thông tin cá nhân</a>
             </nav>
 
@@ -161,7 +161,12 @@
     private static string GetIcon(string type) => type switch { "booking" => "🚘", "payment" => "▣", "support" => "ⓘ", "warning" => "⚠", _ => "🔔" };
     private async Task LoadAsync()
     {
-        try { NotificationList = await NotificationApi.GetMineAsync(); errorMessage = ""; }
+        try
+        {
+            NotificationList = await NotificationApi.GetMineAsync();
+            errorMessage = "";
+            await Refresh.MarkSeenAsync(NotificationList);
+        }
         catch (Exception) { errorMessage = "Không tải được thông báo. Vui lòng đăng nhập lại hoặc kiểm tra API."; }
         StateHasChanged();
     }

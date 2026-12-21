@@ -109,7 +109,9 @@ public partial class BookingsController : ControllerBase
                 Phone = b.Customer.Phone, Email = b.Customer.Email,
                 CarId = b.CarId, CarName = b.Car.Name, PlateNumber = b.Car.LicensePlate,
                 PrimaryImage = _db.CarImages.Where(i => i.CarId == b.CarId)
-                    .OrderByDescending(i => i.IsPrimary).Select(i => i.Url).FirstOrDefault()
+                    .OrderByDescending(i => i.IsPrimary).Select(i => i.Url).FirstOrDefault(),
+                HasPickupRecord = _db.CarHandoverRecords.Any(r => r.BookingId == b.Id && r.RecordType == "Pickup"),
+                HasReturnRecord = _db.CarHandoverRecords.Any(r => r.BookingId == b.Id && r.RecordType == "Return")
             }).ToListAsync();
         return Ok(list);
     }
@@ -217,8 +219,8 @@ public partial class BookingsController : ControllerBase
         await using var tx = await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         var booking = await _db.Bookings.Include(b => b.Car).FirstOrDefaultAsync(b => b.Id == id);
         if (booking == null) return NotFound(new { message = "Không tìm thấy đơn thuê." });
-        if (booking.Status is not ("Active" or "InProgress" or "ReturnRequested"))
-            return Conflict(new { message = "Chỉ đơn đang thuê mới được trả xe." });
+        if (booking.Status != "ReturnRequested")
+            return Conflict(new { message = "Chỉ hoàn tất trả xe sau khi khách hàng gửi yêu cầu trả xe." });
         var actualPickup = await _db.CarHandoverRecords
             .Where(record => record.BookingId == id && record.RecordType == "Pickup")
             .MinAsync(record => (DateTime?)record.RecordedAt);

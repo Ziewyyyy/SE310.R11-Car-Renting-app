@@ -144,7 +144,15 @@
             <div class="rentals-modal-footer">
                 @if (!IsOperationsAdmin && selectedRental.Status == "Confirmed")
                 {
-                    <button class="rentals-submit-btn" disabled="@(isProcessing || Paid <= 0)" @onclick='() => RunAsync(() => Api.CreateContractAsync(selectedRental.Id), "Đã tạo hợp đồng và giao xe.")'>Giao xe & tạo hợp đồng</button>
+                    @if (CanCreateContract)
+                    {
+                        <button class="rentals-submit-btn" disabled="@isProcessing" @onclick='() => RunAsync(() => Api.CreateContractAsync(selectedRental.Id), "Đã tạo hợp đồng và giao xe.")'>Giao xe & tạo hợp đồng</button>
+                    }
+                    else
+                    {
+                        <span>Chờ xác nhận đủ thanh toán.</span>
+                        <button type="button" class="rentals-cancel-btn" disabled="@isProcessing" @onclick="ReloadPaymentsAsync">Cập nhật thanh toán</button>
+                    }
                 }
                 @if (!IsOperationsAdmin && selectedRental.Status == "Pending")
                 {
@@ -219,12 +227,30 @@
     private List<PaymentInfo> payments = new();
     private bool CanConfirm(PaymentInfo p) => IsOperationsAdmin ? ((p.Method == "BankTransfer" && p.Status == "Pending") || (p.Method == "VNPay" && p.Status == "Verified")) : p.Method == "Cash" && p.Status == "Pending";
     private decimal Paid => payments.Where(x => x.Status == "Success").Sum(x => x.Amount);
+    private bool CanCreateContract => selectedRental is { Status: "Confirmed" } rental
+        && !IsOperationsAdmin && Paid > 0 && Paid >= (rental.AmountDue ?? rental.TotalAmount);
+
+    private async Task ReloadPaymentsAsync()
+    {
+        if (selectedRental is null || isProcessing) return;
+        var rental = selectedRental;
+        isProcessing = true;
+        try { await ViewRental(rental); }
+        finally { isProcessing = false; }
+    }
 
     private async Task ViewRental(AdminBookingItem rental)
     {
         selectedRental = rental; message = null; pageError = null; payments = new();
-        try { payments = (await Api.GetPaymentsAsync(false)).Where(x => x.BookingId == rental.Id).ToList(); }
-        catch (Exception ex) { pageError = "Không tải được thanh toán: " + ex.Message; }
+        try
+        {
+            var rows = (await Api.GetPaymentsAsync(false)).Where(x => x.BookingId == rental.Id).ToList();
+            if (selectedRental?.Id == rental.Id) payments = rows;
+        }
+        catch (Exception ex)
+        {
+            if (selectedRental?.Id == rental.Id) pageError = "Không tải được thanh toán: " + ex.Message;
+        }
     }
     private void CloseDetails() => selectedRental = null;
 

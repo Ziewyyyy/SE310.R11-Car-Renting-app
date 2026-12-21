@@ -30,11 +30,19 @@ public class NotificationsController : ControllerBase
     }
 
     [HttpGet("unread-count")]
-    public async Task<IActionResult> UnreadCount()
+    public async Task<IActionResult> UnreadCount([FromQuery] DateTimeOffset? after = null)
     {
         var id = CurrentUserId();
         if (id is null) return Unauthorized();
-        return Ok(new { count = await _db.Notifications.CountAsync(x => x.UserId == id.Value && !x.IsRead) });
+        var asOf = DateTime.UtcNow;
+        var unread = _db.Notifications.AsNoTracking().Where(x => x.UserId == id.Value && !x.IsRead);
+        var cutoff = after?.UtcDateTime ?? asOf;
+        var counts = await unread.GroupBy(_ => 1).Select(group => new
+        {
+            Count = group.Count(),
+            NewCount = group.Count(x => x.CreatedAt > cutoff)
+        }).FirstOrDefaultAsync();
+        return Ok(new { count = counts?.Count ?? 0, newCount = counts?.NewCount ?? 0, asOf });
     }
 
     [HttpPatch("{id:guid}/read")]

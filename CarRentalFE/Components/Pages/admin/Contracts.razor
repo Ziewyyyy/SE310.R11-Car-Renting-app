@@ -21,20 +21,19 @@
     </div>
 
     <div class="return-tabs">
-@if (!IsOperationsAdmin)
-{
-        <button class="return-tab @(activeTab == "inspection" ? "active" : "")"
-            @onclick='() => ChangeTab("inspection")'>
-            Kiểm tra trả xe
-        </button>
-}
+        @if (activeTab == "inspection" && CanInspectSelected)
+        {
+            <button class="return-tab active" type="button">
+                @(isPickup ? "Kiểm tra nhận xe" : "Kiểm tra trả xe")
+            </button>
+        }
 
         <button class="return-tab @(activeTab == "contract" ? "active" : "")" @onclick='() => ChangeTab("contract")'>
             Hợp đồng thuê
         </button>
     </div>
 
-    @if (!IsOperationsAdmin && activeTab == "inspection")
+    @if (activeTab == "inspection" && CanInspectSelected)
     {
         <div class="return-layout">
             <div class="return-main">
@@ -227,6 +226,7 @@
                     <option value="Completed">Đã hoàn thành</option>
                     <option value="Cancelled">Đã hủy</option>
                 </select>
+                <button type="button" class="contract-action-btn" disabled="@contractLoading" @onclick="LoadContractsAsync">Tải lại</button>
             </div>
 
             <div class="return-table-wrapper">
@@ -254,18 +254,18 @@
                                 <td>
                                     <span class="contract-status">@ContractStatusText(contract.Status)</span>
                                 </td>
-                                                <td>
-                                    <button type="button" class="return-text-btn" @onclick="() => showHandovers = contract.BookingId">Xem biên bản</button>
-                                    @if (!IsOperationsAdmin && contract.Status == "Active" && activeBookings.Any(b => b.Id == contract.BookingId && (b.Status is "Active" or "InProgress")))
-                                    {
-                                        <button type="button" class="return-text-btn" @onclick="() => SelectInspection(contract.BookingId, true)">Kiểm tra nhận xe</button>
-                                    }
-                                    @if (!IsOperationsAdmin && contract.Status == "Active" && activeBookings.Any(b => b.Id == contract.BookingId && b.Status is "Active" or "InProgress" or "ReturnRequested"))
-                                    {
-                                        <button type="button" class="return-text-btn" @onclick="() => SelectInspection(contract.BookingId, false)">
-                                            @(activeBookings.Any(b => b.Id == contract.BookingId && b.Status == "ReturnRequested") ? "Yêu cầu trả xe" : "Kiểm tra trả xe")
-                                        </button>
-                                    }
+                                <td>
+                                    <div class="contract-actions">
+                                        <button type="button" class="contract-action-btn" @onclick="() => showHandovers = contract.BookingId">Xem biên bản</button>
+                                        @if (CanInspect(contract.BookingId, true))
+                                        {
+                                            <button type="button" class="contract-action-btn primary" @onclick="() => SelectInspection(contract.BookingId, true)">Kiểm tra nhận xe</button>
+                                        }
+                                        @if (CanInspect(contract.BookingId, false))
+                                        {
+                                            <button type="button" class="contract-action-btn primary" @onclick="() => SelectInspection(contract.BookingId, false)">Kiểm tra trả xe</button>
+                                        }
+                                    </div>
                                 </td>
                             </tr>
                         }
@@ -307,7 +307,19 @@
     private int currentKm;
     private Guid? selectedBookingId;
     private bool returning;
-    private bool CanSaveInspection => !IsOperationsAdmin && !returning && readingPhotos == 0 && selectedBookingId.HasValue && (selectedBooking?.Status is "Active" or "InProgress" or "ReturnRequested");
+    private bool CanInspectSelected => selectedBookingId is Guid id && CanInspect(id, isPickup);
+    private bool CanSaveInspection => CanInspectSelected && !returning && readingPhotos == 0;
+
+    private bool CanInspect(Guid bookingId, bool pickup)
+    {
+        if (IsOperationsAdmin || !contracts.Any(c => c.BookingId == bookingId && c.Status == "Active"))
+            return false;
+        var booking = activeBookings.FirstOrDefault(b => b.Id == bookingId);
+        if (booking is null || booking.HasReturnRecord) return false;
+        return pickup
+            ? !booking.HasPickupRecord && booking.Status is ("Active" or "InProgress" or "ReturnRequested")
+            : booking.Status == "ReturnRequested";
+    }
     private List<AdminBookingItem> activeBookings = new();
     private ContractListItem? selectedContract => contracts.FirstOrDefault(c => c.BookingId == selectedBookingId);
     private AdminBookingItem? selectedBooking => activeBookings.FirstOrDefault(b => b.Id == selectedBookingId);
@@ -353,9 +365,11 @@
              x.CustomerName.Contains(contractSearch, StringComparison.OrdinalIgnoreCase)) &&
             (string.IsNullOrWhiteSpace(contractStatus) || x.Status == contractStatus));
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (!firstRender) return;
         await LoadContractsAsync();
+        StateHasChanged();
     }
 
     private async Task LoadContractsAsync()
@@ -369,7 +383,11 @@
             if (user.Role is not ("Admin" or "Staff")) { contractError = "Bạn không có quyền xem danh sách hợp đồng."; return; }
             contracts = await Api.GetContractsAsync();
             activeBookings = await Api.GetAdminBookingsAsync();
-            if (selectedBookingId.HasValue && !contracts.Any(c => c.BookingId == selectedBookingId.Value && c.Status == "Active")) selectedBookingId = null;
+            if (selectedBookingId.HasValue && !CanInspectSelected)
+            {
+                selectedBookingId = null;
+                activeTab = "contract";
+            }
         }
         catch (Exception ex)
         {
@@ -395,6 +413,8 @@
 
     private void SelectInspection(Guid bookingId, bool pickup)
     {
+        if (!CanInspect(bookingId, pickup) || returning) return;
+        showHandovers = null;
         selectedBookingId = bookingId;
         isPickup = pickup;
         uploadedPhotos.Clear();

@@ -83,3 +83,10 @@
 /* Bổ sung cho trang Quên mật khẩu */
 .fp-link-btn { text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 8px; }
 .user-login-info { margin: 10px 0; padding: 10px 12px; border-radius: 10px; background: #e8f7fb; color: #0a7f98; font-size: 13px; }
+
+.bd-page,
+.bd-page .bd-panel,
+.bd-page .bd-panel :is(h2, h3, label, li, p) { color: #22394b; }
+.bd-page .bd-panel .btn-outline-info { color: #075e71; border-color: #168194; }
+.bd-page .bd-panel .btn-outline-info:hover { background: #e5f5f8; color: #084b5a; }
+.bd-page .bd-balance-message { margin-top: 10px; }

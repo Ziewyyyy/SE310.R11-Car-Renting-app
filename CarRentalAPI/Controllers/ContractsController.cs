@@ -132,14 +132,17 @@ public class ContractsController : ControllerBase
             return Conflict(new { message = "Đơn này đã có hợp đồng." });
 
         // Mặc định cọc 20% tổng tiền, làm tròn đến nghìn đồng
-        var deposit = dto.DepositAmount ?? Math.Round(booking.TotalAmount * 0.2m / 1000m) * 1000m;
-        if (deposit < 0 || deposit > booking.TotalAmount)
+        var deposit = booking.DepositAmount ?? dto.DepositAmount ?? Booking.CalculateDeposit(booking.TotalAmount);
+        if (deposit < 0 || (!booking.DepositAmount.HasValue && deposit > booking.TotalAmount))
             return BadRequest(new { message = "Tiền cọc không hợp lệ." });
 
         var payments = await _db.Payments.Where(p => p.BookingId == booking.Id).ToListAsync();
         var paid = payments.Where(p => p.Status == "Success").Sum(p => p.Amount);
-        if (paid <= 0 || paid < deposit)
-            return BadRequest(new { message = "Khách chưa thanh toán đủ tiền cọc." });
+        var required = booking.DepositAmount.HasValue ? booking.AmountDue : deposit;
+        if (paid <= 0 || paid < required)
+            return BadRequest(new { message = booking.DepositAmount.HasValue
+                ? "Khách chưa thanh toán đủ tiền thuê và tiền cọc."
+                : "Khách chưa thanh toán đủ tiền cọc." });
 
         var contract = new Contract
         {
@@ -167,6 +170,12 @@ public class ContractsController : ControllerBase
             return BadRequest(new { message = $"Trạng thái hợp lệ: {string.Join(", ", AllowedStatuses)}" });
         var c = await _db.Contracts.FindAsync(id);
         if (c == null) return NotFound(new { message = "Không tìm thấy hợp đồng." });
+        if (dto.Status == "Completed")
+        {
+            var booking = await _db.Bookings.AsNoTracking().SingleOrDefaultAsync(b => b.Id == c.BookingId);
+            if (booking?.Status != "Completed")
+                return Conflict(new { message = "Dùng luồng trả xe để kiểm tra số dư và hoàn tất hợp đồng." });
+        }
         c.Status = dto.Status;
         await _db.SaveChangesAsync();
         return NoContent();

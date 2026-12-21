@@ -148,8 +148,8 @@ public class CarApiService
 
 public record BookingCreateRequest(Guid CarId, DateTime PickupDate, DateTime ReturnDate);
 public record BookingCreated(Guid Id, decimal TotalAmount, string Status);
-public record MyBookingItem(Guid Id, DateTime PickupDate, DateTime ReturnDate, decimal TotalAmount, string Status, DateTime CreatedAt, Guid CarId, string CarName, string? LicensePlate, string? PrimaryImage);
-public record AdminBookingItem(Guid Id, DateTime PickupDate, DateTime ReturnDate, decimal TotalAmount, string Status, DateTime CreatedAt, Guid CustomerId, string CustomerName, string? Phone, string? Email, Guid CarId, string CarName, string PlateNumber);
+public record MyBookingItem(Guid Id, DateTime PickupDate, DateTime ReturnDate, decimal TotalAmount, string Status, DateTime CreatedAt, Guid CarId, string CarName, string? LicensePlate, string? PrimaryImage, decimal? DepositAmount = null, decimal? AmountDue = null);
+public record AdminBookingItem(Guid Id, DateTime PickupDate, DateTime ReturnDate, decimal TotalAmount, string Status, DateTime CreatedAt, Guid CustomerId, string CustomerName, string? Phone, string? Email, Guid CarId, string CarName, string PlateNumber, decimal? AmountDue = null);
 
 public record PaymentInfo(Guid Id, Guid BookingId, decimal Amount, string Method, string Status, DateTime? PaidAt = null, string? TransactionCode = null, string? CustomerName = null, Guid? ContractId = null,
     decimal RefundedAmount = 0, string? BookingStatus = null, bool CanRefundViaVnPay = false,

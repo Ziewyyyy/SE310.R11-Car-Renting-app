@@ -71,6 +71,10 @@ namespace CarRentalAPI.Migrations
                     b.Property<Guid>("CustomerId")
                         .HasColumnType("uuid");
 
+                    b.Property<decimal?>("DepositAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
                     b.Property<DateTime>("PickupDate")
                         .HasColumnType("timestamp with time zone");
 

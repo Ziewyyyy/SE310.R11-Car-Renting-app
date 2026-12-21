@@ -92,14 +92,25 @@
                 <h3>Chi phí &amp; thanh toán</h3>
 
                 <div class="bd-cost"><span>Tiền thuê xe (@Days ngày)</span><b>@BookingFormat.Money(booking.TotalAmount)</b></div>
-                <div class="bd-cost"><span>Phí dịch vụ</span><b>@BookingFormat.Money(ServiceFee)</b></div>
-                <div class="bd-cost"><span>Đặt cọc hoàn lại</span><b>@BookingFormat.Money(Deposit)</b></div>
-                <div class="bd-total"><span>Tổng dự kiến</span><b>@BookingFormat.Money(booking.TotalAmount + ServiceFee + Deposit)</b></div>
+                @if (booking.DepositAmount is decimal deposit)
+                {
+                    <div class="bd-cost"><span>Đặt cọc hoàn lại</span><b>@BookingFormat.Money(deposit)</b></div>
+                }
+                <div class="bd-total"><span>Tổng phải thu</span><b>@BookingFormat.Money(booking.AmountDue ?? booking.TotalAmount)</b></div>
 
-                <div class="bd-pay">
-                    <span class="bd-badge bd-badge-gray">@PaymentBadge</span>
-                    <span>@PaymentNote</span>
-                </div>
+                @if (paidAmount is decimal paid)
+                {
+                    <div class="bd-cost"><span>Đã thanh toán</span><b>@BookingFormat.Money(paid)</b></div>
+                    <div class="bd-cost"><span>Còn phải thanh toán</span><b>@BookingFormat.Money(Balance)</b></div>
+                }
+                else
+                {
+                    <p class="bd-balance-message">Chưa tải được dữ liệu thanh toán.</p>
+                }
+                @if (Balance > 0 && booking.Status is "Confirmed" or "Active" or "InProgress" or "ReturnRequested")
+                {
+                    <a class="bd-btn bd-btn-primary mt-2" href="/user/profile?payment=@booking.Id">Thanh toán số dư</a>
+                }
             </section>
         </div>
 
@@ -154,10 +165,6 @@
 
 @code {
     [Parameter] public Guid Id { get; set; }
-
-    // Khớp với trang BookingConfirm (tạm thời dùng giá trị cố định như thiết kế)
-    private const decimal ServiceFee = 350000;
-    private const decimal Deposit = 15000000;
 
     private static readonly string[] steps = { "Đã gửi yêu cầu", "RENTO xác nhận", "Thanh toán", "Nhận xe", "Hoàn thành" };
 
@@ -234,10 +241,9 @@
         _ => ""
     };
 
-    private string PaymentBadge => booking?.Status is "Completed" ? "Đã thanh toán" : "Chưa thanh toán";
-    private string PaymentNote => booking?.Status is "Pending"
-        ? "Thanh toán sau khi đơn được xác nhận"
-        : "Xem chi tiết tại mục Thanh toán";
+    private decimal? paidAmount;
+    private decimal Balance => booking is null || paidAmount is null ? 0m
+        : Math.Max(0m, (booking.AmountDue ?? booking.TotalAmount) - paidAmount.Value);
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -266,8 +272,17 @@
             booking = null;
         }
 
+        paidAmount = null;
         if (booking is not null)
         {
+            try
+            {
+                var payments = await Api.GetPaymentsAsync(true);
+                paidAmount = payments.Where(payment => payment.BookingId == Id && payment.Status == "Success")
+                    .Sum(payment => payment.Amount);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException) { }
+
             try { extensions = await Workflow.GetExtensionsAsync(Id); }
             catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException)
             {

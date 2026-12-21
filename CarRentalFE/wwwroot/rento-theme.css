@@ -1,0 +1,80 @@
+:root {
+    --rento-canvas: #f3f7fa;
+    --rento-text: #152c40;
+    --rento-muted: #50687d;
+    --rento-line: #dce6ee;
+    --rento-hover: #edf7fa;
+    --rento-focus: #087588;
+    --rento-radius: 16px;
+    --rento-shadow: 0 4px 16px #10344b0a;
+}
+
+.rento-app, .user-login-page, .cars-page, .pub {
+    background-color: var(--rento-canvas);
+}
+.pub { --canvas: var(--rento-canvas); }
+.rento-app .sidebar-profile strong { color: var(--rento-text); }
+.rento-app .sidebar-profile small,
+.rento-app .page-subtitle { color: var(--rento-muted); }
+
+.rentals-main > h1, .bd-page h1 {
+    font-size: clamp(24px, 2.3vw, 32px);
+    letter-spacing: -.025em;
+}
+.rentals-main .page-subtitle { font-size: 14px; }
+
+.rento-app :is(.user-stat-card, .booking-card, .contract-table, .payment-table,
+    .review-eligible-card, .account-panel, .customer-notification-list),
+.user-login-card,
+.cars-page :is(.search-panel, .car-card),
+.car-detail-page :is(.gallery, .booking-card),
+.bk-card,
+.bd-page :is(.bd-panel, .bd-timeline, .bd-empty),
+.pub :is(.vehicle-card, .category-card, .summary-card, .confirmation-card) {
+    border-radius: var(--rento-radius);
+    box-shadow: var(--rento-shadow);
+}
+
+.rento-app .sidebar-menu a:hover,
+.rento-app .sidebar-menu a:focus-visible {
+    background-color: var(--rento-hover);
+    color: #075b6d;
+}
+.rento-app .sidebar-menu a.active { background-color: #e0f3f7; }
+.rento-app .sidebar-menu a[href="#"]:hover { color: #ae352a; background-color: #fff2f0; }
+
+.customer-notification-item { align-items: center; }
+.rento-app .customer-notification-item:focus-visible { outline-offset: -3px; }
+.customer-notification-content { min-width: 0; overflow-wrap: anywhere; }
+.customer-notification-content strong { margin-bottom: 5px; font-size: 15px; }
+.customer-notification-content > span,
+.customer-notification-content small { color: var(--rento-muted); }
+
+:is(.rento-app, .user-login-page, .cars-page, .car-detail-page, .bd-page, .pub, .admin-shell)
+    :is(a, button, input, select, textarea, [role="button"]):focus-visible {
+    outline: 2px solid var(--rento-focus);
+    outline-offset: 3px;
+}
+
+.admin-shell {
+    --rento-focus: #80dbe7;
+    --admin-muted: #97aebf;
+}
+.admin-topbar { border-bottom-color: var(--admin-border); }
+.admin-page-content { max-width: 1600px; margin-inline: auto; }
+.admin-nav-link { min-height: 42px; font-size: 12px; border-radius: 9px; }
+.admin-nav-link:hover:not(.active),
+.admin-shell .top-icon-button:hover { background-color: #132430; }
+.admin-shell .notification-item:hover { background-color: #172633; }
+.admin-shell .notification-item.is-unread:hover { background-color: #1e3442; }
+.admin-shell .notification-item.is-read:hover { background-color: #172633 !important; }
+
+@media (max-width: 600px) {
+    .rentals-main { padding-inline: 16px; }
+    .customer-notification-item { padding: 14px 12px; gap: 10px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :is(.rento-app, .pub, .admin-shell, .cars-page) :is(a, button, [role="button"]),
+    .customer-notification-item { transition: none; }
+}

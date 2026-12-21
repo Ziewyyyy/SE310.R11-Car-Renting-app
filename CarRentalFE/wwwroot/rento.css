@@ -935,36 +935,40 @@ body {
 
 /* NOTIFICATIONS PAGE */
 
-.notification-tabs {
+.customer-notification-tabs {
   margin-top: 30px;
   margin-bottom: 16px;
 }
 
-.notification-tabs .mark-all-read {
+.customer-notification-tabs .mark-all-read {
   color: #71869c;
   font-size: 12px;
   font-weight: 400;
   padding-left: 10px;
 }
 
-.notification-tabs .mark-all-read:hover {
+.customer-notification-tabs .mark-all-read:hover {
   color: #009fbd;
 }
 
-.notification-tabs .mark-all-read:disabled {
+.customer-notification-tabs .mark-all-read:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
-.notification-list {
+.customer-notification-list {
   background: white;
   border: 1px solid #dce5ef;
   border-radius: 10px;
   overflow: hidden;
 }
 
-.notification-item {
+.customer-notification-item {
   display: flex;
+  width: 100%;
+  border: 0;
+  background: white;
+  text-align: left;
   align-items: flex-start;
   gap: 14px;
   padding: 17px 16px;
@@ -974,23 +978,23 @@ body {
   transition: background 0.2s;
 }
 
-.notification-item:last-child {
+.customer-notification-item:last-child {
   border-bottom: none;
 }
 
-.notification-item:hover {
-  background: #f7fbfd;
+.customer-notification-item:hover {
+  background: #f3f8fb;
 }
 
-.notification-item.unread {
+.customer-notification-item.unread {
   background: #f2fbfd;
 }
 
-.notification-item.unread:hover {
-  background: #eaf8fc;
+.customer-notification-item.unread:hover {
+  background: #ecf8fa;
 }
 
-.notification-icon {
+.customer-notification-icon {
   width: 34px;
   height: 34px;
   border-radius: 8px;
@@ -1003,29 +1007,31 @@ body {
   flex-shrink: 0;
 }
 
-.notification-content {
+.customer-notification-content {
   flex: 1;
 }
 
-.notification-content h3 {
+.customer-notification-content strong {
+  display: block;
   font-size: 14px;
   font-weight: 700;
   margin: 0 0 8px;
   color: #071525;
 }
 
-.notification-content p {
+.customer-notification-content > span {
+  display: block;
   font-size: 12px;
   color: #71869c;
   margin: 0 0 7px;
 }
 
-.notification-content small {
+.customer-notification-content small {
   font-size: 11px;
   color: #8094a9;
 }
 
-.notification-dot {
+.customer-notification-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
@@ -1034,7 +1040,7 @@ body {
   flex-shrink: 0;
 }
 
-.notification-empty {
+.customer-notification-empty {
   text-align: center;
   padding: 45px 20px;
   color: #8094a9;
@@ -1042,15 +1048,16 @@ body {
 }
 
 @media (max-width: 600px) {
-  .notification-item {
+  .customer-notification-item {
     padding: 15px 12px;
   }
 
-  .notification-content h3 {
+  .customer-notification-content strong {
+  display: block;
     font-size: 13px;
   }
 
-  .notification-tabs {
+  .customer-notification-tabs {
     flex-wrap: wrap;
   }
 }

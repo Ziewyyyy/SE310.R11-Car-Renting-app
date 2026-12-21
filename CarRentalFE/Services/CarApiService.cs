@@ -109,27 +109,21 @@ public class CarApiService
 
     public async Task<(bool Ok, string? Error, Guid? Id)> CreateCarAsync(CarSaveRequest r)
     {
-        using var res = await _http.PostAsJsonAsync("cars", r);
+        var client = await _auth.GetAuthorizedClientAsync();
+        using var res = await client.PostAsJsonAsync("cars", r);
         if (res.IsSuccessStatusCode) return (true, null, (await res.Content.ReadFromJsonAsync<CreatedResult>())?.Id);
         return (false, await ReadErrorAsync(res), null);
     }
-    public Task<(bool Ok, string? Error)> UpdateCarAsync(Guid id, CarSaveRequest r) => SendAsync(HttpMethod.Put, $"cars/{id}", r);
-    public Task<(bool Ok, string? Error)> SetCarStatusAsync(Guid id, string status) => SendAsync(HttpMethod.Patch, $"cars/{id}/status", new { status });
-    public Task<(bool Ok, string? Error)> DeleteCarAsync(Guid id) => SendAsync(HttpMethod.Delete, $"cars/{id}", null);
-    public Task<(bool Ok, string? Error)> AddCarImageAsync(Guid id, string url, bool isPrimary) => SendAsync(HttpMethod.Post, $"cars/{id}/images", new { url, isPrimary });
+    public Task<(bool Ok, string? Error)> UpdateCarAsync(Guid id, CarSaveRequest r) => AuthSendAsync(HttpMethod.Put, $"cars/{id}", r);
+    public Task<(bool Ok, string? Error)> SetCarStatusAsync(Guid id, string status) => AuthSendAsync(HttpMethod.Patch, $"cars/{id}/status", new { status });
+    public Task<(bool Ok, string? Error)> DeleteCarAsync(Guid id) => AuthSendAsync(HttpMethod.Delete, $"cars/{id}", null);
+    public Task<(bool Ok, string? Error)> AddCarImageAsync(Guid id, string url, bool isPrimary) => AuthSendAsync(HttpMethod.Post, $"cars/{id}/images", new { url, isPrimary });
     public async Task<List<BrandItem>> GetBrandsAsync() => await _http.GetFromJsonAsync<List<BrandItem>>("car-brands") ?? new();
     public async Task<List<CategoryItem>> GetCategoriesAsync() => await _http.GetFromJsonAsync<List<CategoryItem>>("car-categories") ?? new();
-    public Task<(bool Ok, string? Error)> SaveBrandAsync(Guid? id, BrandSaveRequest r) => id == null ? SendAsync(HttpMethod.Post, "car-brands", r) : SendAsync(HttpMethod.Put, $"car-brands/{id}", r);
-    public Task<(bool Ok, string? Error)> SaveCategoryAsync(Guid? id, CategorySaveRequest r) => id == null ? SendAsync(HttpMethod.Post, "car-categories", r) : SendAsync(HttpMethod.Put, $"car-categories/{id}", r);
-    public async Task<DashboardSummary?> GetDashboardAsync() => await _http.GetFromJsonAsync<DashboardSummary>("admin/dashboard");
+    public Task<(bool Ok, string? Error)> SaveBrandAsync(Guid? id, BrandSaveRequest r) => id == null ? AuthSendAsync(HttpMethod.Post, "car-brands", r) : AuthSendAsync(HttpMethod.Put, $"car-brands/{id}", r);
+    public Task<(bool Ok, string? Error)> SaveCategoryAsync(Guid? id, CategorySaveRequest r) => id == null ? AuthSendAsync(HttpMethod.Post, "car-categories", r) : AuthSendAsync(HttpMethod.Put, $"car-categories/{id}", r);
+    public async Task<DashboardSummary?> GetDashboardAsync() => await (await _auth.GetAuthorizedClientAsync()).GetFromJsonAsync<DashboardSummary>("admin/dashboard");
 
-    private async Task<(bool, string?)> SendAsync(HttpMethod method, string url, object? body)
-    {
-        using var req = new HttpRequestMessage(method, url);
-        if (body != null) req.Content = JsonContent.Create(body);
-        using var res = await _http.SendAsync(req);
-        return res.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(res));
-    }
     private static async Task<string> ReadErrorAsync(HttpResponseMessage res)
     {
         try { var err = await res.Content.ReadFromJsonAsync<ApiError>(); if (!string.IsNullOrWhiteSpace(err?.Message)) return err.Message; }

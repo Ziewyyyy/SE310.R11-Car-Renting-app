@@ -1,0 +1,129 @@
+@using CarRentalFE.Services
+@inject AuthService Auth
+
+<h1>Lịch lái thử</h1>
+@if (!Operations && CarId.HasValue)
+{
+    <form class="d-flex gap-3 align-items-end flex-wrap mb-4" @onsubmit="ScheduleAsync" @onsubmit:preventDefault>
+        <label>Ngày lái thử <input class="form-control" type="date" @bind="date" required /></label>
+        <label>Giờ tại Việt Nam
+            <select class="form-select" @bind="hour">
+                @for (var h = 8; h <= 17; h++)
+                {
+                    <option value="@h">@($"{h:00}:00")</option>
+                }
+            </select>
+        </label>
+        <button class="btn btn-info" type="submit" disabled="@busy">Đặt lịch một giờ</button>
+    </form>
+}
+@if (message is not null)
+{
+    <p role="status">@message</p>
+}
+@if (loading)
+{
+    <p>Đang tải lịch lái thử…</p>
+}
+else if (items.Count == 0)
+{
+    <p>Chưa có lịch lái thử.</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table @(Operations ? "table-dark" : "table-light") align-middle">
+            <thead>
+                <tr>
+                    <th>Xe</th><th>Giờ tại Việt Nam</th><th>Trạng thái</th>
+                    @if (Operations) { <th>Khách hàng</th><th>Thao tác</th> }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var item in items)
+                {
+                    <tr @key="item.Id">
+                        <td>@item.CarName</td>
+                        <td>@item.ScheduledAt.ToUniversalTime().AddHours(7).ToString("HH:mm dd/MM/yyyy")</td>
+                        <td>@StatusLabel(item.Status)</td>
+                        @if (Operations)
+                        {
+                            <td>@item.CustomerName</td>
+                            <td>
+                                @if (item.Status == "Confirmed")
+                                {
+                                    @if (item.ScheduledAt <= DateTime.UtcNow)
+                                    {
+                                        <button class="btn btn-sm btn-info" disabled="@busy" @onclick='() => ReviewAsync(item.Id, "Completed")'>Hoàn tất</button>
+                                    }
+                                    <button class="btn btn-sm btn-outline-light" disabled="@busy" @onclick='() => ReviewAsync(item.Id, "Cancelled")'>Hủy lịch</button>
+                                }
+                            </td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    [Parameter] public bool Operations { get; set; }
+    [Parameter] public Guid? CarId { get; set; }
+    private sealed record Drive(Guid Id, string CarName, string CustomerName, DateTime ScheduledAt, string Status);
+    private sealed record ApiMessage(string Message);
+    private List<Drive> items = [];
+    private DateTime date = DateTime.UtcNow.AddHours(7).Date.AddDays(1);
+    private int hour = 9;
+    private bool loading = true;
+    private bool busy;
+    private string? message;
+
+    private static string StatusLabel(string status) => status switch
+    {
+        "Confirmed" => "Đã xác nhận",
+        "Completed" => "Đã hoàn tất",
+        "Cancelled" => "Đã hủy",
+        _ => "Chờ xử lý"
+    };
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        await RunAsync(LoadAsync);
+        loading = false;
+        StateHasChanged();
+    }
+
+    private async Task LoadAsync(HttpClient client) =>
+        items = await client.GetFromJsonAsync<List<Drive>>(Operations ? "test-drives" : "test-drives/mine") ?? [];
+
+    private Task ScheduleAsync() => RunAsync(async client =>
+    {
+        var scheduledAt = DateTime.SpecifyKind(date.Date.AddHours(hour - 7), DateTimeKind.Utc);
+        using var response = await client.PostAsJsonAsync("test-drives", new { CarId, scheduledAt });
+        message = await ReadMessageAsync(response, "Đã đăng ký lịch lái thử.");
+        if (response.IsSuccessStatusCode) await LoadAsync(client);
+    });
+
+    private Task ReviewAsync(Guid id, string status) => RunAsync(async client =>
+    {
+        using var response = await client.PatchAsJsonAsync($"test-drives/{id}", new { status });
+        message = await ReadMessageAsync(response, "Đã cập nhật lịch lái thử.");
+        await LoadAsync(client);
+    });
+
+    private static async Task<string> ReadMessageAsync(HttpResponseMessage response, string success) =>
+        response.IsSuccessStatusCode ? success
+            : (await response.Content.ReadFromJsonAsync<ApiMessage>())?.Message ?? "Không thể cập nhật lịch lái thử.";
+
+    private async Task RunAsync(Func<HttpClient, Task> action)
+    {
+        if (busy) return;
+        busy = true;
+        try { await action(await Auth.GetAuthorizedClientAsync()); }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException or System.Text.Json.JsonException)
+        { message = "Không thể xử lý lịch lái thử. Vui lòng kiểm tra phiên đăng nhập và thử lại."; }
+        finally { busy = false; }
+    }
+}

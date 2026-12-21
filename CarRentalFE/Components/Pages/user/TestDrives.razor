@@ -1,0 +1,11 @@
+@page "/user/test-drives"
+@layout UserLayout
+
+<PageTitle>Lịch lái thử | RENTO</PageTitle>
+<div class="rentals-main">
+    <TestDriveList CarId="CarId" />
+</div>
+
+@code {
+    [SupplyParameterFromQuery] public Guid? CarId { get; set; }
+}

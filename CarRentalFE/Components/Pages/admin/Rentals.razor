@@ -78,7 +78,7 @@
                                 <td><div class="rental-car">@rental.CarName</div><div class="rental-subtext">@rental.PlateNumber</div></td>
                                 <td>@rental.PickupDate.ToLocalTime().ToString("dd/MM/yyyy")</td>
                                 <td>@rental.ReturnDate.ToLocalTime().ToString("dd/MM/yyyy")</td>
-                                <td class="rental-total">@rental.TotalAmount.ToString("N0") đ</td>
+                                <td class="rental-total">@((rental.AmountDue ?? rental.TotalAmount).ToString("N0")) đ</td>
                                 <td><span class="rental-status @GetStatusClass(rental.Status)"><span class="status-dot"></span>@StatusText(rental.Status)</span></td>
                                 <td><button class="rental-more-btn" title="Xem thông tin" @onclick="() => ViewRental(rental)">···</button></td>
                             </tr>
@@ -121,7 +121,7 @@
                 <div><span>Biển số</span><strong>@selectedRental.PlateNumber</strong></div>
                 <div><span>Ngày nhận</span><strong>@selectedRental.PickupDate.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</strong></div>
                 <div><span>Ngày trả</span><strong>@selectedRental.ReturnDate.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</strong></div>
-                <div><span>Tổng tiền</span><strong>@selectedRental.TotalAmount.ToString("N0") đ</strong></div>
+                <div><span>Tổng phải thu</span><strong>@((selectedRental.AmountDue ?? selectedRental.TotalAmount).ToString("N0")) đ</strong></div>
                 <div><span>Trạng thái</span><strong>@StatusText(selectedRental.Status)</strong></div>
             </div>
             @if (!string.IsNullOrWhiteSpace(pageError))

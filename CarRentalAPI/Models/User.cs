@@ -18,6 +18,22 @@ public class User
     [MaxLength(255)]
     public string? Address { get; set; }
 
+    [System.Text.Json.Serialization.JsonIgnore]
+    public byte[]? AvatarImage { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? AvatarContentType { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? ProtectedCitizenId { get; set; }
+
+    public bool IsDisabled { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int SessionVersion { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? PasswordResetTokenHash { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DateTime? PasswordResetExpiresAt { get; set; }
+
     public bool EmailConfirmed { get; set; }
     public string? EmailConfirmationTokenHash { get; set; }
     public DateTime? EmailConfirmationExpiresAt { get; set; }

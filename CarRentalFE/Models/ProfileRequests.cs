@@ -2,6 +2,7 @@ namespace CarRentalFE.Models.Auth;
 
 public class UpdateProfileRequest
 {
+    public string? CitizenId { get; set; }
     public string FullName { get; set; } = "";
     public string Email { get; set; } = "";
     public string Phone { get; set; } = "";
@@ -17,6 +18,7 @@ public class ChangePasswordRequest
 
 public class ProfileResponse
 {
+    public bool HasCitizenId { get; set; }
     public Guid Id { get; set; }
     public string FullName { get; set; } = "";
     public string Email { get; set; } = "";

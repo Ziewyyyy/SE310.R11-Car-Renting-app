@@ -1,4 +1,3 @@
-using System.Net;
 using System.Net.Http.Json;
 using CarRentalFE.Models.Auth;
 using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage;
@@ -52,57 +51,13 @@ public class AuthService
         await _storage.DeleteAsync("auth");
     }
 
-    public async Task<AuthResult> GoogleLoginAsync(string idToken)
-    {
-        try
-        {
-            var response = await _httpClient.PostAsJsonAsync("auth/google", new { idToken });
-            return await HandleLoginResponseAsync(response);
-        }
-        catch (HttpRequestException)
-        {
-            return new AuthResult(false, "Không kết nối được máy chủ.");
-        }
-    }
-
-    public async Task<AuthResult> ConfirmEmailAsync(string email, string token)
-    {
-        try
-        {
-            var response = await _httpClient.PostAsJsonAsync("auth/confirm-email", new { email, token });
-            return response.IsSuccessStatusCode
-                ? new AuthResult(true, await ReadMessageAsync(response, "Xác nhận email thành công."))
-                : new AuthResult(false, await ReadErrorAsync(response));
-        }
-        catch (HttpRequestException)
-        {
-            return new AuthResult(false, "Không kết nối được máy chủ.");
-        }
-    }
-
-    public async Task<AuthResult> ResendConfirmationAsync(string email)
-    {
-        try
-        {
-            var response = await _httpClient.PostAsJsonAsync("auth/resend-confirmation", new { email });
-            return response.IsSuccessStatusCode
-                ? new AuthResult(true, await ReadMessageAsync(response, "Đã gửi lại email xác nhận."))
-                : new AuthResult(false, await ReadErrorAsync(response));
-        }
-        catch (HttpRequestException)
-        {
-            return new AuthResult(false, "Không kết nối được máy chủ.");
-        }
-    }
-
     private async Task<AuthResult> HandleLoginResponseAsync(HttpResponseMessage response)
     {
         if (!response.IsSuccessStatusCode)
         {
             return new AuthResult(
                 false,
-                await ReadErrorAsync(response),
-                NeedsConfirmation: response.StatusCode == HttpStatusCode.Forbidden);
+                await ReadErrorAsync(response));
         }
 
         var data = await response.Content.ReadFromJsonAsync<LoginResponse>();

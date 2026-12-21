@@ -2,6 +2,7 @@
 @layout AdminLayout
 @using CarRentalFE.Services
 @inject CarApiService CarApi
+@inject AuthService Auth
 
 <PageTitle>Giao dịch tài chính | RENTO</PageTitle>
 
@@ -87,7 +88,11 @@
                                 <td class="payment-order" title="@payment.BookingId.ToString()">@ShortCode(payment.BookingId.ToString("N"))</td>
                                 <td class="payment-customer">@(string.IsNullOrWhiteSpace(payment.CustomerName) ? "—" : payment.CustomerName)</td>
                                 <td><span class="payment-method"><span class="method-icon">@GetMethodIcon(payment.Method)</span>@MethodLabel(payment.Method)</span></td>
-                                <td class="payment-amount">@Money(payment.Amount)</td>
+                                <td class="payment-amount">
+                                    @Money(payment.Amount)
+                                    @if (payment.RefundedAmount > 0)
+                                    { <small class="d-block">Đã hoàn @Money(payment.RefundedAmount)</small> }
+                                </td>
                                 <td class="payment-time">@(payment.PaidAt?.ToLocalTime().ToString("dd/MM/yyyy HH:mm") ?? "Chưa thanh toán")</td>
                                 <td><span class="payment-status @GetStatusClass(payment.Status)"><span class="payment-status-dot"></span>@StatusLabel(payment.Status)</span></td>
                                 <td class="payment-actions">
@@ -151,12 +156,55 @@
                 <div><span>Thời gian thanh toán</span><strong>@(selectedPayment.PaidAt?.ToLocalTime().ToString("dd/MM/yyyy HH:mm") ?? "Chưa thanh toán")</strong></div>
                 <div><span>Trạng thái</span><strong>@StatusLabel(selectedPayment.Status)</strong></div>
             </div>
-            <div class="payments-modal-footer"><button class="payments-cancel-btn" @onclick="CloseDetails">Đóng</button></div>
+            @if (selectedPayment.PendingGatewayRefundId is Guid)
+            {
+                <section class="p-3">
+                    <h3 class="h6">Hoàn tiền VNPay chờ đối soát</h3>
+                    <p>@Money(selectedPayment.PendingGatewayRefundAmount ?? 0) · Mã @selectedPayment.PendingGatewayRefundReference</p>
+                    @if (IsOperationsAdmin)
+                    {
+                        <label class="d-block mb-2">Bằng chứng từ cổng VNPay
+                            <input class="form-control" maxlength="500" @bind="refundEvidence" />
+                        </label>
+                        <button type="button" class="btn btn-outline-success" disabled="@recordingRefund"
+                            @onclick="() => ReconcileAsync(true)">Xác nhận đã hoàn</button>
+                        <button type="button" class="btn btn-outline-danger" disabled="@recordingRefund"
+                            @onclick="() => ReconcileAsync(false)">Xác nhận VNPay đã từ chối</button>
+                    }
+                </section>
+            }
+            else if (selectedPayment.Status == "Success" && selectedPayment.BookingStatus is "Completed" or "Cancelled"
+                && selectedPayment.RefundedAmount < selectedPayment.Amount)
+            {
+                <form @onsubmit="RecordRefundAsync" @onsubmit:preventDefault class="p-3">
+                    <h3 class="h6">@(sendViaVnPay ? "Hoàn tiền qua VNPay" : "Ghi nhận khoản tiền đã hoàn")</h3>
+                    <p>@(sendViaVnPay ? "VNPay sẽ xử lý khoản hoàn về phương thức thanh toán ban đầu." : "Chỉ lưu sau khi đã hoàn tiền và đối soát chứng từ.")
+                        Tối đa @Money(selectedPayment.Amount - selectedPayment.RefundedAmount).</p>
+                    <label class="d-block mb-2">Số tiền <input class="form-control" type="number" min="1" step="1" required @bind="refundAmount" /></label>
+                    <label class="d-block mb-2">Mã chứng từ <input class="form-control" required="@(!sendViaVnPay)" disabled="@sendViaVnPay" maxlength="100" @bind="refundReference" /></label>
+                    <label class="d-block mb-2">Lý do <input class="form-control" required maxlength="500" @bind="refundReason" /></label>
+                    @if (IsOperationsAdmin && selectedPayment.CanRefundViaVnPay)
+                    {
+                        <label class="d-block mb-2"><input type="checkbox" @bind="sendViaVnPay" /> Gửi yêu cầu chuyển tiền qua VNPay</label>
+                        <p>Khi chọn VNPay, hệ thống tự tạo mã yêu cầu. Mã chứng từ chỉ cần khi ghi nhận khoản đã hoàn bên ngoài.</p>
+                    }
+                    <button class="payments-submit-btn" type="submit" disabled="@recordingRefund">@(sendViaVnPay ? "Gửi hoàn tiền VNPay" : "Ghi nhận đã hoàn")</button>
+                </form>
+            }
+            @if (refundError is not null) { <p class="px-3" role="alert">@refundError</p> }
+            <div class="payments-modal-footer"><button class="payments-cancel-btn" disabled="@recordingRefund" @onclick="CloseDetails">Đóng</button></div>
         </div>
     </div>
 }
 
 @code {
+    [CascadingParameter(Name = "IsOperationsAdmin")] private bool IsOperationsAdmin { get; set; }
+    private bool sendViaVnPay;
+    private Guid refundRequestId;
+    private string refundEvidence = "";
+    private sealed record GatewayResult(Guid Id, string Status);
+    private sealed record GatewayMessage(string Message);
+
     private List<PaymentInfo> payments = new();
     private string searchText = "";
     private string selectedMethod = "";
@@ -171,6 +219,12 @@
     private string? successMessage;
     private PaymentInfo? paymentToConfirm;
     private PaymentInfo? selectedPayment;
+    private bool recordingRefund;
+    private decimal refundAmount;
+    private string refundReference = "";
+    private string refundReason = "";
+    private string? refundError;
+
 
     protected override async Task OnInitializedAsync() => await LoadPaymentsAsync();
 
@@ -225,8 +279,90 @@
     private void ChangePage(int page) => currentPage = Math.Clamp(page, 1, TotalPages);
     private void AskConfirm(PaymentInfo payment) { successMessage = null; errorMessage = null; paymentToConfirm = payment; }
     private void CloseConfirm() { if (!isConfirming) paymentToConfirm = null; }
-    private void ViewPayment(PaymentInfo payment) => selectedPayment = payment;
-    private void CloseDetails() => selectedPayment = null;
+    private void ViewPayment(PaymentInfo payment)
+    {
+        selectedPayment = payment;
+        sendViaVnPay = false;
+        refundRequestId = Guid.NewGuid();
+        refundEvidence = "";
+        refundAmount = 0;
+        refundReference = refundReason = "";
+        refundError = null;
+    }
+
+    private void CloseDetails()
+    {
+        if (!recordingRefund) selectedPayment = null;
+    }
+
+    private async Task ReconcileAsync(bool paid)
+    {
+        if (recordingRefund || selectedPayment?.PendingGatewayRefundId is not Guid refundId) return;
+        if (refundEvidence.Trim().Length < 5)
+        {
+            refundError = "Nhập bằng chứng đối soát trước khi xác nhận.";
+            return;
+        }
+        recordingRefund = true;
+        try
+        {
+            var client = await Auth.GetAuthorizedClientAsync();
+            using var response = await client.PatchAsJsonAsync(
+                $"payments/{selectedPayment.Id}/vnpay-refund/{refundId}/reconcile",
+                new { confirmed = paid, evidence = refundEvidence });
+            if (!response.IsSuccessStatusCode)
+            {
+                refundError = "Không thể đối soát yêu cầu. Hãy tải lại trạng thái giao dịch.";
+                return;
+            }
+            selectedPayment = null;
+            await LoadPaymentsAsync();
+            successMessage = "Đã lưu đối soát VNPay.";
+        }
+        catch (HttpRequestException) { refundError = "Không kết nối được máy chủ."; }
+        finally { recordingRefund = false; }
+    }
+
+    private async Task RecordRefundAsync()
+    {
+        if (recordingRefund || selectedPayment is null) return;
+        recordingRefund = true;
+        refundError = null;
+        try
+        {
+            if (sendViaVnPay)
+            {
+                var client = await Auth.GetAuthorizedClientAsync();
+                using var response = await client.PostAsJsonAsync($"payments/{selectedPayment.Id}/vnpay-refund",
+                    new { requestId = refundRequestId, amount = refundAmount, reason = refundReason });
+                if (!response.IsSuccessStatusCode)
+                {
+                    refundError = (await response.Content.ReadFromJsonAsync<GatewayMessage>())?.Message
+                        ?? "Không gửi được yêu cầu. Hãy tải lại và kiểm tra trạng thái.";
+                    return;
+                }
+                var resultFromGateway = await response.Content.ReadFromJsonAsync<GatewayResult>();
+                selectedPayment = null;
+                await LoadPaymentsAsync();
+                successMessage = resultFromGateway?.Status == "Success"
+                    ? "VNPay đã xác nhận hoàn tiền."
+                    : "Đã giữ yêu cầu. Kiểm tra cổng VNPay trước khi đối soát.";
+                return;
+            }
+            var result = await CarApi.RecordRefundAsync(selectedPayment.Id, refundAmount, refundReference, refundReason);
+            if (!result.Ok)
+            {
+                refundError = result.Error ?? "Không ghi nhận được khoản hoàn.";
+                return;
+            }
+            selectedPayment = null;
+            await LoadPaymentsAsync();
+            successMessage = "Đã ghi nhận hoàn tiền.";
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException)
+        { refundError = "Không ghi nhận được khoản hoàn. Vui lòng kiểm tra lại mã chứng từ."; }
+        finally { recordingRefund = false; }
+    }
 
     private async Task ConfirmPaymentAsync()
     {

@@ -5,6 +5,7 @@
 @using CarRentalFE.Services
 @using CarRentalFE.Models.Auth
 @inject AuthService AuthService
+@inject UserAvatarService AvatarService
 @inject NavigationManager Navigation
 
 <PageTitle>Thông tin cá nhân - RENTO</PageTitle>
@@ -24,7 +25,7 @@
         </nav>
 
         <div class="header-user">
-            <span class="avatar">@Initials</span>
+            <UserAvatar Initials="@Initials" />
             <div>
                 <strong>@DisplayName</strong>
                 <small>Tài khoản của tôi</small>
@@ -35,7 +36,7 @@
     <div class="rento-body">
         <aside class="rento-sidebar">
             <div class="sidebar-profile">
-                <span class="avatar">@Initials</span>
+                <UserAvatar Initials="@Initials" />
                 <div>
                     <strong>@DisplayName</strong>
                     <small>Thành viên Bạc</small>
@@ -71,11 +72,16 @@
                 <section class="account-panel account-profile">
                     <div class="account-profile-layout">
                         <div class="account-avatar-wrapper">
-                            <div class="account-avatar">@Initials</div>
-                            <button type="button" class="account-avatar-add"
-                                title="Chức năng đổi ảnh chưa được kết nối">
-                                +
-                            </button>
+                            <UserAvatar Initials="@Initials" CssClass="account-avatar" Alt="Ảnh đại diện của bạn" />
+                            <label for="profile-avatar">Đổi ảnh đại diện</label>
+                            <InputFile id="profile-avatar" accept="image/png,image/jpeg"
+                                aria-describedby="profile-avatar-help" disabled="@isUploadingAvatar"
+                                OnChange="UploadAvatarAsync" />
+                            <small id="profile-avatar-help">PNG hoặc JPEG, tối đa 512 KB.</small>
+                            @if (!string.IsNullOrWhiteSpace(AvatarMessage))
+                            {
+                                <p class="account-message" role="status">@AvatarMessage</p>
+                            }
                         </div>
 
                         <div class="account-form-area">
@@ -103,6 +109,12 @@
                                 <div class="account-field">
                                     <label>Địa chỉ</label>
                                     <input @bind="Address" @bind:event="oninput" />
+                                </div>
+                                <div class="account-field">
+                                    <label for="profile-citizen-id">Số CCCD</label>
+                                    <input id="profile-citizen-id" type="password" inputmode="numeric" maxlength="12"
+                                        autocomplete="off" @bind="CitizenId"
+                                        placeholder="@(HasCitizenId ? "Đã lưu, chỉ nhập khi cần thay đổi" : "Không bắt buộc")" />
                                 </div>
                             </div>
 
@@ -227,7 +239,52 @@
                     ? dob.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)
                     : "";
             SavedAddress = Address = profile.Address ?? "";
+            HasCitizenId = profile.HasCitizenId;
             StateHasChanged();
+        }
+    }
+
+    private string CitizenId = "";
+    private bool HasCitizenId;
+
+    private const int MaxAvatarBytes = 512 * 1024;
+    private string AvatarMessage = "";
+    private bool isUploadingAvatar;
+
+    private async Task UploadAvatarAsync(InputFileChangeEventArgs args)
+    {
+        if (isUploadingAvatar)
+            return;
+
+        var file = args.File;
+        if (file.Size is <= 0 or > MaxAvatarBytes || file.ContentType is not ("image/png" or "image/jpeg"))
+        {
+            AvatarMessage = "Chọn ảnh PNG hoặc JPEG có dung lượng tối đa 512 KB.";
+            return;
+        }
+
+        isUploadingAvatar = true;
+        AvatarMessage = "Đang lưu ảnh...";
+        try
+        {
+            await using var stream = file.OpenReadStream(MaxAvatarBytes);
+            using var buffer = new MemoryStream();
+            await stream.CopyToAsync(buffer);
+            if (!await AvatarService.SaveImageAsync(buffer.ToArray()))
+            {
+                AvatarMessage = "Không thể lưu ảnh. Hãy kiểm tra định dạng ảnh và phiên đăng nhập.";
+                return;
+            }
+
+            AvatarMessage = "Đã lưu ảnh đại diện.";
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or IOException or TaskCanceledException)
+        {
+            AvatarMessage = "Không thể tải ảnh lên. Vui lòng thử lại.";
+        }
+        finally
+        {
+            isUploadingAvatar = false;
         }
     }
 
@@ -319,7 +376,8 @@
                 Email = Email.Trim(),
                 Phone = phone,
                 BirthDate = birthDateIso,
-                Address = address.Length == 0 ? null : address
+                Address = address.Length == 0 ? null : address,
+                CitizenId = string.IsNullOrWhiteSpace(CitizenId) ? null : CitizenId.Trim()
             });
 
             if (!result.Success)
@@ -332,6 +390,8 @@
             SavedPhone = Phone = phone;
             SavedBirthDate = BirthDate = birthDateText;
             SavedAddress = Address = address;
+            HasCitizenId |= !string.IsNullOrWhiteSpace(CitizenId);
+            CitizenId = "";
             ProfileMessage = result.Message;
         }
         finally
@@ -347,6 +407,7 @@
         Email = SavedEmail;
         BirthDate = SavedBirthDate;
         Address = SavedAddress;
+        CitizenId = "";
 
         ProfileMessage = "";
     }

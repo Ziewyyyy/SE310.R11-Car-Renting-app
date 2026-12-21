@@ -8,7 +8,7 @@ namespace CarRentalAPI.Controllers;
 
 [ApiController]
 [Route("admin/customers")]
-[Authorize(Roles = UserRoles.Admin)]
+[Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
 public class AdminCustomersController : ControllerBase
 {
     private readonly AppDbContext _db;
@@ -22,7 +22,7 @@ public class AdminCustomersController : ControllerBase
             .Select(u => new
             {
                 u.Id, Name = u.FullName, u.Email, u.Phone, u.Address,
-                u.EmailConfirmed,
+                u.IsDisabled,
                 OrderCount = _db.Bookings.Count(b => b.CustomerId == u.Id),
                 TotalSpent = _db.Bookings.Where(b => b.CustomerId == u.Id && b.Status != "Cancelled")
                     .Sum(b => (decimal?)b.TotalAmount) ?? 0m,

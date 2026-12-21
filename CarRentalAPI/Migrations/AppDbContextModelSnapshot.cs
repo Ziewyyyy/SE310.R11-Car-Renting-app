@@ -71,6 +71,10 @@ namespace CarRentalAPI.Migrations
                     b.Property<Guid>("CustomerId")
                         .HasColumnType("uuid");
 
+                    b.Property<decimal?>("DepositAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
                     b.Property<DateTime>("PickupDate")
                         .HasColumnType("timestamp with time zone");
 
@@ -128,6 +132,9 @@ namespace CarRentalAPI.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("AllowsTestDrive")
+                        .HasColumnType("boolean");
 
                     b.Property<Guid>("BrandId")
                         .HasColumnType("uuid");
@@ -268,6 +275,14 @@ namespace CarRentalAPI.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<decimal>("DamageFee")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("LateFee")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
                     b.Property<int>("Mileage")
                         .HasColumnType("integer");
 
@@ -347,6 +362,35 @@ namespace CarRentalAPI.Migrations
                     b.ToTable("Contracts");
                 });
 
+            modelBuilder.Entity("CarRentalAPI.Models.HandoverPhoto", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("HandoverId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Position")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("HandoverId", "Position")
+                        .IsUnique();
+
+                    b.ToTable("HandoverPhotos");
+                });
+
             modelBuilder.Entity("CarRentalAPI.Models.Notification", b =>
                 {
                     b.Property<Guid>("Id")
@@ -407,6 +451,12 @@ namespace CarRentalAPI.Migrations
                     b.Property<string>("TransactionCode")
                         .HasColumnType("text");
 
+                    b.Property<string>("VnPayCreatedDate")
+                        .HasColumnType("text");
+
+                    b.Property<string>("VnPayTransactionNo")
+                        .HasColumnType("text");
+
                     b.HasKey("Id");
 
                     b.HasIndex("BookingId");
@@ -430,6 +480,9 @@ namespace CarRentalAPI.Migrations
 
                     b.Property<DateTime?>("RevokedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("SessionVersion")
+                        .HasColumnType("integer");
 
                     b.Property<string>("TokenHash")
                         .IsRequired()
@@ -468,6 +521,12 @@ namespace CarRentalAPI.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("Reference")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ResolutionEvidence")
+                        .HasColumnType("text");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("text");
@@ -475,6 +534,9 @@ namespace CarRentalAPI.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("PaymentId");
+
+                    b.HasIndex("Reference")
+                        .IsUnique();
 
                     b.ToTable("Refunds");
                 });
@@ -582,6 +644,24 @@ namespace CarRentalAPI.Migrations
                         {
                             t.HasCheckConstraint("CK_Review_Rating", "\"Rating\" BETWEEN 1 AND 5");
                         });
+                });
+
+            modelBuilder.Entity("CarRentalAPI.Models.SupportAttachment", b =>
+                {
+                    b.Property<Guid>("SupportRequestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<byte[]>("Image")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.HasKey("SupportRequestId");
+
+                    b.ToTable("SupportAttachments");
                 });
 
             modelBuilder.Entity("CarRentalAPI.Models.SupportReply", b =>
@@ -702,6 +782,12 @@ namespace CarRentalAPI.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
 
+                    b.Property<string>("AvatarContentType")
+                        .HasColumnType("text");
+
+                    b.Property<byte[]>("AvatarImage")
+                        .HasColumnType("bytea");
+
                     b.Property<DateTime?>("DateOfBirth")
                         .HasColumnType("date");
 
@@ -725,17 +811,32 @@ namespace CarRentalAPI.Migrations
                     b.Property<string>("GoogleSubject")
                         .HasColumnType("text");
 
+                    b.Property<bool>("IsDisabled")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("PasswordHash")
                         .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("PasswordResetExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PasswordResetTokenHash")
                         .HasColumnType("text");
 
                     b.Property<string>("Phone")
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("ProtectedCitizenId")
+                        .HasColumnType("text");
+
                     b.Property<string>("Role")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<int>("SessionVersion")
+                        .HasColumnType("integer");
 
                     b.HasKey("Id");
 
@@ -856,6 +957,15 @@ namespace CarRentalAPI.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("CarRentalAPI.Models.HandoverPhoto", b =>
+                {
+                    b.HasOne("CarRentalAPI.Models.CarHandoverRecord", null)
+                        .WithMany()
+                        .HasForeignKey("HandoverId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("CarRentalAPI.Models.Notification", b =>
                 {
                     b.HasOne("CarRentalAPI.Models.User", null)
@@ -927,6 +1037,15 @@ namespace CarRentalAPI.Migrations
                         .WithMany()
                         .HasForeignKey("CustomerId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CarRentalAPI.Models.SupportAttachment", b =>
+                {
+                    b.HasOne("CarRentalAPI.Models.SupportRequest", null)
+                        .WithOne()
+                        .HasForeignKey("CarRentalAPI.Models.SupportAttachment", "SupportRequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

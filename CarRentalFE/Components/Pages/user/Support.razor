@@ -12,30 +12,6 @@
 
 <PageTitle>Trung tâm hỗ trợ - RENTO</PageTitle>
 
-<style>
-    .support-ticket[role="button"] { cursor: pointer; }
-    .support-ticket.selected { outline: 2px solid #0e7490; outline-offset: -2px; border-radius: 12px; }
-    .support-ticket-status.waiting { background: #fef3c7; color: #92400e; }
-
-    .support-chat-panel { display: flex; flex-direction: column; gap: 12px; }
-    .chat-head { display: flex; flex-direction: column; gap: 6px; }
-    .chat-head small { display: flex; align-items: center; gap: 8px; opacity: .8; }
-    .chat-back { align-self: flex-start; background: none; border: 0; padding: 0; color: #0e7490; font: inherit; cursor: pointer; }
-
-    /* column-reverse giữ khung chat luôn cuộn ở tin nhắn mới nhất, không cần JS */
-    .chat-body { display: flex; flex-direction: column-reverse; gap: 12px; height: 380px; overflow-y: auto; padding: 12px; border: 1px solid rgba(128,128,128,.25); border-radius: 12px; }
-    .chat-row { max-width: 80%; display: flex; flex-direction: column; gap: 4px; }
-    .chat-row.mine { align-self: flex-end; align-items: flex-end; }
-    .chat-row.staff { align-self: flex-start; }
-    .chat-meta { font-size: 12px; opacity: .65; }
-    .chat-bubble { padding: 10px 14px; border-radius: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
-    .chat-row.mine .chat-bubble { background: #0e7490; color: #fff; border-bottom-right-radius: 4px; }
-    .chat-row.staff .chat-bubble { background: rgba(128,128,128,.15); border-bottom-left-radius: 4px; }
-
-    .support-chat-panel textarea { width: 100%; box-sizing: border-box; resize: vertical; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(128,128,128,.4); font: inherit; }
-    .chat-closed { padding: 12px; border-radius: 10px; background: rgba(128,128,128,.12); }
-</style>
-
 <div class="rento-app">
     <header class="rento-header">
         <a href="/" class="rento-logo">
@@ -47,11 +23,11 @@
             <a href="/user/profile">Trang chủ</a>
             <a href="/user/cars">Thuê xe</a>
             <a href="/files/huong-dan-thue-xe.pdf" target="_blank">Hướng dẫn thuê xe</a>
-            <a href="/user/support">Hỗ trợ</a>
+            <a href="/user/support" aria-current="page">Hỗ trợ</a>
         </nav>
 
         <div class="header-user">
-            <span class="avatar">@Initials</span>
+            <UserAvatar Initials="@Initials" />
             <div>
                 <strong>@DisplayName</strong>
                 <small>Tài khoản của tôi</small>
@@ -62,7 +38,7 @@
     <div class="rento-body">
         <aside class="rento-sidebar">
             <div class="sidebar-profile">
-                <span class="avatar">@Initials</span>
+                <UserAvatar Initials="@Initials" />
                 <div>
                     <strong>@DisplayName</strong>
                     <small>Thành viên Bạc</small>
@@ -83,10 +59,19 @@
         </aside>
 
         <main class="rentals-main">
-            <h1>Trung tâm hỗ trợ</h1>
-            <p class="page-subtitle">
-                RENTO luôn sẵn sàng giải đáp và đồng hành cùng bạn.
-            </p>
+            <header class="help-banner">
+                <h1>Trung tâm hỗ trợ</h1>
+                <p>Tìm câu trả lời hoặc gửi yêu cầu cho RENTO.</p>
+                <svg viewBox="0 0 340 140" aria-hidden="true">
+                    <circle cx="236" cy="64" r="42" fill="#ffda91"/>
+                    <path fill="#398da0" d="M0 140 96 54 147 92 205 53 267 91 340 31V140Z"/>
+                    <path fill="#196477" d="M0 140 123 84 203 107 340 65V140Z"/>
+                    <path fill="#0c4054" d="M0 140Q104 75 230 111L340 87V140Z"/>
+                    <path fill="#a1e9e6" d="M69 140Q100 119 212 114T198 98Q316 108 234 116T171 140Z"/>
+                    <path fill="#44e4d0" d="M171 52a22 22 0 1 1 44 0q0 14-22 36-22-22-22-36"/>
+                    <circle cx="193" cy="52" r="9" fill="#10344b"/>
+                </svg>
+            </header>
 
             <div class="support-grid">
                 <div class="support-left">
@@ -99,9 +84,9 @@
                             var faq = FaqList[index];
 
                             <div class="support-faq-item">
-                                <button type="button" class="support-faq-question" @onclick="() => ToggleFaq(index)">
+                                <button type="button" class="support-faq-question" aria-expanded="@(OpenFaqIndex == index ? "true" : "false")" @onclick="() => ToggleFaq(index)">
                                     <span>@faq.Question</span>
-                                    <span>@(OpenFaqIndex == index ? "⌃" : "⌄")</span>
+                                    <span class="chevron" aria-hidden="true"></span>
                                 </button>
 
                                 @if (OpenFaqIndex == index)
@@ -113,11 +98,11 @@
                     </section>
 
                     <section class="support-panel support-recent">
-                        <h3>Yêu cầu gần đây</h3>
+                        <h2>Yêu cầu gần đây <span class="ticket-count">@TicketList.Count</span></h2>
 
                         @foreach (var ticket in TicketList)
                         {
-                            <div class="support-ticket @(SelectedId == ticket.RawId ? "selected" : "")"
+                            <div class="customer-ticket @(SelectedId == ticket.RawId ? "selected" : "")"
                                  role="button"
                                  tabindex="0"
                                  title="Bấm để xem và trò chuyện"
@@ -134,7 +119,11 @@
                             </div>
                         }
 
-                        @if (!TicketList.Any())
+                        @if (!string.IsNullOrEmpty(TicketError))
+                        {
+                            <p role="status" class="support-form-message">@TicketError</p>
+                        }
+                        else if (!TicketList.Any())
                         {
                             <p class="support-faq-answer">Bạn chưa có yêu cầu hỗ trợ nào.</p>
                         }
@@ -147,13 +136,13 @@
                         <h2>Gửi yêu cầu hỗ trợ</h2>
 
                         <div class="support-field">
-                            <label>Chủ đề *</label>
-                            <input placeholder="Bạn cần hỗ trợ về vấn đề gì?" @bind="Subject" @bind:event="oninput" />
+                            <label for="support-subject">Chủ đề <span>*</span></label>
+                            <input id="support-subject" required placeholder="Bạn cần hỗ trợ về vấn đề gì?" @bind="Subject" @bind:event="oninput" />
                         </div>
 
                         <div class="support-field">
-                            <label>Danh mục *</label>
-                            <select @bind="Category">
+                            <label for="support-category">Danh mục <span>*</span></label>
+                            <select id="support-category" required @bind="Category">
                                 <option value="">Chọn danh mục</option>
                                 <option value="Đặt xe">Đặt xe</option>
                                 <option value="Thanh toán">Thanh toán</option>
@@ -165,23 +154,24 @@
                         </div>
 
                         <div class="support-field">
-                            <label>Nội dung *</label>
-                            <textarea rows="6" placeholder="Mô tả chi tiết vấn đề của bạn..." @bind="Description"
+                            <label for="support-description">Nội dung <span>*</span></label>
+                            <textarea id="support-description" required rows="5" placeholder="Mô tả chi tiết vấn đề của bạn..." @bind="Description"
                                       @bind:event="oninput"></textarea>
                         </div>
 
                         <div class="support-upload">
-                            <label for="support-file">▤ &nbsp; Đính kèm tệp</label>
-                            <InputFile id="support-file" OnChange="OnFileSelected" />
+                            <label for="support-file">Đính kèm ảnh PNG hoặc JPEG (tối đa 512 KB)</label>
+                            <InputFile id="support-file" accept="image/png,image/jpeg" @key="fileInputVersion" OnChange="OnFileSelected" disabled="@IsSubmitting" />
                             @if (!string.IsNullOrEmpty(SelectedFileName))
                             {
                                 <small>@SelectedFileName</small>
+                                <button type="button" class="chat-back" @onclick="ClearAttachment" disabled="@IsSubmitting">Bỏ ảnh</button>
                             }
                         </div>
 
                         @if (!string.IsNullOrEmpty(FormMessage))
                         {
-                            <p class="support-form-message">@FormMessage</p>
+                            <p role="status" class="support-form-message @(FormMessage == SubmitSuccess ? "success" : "")">@FormMessage</p>
                         }
 
                         <button type="button" class="support-submit" disabled="@IsSubmitting" @onclick="SubmitTicket">
@@ -210,6 +200,10 @@
                                 </small>
                             </div>
 
+                            @if (Detail.HasAttachment)
+                            {
+                                <SupportAttachmentDownload TicketId="Detail.Id" />
+                            }
                             <div class="chat-body">
                                 @foreach (var m in GetMessages().Reverse())
                                 {
@@ -228,14 +222,14 @@
                             }
                             else
                             {
-                                <textarea rows="3"
+                                <textarea aria-label="Tin nhắn cho RENTO" rows="3"
                                           placeholder="Nhập tin nhắn cho RENTO..."
                                           @bind="ChatDraft"
                                           @bind:event="oninput"></textarea>
 
                                 @if (!string.IsNullOrEmpty(ChatError))
                                 {
-                                    <p class="support-form-message">@ChatError</p>
+                                    <p role="status" class="support-form-message">@ChatError</p>
                                 }
 
                                 <button type="button" class="support-submit" disabled="@IsSending" @onclick="SendMessageAsync">
@@ -274,7 +268,18 @@
     private string Subject = "";
     private string Category = "";
     private string Description = "";
-    private string SelectedFileName = "";
+    private string SelectedFileName => attachment?.Name ?? "";
+    private IBrowserFile? attachment;
+    private int fileInputVersion;
+    private const int MaxAttachmentBytes = 512 * 1024;
+
+    private void ClearAttachment()
+    {
+        attachment = null;
+        fileInputVersion++;
+    }
+    private string TicketError = "";
+    private const string SubmitSuccess = "Gửi yêu cầu hỗ trợ thành công!";
     private string FormMessage = "";
     private bool IsSubmitting = false;
 
@@ -353,7 +358,15 @@
 
     private void OnFileSelected(InputFileChangeEventArgs e)
     {
-        SelectedFileName = e.File.Name;
+        if (e.File.Size is <= 0 or > MaxAttachmentBytes || e.File.ContentType is not ("image/png" or "image/jpeg"))
+        {
+            ClearAttachment();
+            FormMessage = "Chọn ảnh PNG hoặc JPEG đến 512 KB.";
+            return;
+        }
+
+        attachment = e.File;
+        FormMessage = "";
     }
 
     private async Task OnTicketKeyAsync(KeyboardEventArgs e, Guid id)
@@ -452,6 +465,7 @@
 
     private async Task SubmitTicket()
     {
+        if (IsSubmitting) return;
         FormMessage = "";
 
         if (string.IsNullOrWhiteSpace(Subject) ||
@@ -475,18 +489,18 @@
                 Content = Description.Trim()
             };
 
-            var response = await client.PostAsJsonAsync("support-requests", request);
+            using var response = await SendTicketAsync(client, request);
 
             if (response.IsSuccessStatusCode)
             {
                 Subject = "";
                 Category = "";
                 Description = "";
-                SelectedFileName = "";
+                ClearAttachment();
 
                 await LoadTickets();
 
-                FormMessage = "Gửi yêu cầu hỗ trợ thành công!";
+                FormMessage = SubmitSuccess;
             }
             else
             {
@@ -521,7 +535,7 @@
 
             if (!response.IsSuccessStatusCode)
             {
-                if (!silent) FormMessage = "Không thể tải danh sách yêu cầu hỗ trợ.";
+                if (!silent) TicketError = "Không thể tải danh sách yêu cầu hỗ trợ.";
                 return;
             }
 
@@ -530,6 +544,7 @@
             if (requests == null)
                 return;
 
+            TicketError = "";
             TicketList = requests.Select(r => new TicketItem
             {
                 RawId = r.Id,
@@ -543,7 +558,7 @@
         }
         catch (Exception ex)
         {
-            if (!silent) FormMessage = $"Lỗi tải yêu cầu: {ex.Message}";
+            if (!silent) TicketError = $"Lỗi tải yêu cầu: {ex.Message}";
         }
     }
 
@@ -649,6 +664,22 @@
         public DateTime? LastReplyAt { get; set; }
     }
 
+    private async Task<HttpResponseMessage> SendTicketAsync(HttpClient client, CreateSupportRequestDto request)
+    {
+        if (attachment is null)
+            return await client.PostAsJsonAsync("support-requests", request);
+
+        using var form = new MultipartFormDataContent();
+        form.Add(new StringContent(request.Title), "Title");
+        form.Add(new StringContent(request.Category), "Category");
+        form.Add(new StringContent(request.Content), "Content");
+        await using var stream = attachment.OpenReadStream(MaxAttachmentBytes);
+        using var buffer = new MemoryStream();
+        await stream.CopyToAsync(buffer);
+        form.Add(new ByteArrayContent(buffer.ToArray()), "image", "anh-ho-tro");
+        return await client.PostAsync("support-requests/with-attachment", form);
+    }
+
     private class SupportDetailDto
     {
         public Guid Id { get; set; }
@@ -658,6 +689,7 @@
         public string Content { get; set; } = "";
         public string Status { get; set; } = "";
         public DateTime CreatedAt { get; set; }
+        public bool HasAttachment { get; set; }
         public List<SupportReplyDto> Replies { get; set; } = new();
     }
 

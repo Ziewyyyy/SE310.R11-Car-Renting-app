@@ -27,7 +27,7 @@
         </nav>
 
         <div class="header-user">
-            <span class="avatar">@Initials</span>
+            <UserAvatar Initials="@Initials" />
             <div>
                 <strong>@DisplayName</strong>
                 <small>Tài khoản của tôi</small>
@@ -38,7 +38,7 @@
     <div class="rento-body">
         <aside class="rento-sidebar">
             <div class="sidebar-profile">
-                <span class="avatar">@Initials</span>
+                <UserAvatar Initials="@Initials" />
                 <div>
                     <strong>@DisplayName</strong>
                     <small>Thành viên Bạc</small>
@@ -229,23 +229,26 @@
             <p><b>Xe:</b> @SelectedBooking.CarName</p>
             <p><b>Thời gian:</b> @SelectedBooking.DateText</p>
             <p><b>Trạng thái:</b> @SelectedBooking.Status</p>
-            <p><b>Tổng dự kiến:</b> @SelectedBooking.Price.ToString("N0") ₫</p>
-            @if (SelectedBooking.RawStatus is "Confirmed" or "Active")
+            <p><b>Tiền thuê:</b> @SelectedBooking.RentalAmount.ToString("N0") ₫</p>
+            @if (SelectedBooking.DepositAmount is decimal deposit)
+            {
+                <p><b>Đặt cọc:</b> @deposit.ToString("N0") ₫</p>
+            }
+            <p><b>Tổng phải thu:</b> @SelectedBooking.Price.ToString("N0") ₫</p>
+            @if (SelectedBooking.RawStatus is "Confirmed" or "Active" or "InProgress" or "ReturnRequested")
             {
                 var paid = PaidOf(SelectedBooking.BookingId);
                 <p><b>Đã thanh toán:</b> @paid.ToString("N0") ₫</p>
-                var chosen = payments.FirstOrDefault(p => p.BookingId == SelectedBooking.BookingId
-                    && (p.Status == "Success" || (p.Status == "Pending" && p.Method != "VNPay")));
+                var chosen = payments.FirstOrDefault(p => p.BookingId == SelectedBooking.BookingId &&
+                    p.Status == "Pending" && p.Method != "VNPay");
+                var remaining = Math.Max(0, SelectedBooking.Price - paid);
+                <p><b>Còn phải thanh toán:</b> @remaining.ToString("N0") ₫</p>
                 @if (chosen?.Status == "Pending")
                 {
                     <p>Đã chọn phương thức thanh toán. Chờ nhân viên xác nhận đã nhận tiền.</p>
                 }
-                @if (chosen is null && paid < SelectedBooking.Price)
+                @if (chosen is null && remaining > 0)
                 {
-                    @if (paid == 0)
-                    {
-                        <label><input type="checkbox" @bind="payFull" /> Trả toàn bộ (bỏ chọn: cọc 20%)</label>
-                    }
                     <div class="pm-grid">
                         @foreach (var m in PayMethods)
                         {
@@ -337,6 +340,8 @@
 
     private bool loading = true;
     private string? error;
+    [SupplyParameterFromQuery(Name = "payment")] public Guid? PaymentBookingId { get; set; }
+
     private List<BookingItem> Bookings = new();
 
     private readonly string[] StatusTabs =
@@ -356,6 +361,8 @@
             fullName = name;
 
         await LoadBookingsAsync();
+        if (PaymentBookingId.HasValue && Bookings.FirstOrDefault(b => b.BookingId == PaymentBookingId.Value) is { } selected)
+            ShowBooking(selected);
         loading = false;
         StateHasChanged();
     }
@@ -384,7 +391,9 @@
                     CarName = b.CarName,
                     DateText = $"{b.PickupDate:dd/MM/yyyy} – {b.ReturnDate:dd/MM/yyyy}",
                     StartDate = b.PickupDate,
-                    Price = b.TotalAmount,
+                    Price = b.AmountDue ?? b.TotalAmount,
+                    RentalAmount = b.TotalAmount,
+                    DepositAmount = b.DepositAmount,
                     Status = text,
                     StatusClass = css,
                     Image = ImageUrl(b.PrimaryImage)
@@ -430,10 +439,10 @@
     private void SelectStatus(string status) => SelectedStatus = status;
     private void ToggleDateFilter() => ShowDateFilter = !ShowDateFilter;
     private void ClearDates() { FromDate = null; ToDate = null; }
-    private void ShowBooking(BookingItem booking) { SelectedBooking = booking; payMessage = ""; payFull = false; }
+    private void ShowBooking(BookingItem booking) { SelectedBooking = booking; payMessage = ""; }
 
     private List<PaymentInfo> payments = new();
-    private bool payFull, paying;
+    private bool paying;
     private string payMessage = "";
     private decimal PaidOf(Guid id) => payments.Where(p => p.BookingId == id && p.Status == "Success").Sum(p => p.Amount);
 
@@ -452,13 +461,13 @@
         paying = true;
         try
         {
-            var r = await Api.CreatePaymentAsync(SelectedBooking.BookingId, method, payFull);
+            var r = await Api.CreatePaymentAsync(SelectedBooking.BookingId, method, payFull: true);
             if (!r.Ok) payMessage = r.Error ?? "Không thể thanh toán.";
             else if (r.Url != null) Navigation.NavigateTo(r.Url, forceLoad: true);
             else
             {
                 payments = await Api.GetPaymentsAsync(true);
-                SelectedBooking = null;
+                payMessage = "Đã tạo yêu cầu thanh toán. Vui lòng chờ xác nhận.";
             }
         }
         catch (Exception ex) { payMessage = "Lỗi thanh toán: " + ex.Message; }
@@ -476,6 +485,8 @@
         public string DateText { get; set; } = "";
         public DateTime StartDate { get; set; }
         public decimal Price { get; set; }
+        public decimal RentalAmount { get; set; }
+        public decimal? DepositAmount { get; set; }
         public string Status { get; set; } = "";
         public string StatusClass { get; set; } = "";
         public string Image { get; set; } = "";

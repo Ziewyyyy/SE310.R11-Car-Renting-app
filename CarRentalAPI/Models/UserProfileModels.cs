@@ -6,7 +6,8 @@ public sealed record UpdateUserProfileRequest(
     string Email,
     string Phone,
     string? BirthDate = null,
-    string? Address = null);
+    string? Address = null,
+    string? CitizenId = null);
 
 public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
 
@@ -17,7 +18,8 @@ public sealed record UserProfileResponse(
     string Phone,
     string Role,
     string? BirthDate = null,
-    string? Address = null);
+    string? Address = null,
+    bool HasCitizenId = false);
 
 public sealed record UserProfileResult(
     int StatusCode,

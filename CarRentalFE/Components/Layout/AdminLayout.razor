@@ -5,6 +5,20 @@
 @inject AuthService Auth
 @inject NavigationManager Nav
 
+@if (!accessChecked)
+{
+    <p class="p-4" role="status">Đang kiểm tra quyền truy cập…</p>
+}
+else if (!canAccess)
+{
+    <div class="p-4">
+        <h1>Không thể truy cập khu vực vận hành</h1>
+        <p>@accessMessage</p>
+        <a href="@returnUrl">Quay lại</a>
+    </div>
+}
+else
+{
 <div class="admin-shell">
     <aside class="admin-sidebar @(sidebarCollapsed ? "is-collapsed" : "")">
         <div class="admin-brand">
@@ -21,12 +35,19 @@
         <nav class="admin-nav">
             <div class="nav-caption">TỔNG QUAN</div>
             <NavLink class="admin-nav-link" href="/admin/dashboard"><span class="nav-icon">▦</span><span class="nav-text">Bảng điều khiển</span></NavLink>
+            <NavLink class="admin-nav-link" href="/admin/reports"><span class="nav-icon">▤</span><span class="nav-text">Báo cáo</span></NavLink>
 
             <div class="nav-caption">QUẢN LÝ</div>
             <NavLink class="admin-nav-link" href="/admin/account-info"><span class="nav-icon">♙</span><span class="nav-text">Tài khoản</span></NavLink>
+            @if (isAdmin)
+            {
+                <NavLink class="admin-nav-link" href="/admin/accounts"><span class="nav-icon">♙</span><span class="nav-text">Quản lý quyền tài khoản</span></NavLink>
+            }
             <NavLink class="admin-nav-link" href="/admin/cars"><span class="nav-icon">▣</span><span class="nav-text">Quản lý xe</span></NavLink>
             <NavLink class="admin-nav-link" href="/admin/vehicles"><span class="nav-icon">▥</span><span class="nav-text">Loại xe &amp; hãng xe</span></NavLink>
             <NavLink class="admin-nav-link" href="/admin/rentals"><span class="nav-icon">▤</span><span class="nav-text">Đơn thuê xe</span></NavLink>
+            <NavLink class="admin-nav-link" href="/admin/rental-extensions"><span class="nav-icon">↻</span><span class="nav-text">Gia hạn thuê</span></NavLink>
+            <NavLink class="admin-nav-link" href="/admin/test-drives"><span class="nav-icon">▣</span><span class="nav-text">Lịch lái thử</span></NavLink>
             <NavLink class="admin-nav-link" href="/admin/contracts"><span class="nav-icon">▧</span><span class="nav-text">Trả xe &amp; Hợp đồng</span></NavLink>
             <NavLink class="admin-nav-link" href="/admin/payments"><span class="nav-icon">▱</span><span class="nav-text">Thanh toán</span></NavLink>
 
@@ -61,12 +82,22 @@
         </header>
 
         <section class="admin-page-content">
-            @Body
+            <CascadingValue Name="IsOperationsAdmin" Value="isAdmin">
+                @Body
+            </CascadingValue>
         </section>
     </main>
 </div>
+}
 
 @code {
+    private bool accessChecked;
+    private bool canAccess;
+    private bool isAdmin;
+    private string accessMessage = "Không thể xác minh quyền truy cập. Vui lòng đăng nhập lại.";
+    private string returnUrl = "/login";
+
+    private sealed record OperationsSession(bool IsAdmin);
     private bool sidebarCollapsed;
     private string userName = "";
     private string userInitials = "?";
@@ -80,10 +111,37 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender) await LoadUserAsync();
+        if (!firstRender) return;
+
+        try
+        {
+            var client = await Auth.GetAuthorizedClientAsync();
+            using var response = await client.GetAsync("admin/session");
+            if (response.IsSuccessStatusCode)
+            {
+                var session = await response.Content.ReadFromJsonAsync<OperationsSession>();
+                canAccess = session is not null;
+                isAdmin = session?.IsAdmin ?? false;
+                if (canAccess) await LoadUserAsync();
+            }
+            else if (response.StatusCode == System.Net.HttpStatusCode.Forbidden)
+            {
+                accessMessage = "Trang này dành cho nhân viên và quản lý.";
+                returnUrl = "/user/profile";
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException)
+        {
+            accessMessage = "Không thể xác minh quyền truy cập. Vui lòng đăng nhập lại.";
+        }
+        finally
+        {
+            accessChecked = true;
+            StateHasChanged();
+        }
     }
 
-    private async void OnSessionChanged() => await InvokeAsync(LoadUserAsync);
+    private void OnSessionChanged() => _ = InvokeAsync(LoadUserAsync);
 
     private async Task LoadUserAsync()
     {
@@ -122,10 +180,14 @@
             return path switch
             {
                 "/admin/dashboard" => "Bảng điều khiển",
+                "/admin/reports" => "Báo cáo",
                 "/admin/account-info" => "Tài khoản",
+                "/admin/accounts" => "Quản lý quyền tài khoản",
                 "/admin/cars" => "Quản lý xe",
-                "/vehicles" => "Loại xe & hãng xe",
+                "/admin/vehicles" => "Loại xe & hãng xe",
                 "/admin/rentals" => "Đơn thuê xe",
+                "/admin/rental-extensions" => "Gia hạn thuê",
+                "/admin/test-drives" => "Lịch lái thử",
                 "/admin/contracts" => "Trả xe & Hợp đồng",
                 "/admin/payments" => "Thanh toán",
                 "/admin/customers" => "Hồ sơ khách hàng",

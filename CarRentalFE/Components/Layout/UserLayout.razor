@@ -20,7 +20,7 @@
 
         <CarRentalFE.Components.Shared.NotificationBell Href="/user/notifications" />
         <div class="header-user">
-            <span class="avatar">@Initials</span>
+            <UserAvatar Initials="@Initials" />
             <div>
                 <strong>@DisplayName</strong>
                 <small>Tài khoản của tôi</small>
@@ -31,7 +31,7 @@
     <div class="rento-body">
         <aside class="rento-sidebar">
             <div class="sidebar-profile">
-                <span class="avatar">@Initials</span>
+                <UserAvatar Initials="@Initials" />
                 <div>
                     <strong>@DisplayName</strong>
                     <small>Thành viên Bạc</small>
@@ -41,6 +41,7 @@
             <nav class="sidebar-menu">
                 <NavLink href="/user/dashboard">▦ &nbsp; Tổng quan tài khoản</NavLink>
                 <NavLink href="/user/profile">🚘 &nbsp; Đơn thuê của tôi</NavLink>
+                <NavLink href="/user/test-drives">▤ &nbsp; Lịch lái thử</NavLink>
                 <NavLink href="/user/contracts">▤ &nbsp; Hợp đồng</NavLink>
                 <NavLink href="/user/payments">▣ &nbsp; Thanh toán</NavLink>
                 <NavLink href="/user/reviews">☆ &nbsp; Đánh giá của tôi</NavLink>

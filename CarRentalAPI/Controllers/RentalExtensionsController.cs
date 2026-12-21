@@ -1,5 +1,7 @@
 using CarRentalAPI.Data;
 using CarRentalAPI.Models;
+using CarRentalAPI.Services;
+using Npgsql;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authorization;
@@ -15,7 +17,13 @@ public record ExtensionReviewDto(bool Approve);
 public class RentalExtensionsController : ControllerBase
 {
     private readonly AppDbContext _db;
-    public RentalExtensionsController(AppDbContext db) => _db = db;
+    private readonly NotificationPublisher _publisher;
+
+    public RentalExtensionsController(AppDbContext db, NotificationPublisher publisher)
+    {
+        _db = db;
+        _publisher = publisher;
+    }
 
     // GET /rental-extensions?status=Pending  (Staff, Admin)
     [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
@@ -53,69 +61,94 @@ public class RentalExtensionsController : ControllerBase
 
         return Ok(extensions);
     }   
-    // POST /rental-extensions
-    [Authorize]
+    [Authorize(Roles = UserRoles.Customer)]
     [HttpPost]
-    public async Task<IActionResult> Create(ExtensionCreateDto dto)
+    public Task<IActionResult> Create(ExtensionCreateDto dto) => InTransactionAsync(async () =>
     {
-        var booking = await _db.Bookings.Include(b => b.Car).FirstOrDefaultAsync(b => b.Id == dto.BookingId);
-        if (booking == null) return NotFound(new { message = "Không tìm thấy đơn thuê." });
-        
-        var currentUserId = GetCurrentUserId();
-        if (!currentUserId.HasValue) return Unauthorized();
-        if (booking.CustomerId != currentUserId.Value) return Forbid();
-
-        if (booking.Status != "Confirmed")
-            return BadRequest(new { message = "Chỉ gia hạn được đơn đang thuê (Confirmed)." });
+        if (GetCurrentUserId() is not Guid userId) return Unauthorized();
+        var booking = await _db.Bookings.Include(b => b.Car)
+            .FirstOrDefaultAsync(b => b.Id == dto.BookingId && b.CustomerId == userId);
+        if (booking is null) return NotFound(new { message = "Không tìm thấy đơn thuê của bạn." });
 
         var newDate = Common.Utc(dto.NewReturnDate);
-        if (newDate <= booking.ReturnDate)
-            return BadRequest(new { message = "Ngày trả mới phải sau ngày trả hiện tại." });
+        var error = await ValidateExtensionAsync(booking, newDate);
+        if (error is not null) return Conflict(new { message = error });
         if (await _db.RentalExtensions.AnyAsync(e => e.BookingId == booking.Id && e.Status == "Pending"))
             return Conflict(new { message = "Đơn này đang có yêu cầu gia hạn chờ duyệt." });
 
-        // Xe phải chưa có đơn khác trong khoảng gia hạn
-        var conflict = await _db.Bookings.AnyAsync(b => b.CarId == booking.CarId && b.Id != booking.Id &&
-            (b.Status == "Pending" || b.Status == "Confirmed") &&
-            b.PickupDate < newDate && b.ReturnDate > booking.ReturnDate);
-        if (conflict) return Conflict(new { message = "Xe đã có người đặt trong khoảng thời gian gia hạn." });
-
         var extraDays = (int)Math.Ceiling((newDate - booking.ReturnDate).TotalDays);
-        var ext = new RentalExtension
+        var extension = new RentalExtension
         {
             BookingId = booking.Id,
             NewReturnDate = newDate,
             ExtraAmount = extraDays * booking.Car.PricePerDay,
             Status = "Pending"
         };
-        _db.RentalExtensions.Add(ext);
-        await _db.SaveChangesAsync();
-        return Created($"/rental-extensions/{ext.Id}", new { ext.Id, ext.ExtraAmount, ext.Status });
-    }
+        _db.RentalExtensions.Add(extension);
+        return Created($"/rental-extensions/{extension.Id}", new { extension.Id, extension.ExtraAmount, extension.Status });
+    });
 
-    // PATCH /rental-extensions/{id}/review  (Staff, Admin)
     [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
     [HttpPatch("{id:guid}/review")]
-    public async Task<IActionResult> Review(Guid id, ExtensionReviewDto dto)
+    public Task<IActionResult> Review(Guid id, ExtensionReviewDto dto) => InTransactionAsync(async () =>
     {
-        var ext = await _db.RentalExtensions.FindAsync(id);
-        if (ext == null) return NotFound(new { message = "Không tìm thấy yêu cầu gia hạn." });
-        if (ext.Status != "Pending") return BadRequest(new { message = "Yêu cầu này đã được xử lý." });
+        var extension = await _db.RentalExtensions.FindAsync(id);
+        if (extension is null) return NotFound();
+        if (extension.Status != "Pending")
+            return Conflict(new { message = "Yêu cầu này đã được xử lý." });
+        var booking = await _db.Bookings.FindAsync(extension.BookingId);
+        if (booking is null) return NotFound();
 
-        if (!dto.Approve)
+        if (dto.Approve)
         {
-            ext.Status = "Rejected";
+            var error = await ValidateExtensionAsync(booking, extension.NewReturnDate);
+            if (error is not null) return Conflict(new { message = error });
+            var contract = await _db.Contracts.SingleOrDefaultAsync(c => c.BookingId == booking.Id && c.Status == "Active");
+            if (contract is null) return Conflict(new { message = "Đơn thuê chưa có hợp đồng đang hiệu lực." });
+
+            booking.ReturnDate = extension.NewReturnDate;
+            booking.TotalAmount += extension.ExtraAmount;
+            contract.EndDate = extension.NewReturnDate;
         }
-        else
+
+        extension.Status = dto.Approve ? "Approved" : "Rejected";
+        _publisher.Add(booking.CustomerId, "booking",
+            dto.Approve ? "Đã duyệt gia hạn thuê xe" : "Yêu cầu gia hạn bị từ chối",
+            dto.Approve
+                ? $"Đơn {booking.Id} được gia hạn. Phí gia hạn {extension.ExtraAmount:N0} VND đã được cộng vào đơn. Vui lòng thanh toán số dư trước khi trả xe."
+                : $"Yêu cầu gia hạn cho đơn {booking.Id} đã được xử lý.");
+        return Ok(new { extension.Id, extension.Status });
+    });
+
+    private async Task<string?> ValidateExtensionAsync(Booking booking, DateTime newDate)
+    {
+        if (booking.Status is not ("Active" or "InProgress"))
+            return "Chỉ gia hạn được đơn đang thuê.";
+        if (newDate <= booking.ReturnDate || newDate <= DateTime.UtcNow)
+            return "Ngày trả mới phải sau ngày trả hiện tại và còn ở tương lai.";
+
+        var conflict = await _db.Bookings.AnyAsync(b => b.CarId == booking.CarId && b.Id != booking.Id &&
+            (b.Status == "Pending" || b.Status == "Confirmed" || b.Status == "Active" ||
+             b.Status == "InProgress" || b.Status == "ReturnRequested") &&
+            b.PickupDate < newDate && b.ReturnDate > booking.ReturnDate);
+        return conflict || await BookingSchedule.HasTestDriveAsync(_db, booking.CarId, booking.ReturnDate, newDate) ? "Xe đã có người đặt trong khoảng thời gian gia hạn." : null;
+    }
+
+    private async Task<IActionResult> InTransactionAsync(Func<Task<IActionResult>> action)
+    {
+        await using var transaction = await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        try
         {
-            var booking = await _db.Bookings.FindAsync(ext.BookingId);
-            if (booking == null) return NotFound(new { message = "Không tìm thấy đơn thuê." });
-            booking.ReturnDate = ext.NewReturnDate;
-            booking.TotalAmount += ext.ExtraAmount;
-            ext.Status = "Approved";
+            var result = await action();
+            await _db.SaveChangesAsync();
+            await transaction.CommitAsync();
+            return result;
         }
-        await _db.SaveChangesAsync();
-        return Ok(new { ext.Id, ext.Status });
+        catch (Exception ex) when (ex is PostgresException { SqlState: PostgresErrorCodes.SerializationFailure }
+            || ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.SerializationFailure })
+        {
+            return Conflict(new { message = "Dữ liệu lịch thuê vừa thay đổi. Vui lòng tải lại và thử lại." });
+        }
     }
 
     private Guid? GetCurrentUserId()

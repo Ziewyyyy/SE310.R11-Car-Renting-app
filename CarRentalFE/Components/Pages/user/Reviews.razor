@@ -24,7 +24,7 @@
         </nav>
 
         <div class="header-user">
-            <span class="avatar">@Initials</span>
+            <UserAvatar Initials="@Initials" />
             <div>
                 <strong>@DisplayName</strong>
                 <small>Tài khoản của tôi</small>
@@ -35,7 +35,7 @@
     <div class="rento-body">
         <aside class="rento-sidebar">
             <div class="sidebar-profile">
-                <span class="avatar">@Initials</span>
+                <UserAvatar Initials="@Initials" />
                 <div>
                     <strong>@DisplayName</strong>
                     <small>Thành viên Bạc</small>
@@ -58,7 +58,6 @@
             </a>
         </aside>
 
-@using CarRentalFE.Models.Reviews
         <main class="rentals-main">
             <h1>Đánh giá của tôi</h1>
             <p class="page-subtitle">Chia sẻ trải nghiệm sau khi hoàn tất thuê xe.</p>
@@ -82,13 +81,32 @@
                 <section class="reviews-history"><h2>Đánh giá đã gửi (@ReviewList.Count)</h2>
                     @foreach (var review in ReviewList)
                     {
-                        <div class="review-item" @key="review.Id">
+                        <div class="customer-review-item" @key="review.Id">
                             <div class="review-item-header">
                                 <div class="review-title"><strong>@review.CarName</strong><span class="review-stars">@(new string('★', review.Rating))@(new string('☆', 5 - review.Rating))</span></div>
                                 <small>@review.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</small>
                             </div>
-                            <p class="review-content">@review.Content</p>
+                            <p class="customer-review-content">@review.Content</p>
                             <small>@StatusLabel(review.Status)</small>
+                            <div class="d-flex gap-2 mt-2">
+                                @if (review.BookingId.HasValue && review.Status != "Hidden")
+                                {
+                                    <button class="btn btn-sm btn-outline-primary" type="button"
+                                        disabled="@Submitting" @onclick="() => OpenEditModal(review)">Sửa đánh giá</button>
+                                }
+                                @if (ReviewToDelete == review.Id)
+                                {
+                                    <button class="btn btn-sm btn-danger" type="button"
+                                        disabled="@Submitting" @onclick="() => DeleteAsync(review.Id)">Xác nhận xóa</button>
+                                    <button class="btn btn-sm btn-outline-secondary" type="button"
+                                        disabled="@Submitting" @onclick="() => ReviewToDelete = null">Giữ đánh giá</button>
+                                }
+                                else
+                                {
+                                    <button class="btn btn-sm btn-outline-danger" type="button"
+                                        disabled="@Submitting" @onclick="() => ReviewToDelete = review.Id">Xóa</button>
+                                }
+                            </div>
                             @if (!string.IsNullOrWhiteSpace(review.AdminReply))
                             { <div class="review-response"><strong>RENTO phản hồi</strong><p>@review.AdminReply</p></div> }
                         </div>
@@ -98,11 +116,11 @@
         </main>
     </div>
 </div>
-@if (ActiveBooking is not null)
+@if (ActiveBooking is not null || EditingReview is not null)
 {
-    <div class="rento-modal-backdrop" role="dialog" aria-modal="true" aria-label="Viết đánh giá">
+    <div class="rento-modal-backdrop" role="dialog" aria-modal="true" aria-label="Đánh giá xe">
         <div class="rento-modal review-modal">
-            <h2>Đánh giá @ActiveBooking.CarName</h2>
+            <h2>Đánh giá @(EditingReview?.CarName ?? ActiveBooking?.CarName)</h2>
             <div class="review-rating-input">
                 @for (int i = 1; i <= 5; i++)
                 {
@@ -114,8 +132,8 @@
             <textarea class="review-textarea" maxlength="2000" @bind="ReviewContent" @bind:event="oninput" placeholder="Trải nghiệm của bạn với xe..."></textarea>
             @if (!string.IsNullOrEmpty(ModalError)) { <p class="review-error">@ModalError</p> }
             <div class="review-modal-actions">
-                <button class="cancel-review" disabled="@Submitting" @onclick="() => ActiveBooking = null">Hủy</button>
-                <button class="submit-review" disabled="@Submitting" @onclick="SubmitAsync">@(Submitting ? "Đang gửi..." : "Gửi đánh giá")</button>
+                <button class="cancel-review" disabled="@Submitting" @onclick="CloseReviewModal">Hủy</button>
+                <button class="submit-review" disabled="@Submitting" @onclick="SubmitAsync">@(Submitting ? "Đang gửi..." : EditingReview is null ? "Gửi đánh giá" : "Lưu và gửi duyệt")</button>
             </div>
         </div>
     </div>
@@ -128,6 +146,37 @@
     private List<EligibleReviewBooking> Eligible = new();
     private List<ReviewDto> ReviewList = new();
     private EligibleReviewBooking? ActiveBooking;
+    private ReviewDto? EditingReview;
+    private Guid? ReviewToDelete;
+
+    private void OpenEditModal(ReviewDto review)
+    {
+        EditingReview = review;
+        SelectedRating = review.Rating;
+        ReviewContent = review.Content;
+        ModalError = "";
+    }
+
+    private void CloseReviewModal()
+    {
+        ActiveBooking = null;
+        EditingReview = null;
+    }
+
+    private async Task DeleteAsync(Guid id)
+    {
+        if (Submitting) return;
+        Submitting = true;
+        try
+        {
+            await ReviewApi.DeleteAsync(id);
+            ReviewToDelete = null;
+            await ReloadAsync();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException)
+        { Message = "Không xóa được đánh giá."; }
+        finally { Submitting = false; }
+    }
     private int SelectedRating;
     private string ReviewContent = "";
     private string ModalError = "";
@@ -153,11 +202,19 @@
     private void OpenReviewModal(EligibleReviewBooking b) { ActiveBooking = b; SelectedRating = 0; ReviewContent = ""; ModalError = ""; }
     private async Task SubmitAsync()
     {
-        if (ActiveBooking is null) return;
+        if (Submitting || (ActiveBooking is null && EditingReview is null)) return;
         if (SelectedRating is < 1 or > 5) { ModalError = "Vui lòng chọn từ 1 đến 5 sao."; return; }
         if (ReviewContent.Trim().Length < 10) { ModalError = "Hãy viết ít nhất 10 ký tự."; return; }
         Submitting = true;
-        try { await ReviewApi.CreateAsync(ActiveBooking.Id, SelectedRating, ReviewContent.Trim()); ActiveBooking = null; await ReloadAsync(); }
+        try
+        {
+            if (EditingReview is not null)
+                await ReviewApi.EditAsync(EditingReview.Id, SelectedRating, ReviewContent.Trim());
+            else if (ActiveBooking is not null)
+                await ReviewApi.CreateAsync(ActiveBooking.Id, SelectedRating, ReviewContent.Trim());
+            CloseReviewModal();
+            await ReloadAsync();
+        }
         catch (Exception ex) { ModalError = ex.Message; }
         finally { Submitting = false; }
     }

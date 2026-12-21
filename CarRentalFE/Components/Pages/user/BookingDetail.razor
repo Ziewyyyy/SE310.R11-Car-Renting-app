@@ -5,6 +5,8 @@
 @using CarRentalFE.Services
 @inject AuthService Auth
 @inject CarApiService Api
+@inject RentalWorkflowService Workflow
+@using CarRentalFE.Models
 @inject IConfiguration Configuration
 @inject NavigationManager Nav
 
@@ -90,25 +92,71 @@
                 <h3>Chi phí &amp; thanh toán</h3>
 
                 <div class="bd-cost"><span>Tiền thuê xe (@Days ngày)</span><b>@BookingFormat.Money(booking.TotalAmount)</b></div>
-                <div class="bd-cost"><span>Phí dịch vụ</span><b>@BookingFormat.Money(ServiceFee)</b></div>
-                <div class="bd-cost"><span>Đặt cọc hoàn lại</span><b>@BookingFormat.Money(Deposit)</b></div>
-                <div class="bd-total"><span>Tổng dự kiến</span><b>@BookingFormat.Money(booking.TotalAmount + ServiceFee + Deposit)</b></div>
+                @if (booking.DepositAmount is decimal deposit)
+                {
+                    <div class="bd-cost"><span>Đặt cọc hoàn lại</span><b>@BookingFormat.Money(deposit)</b></div>
+                }
+                <div class="bd-total"><span>Tổng phải thu</span><b>@BookingFormat.Money(booking.AmountDue ?? booking.TotalAmount)</b></div>
 
-                <div class="bd-pay">
-                    <span class="bd-badge bd-badge-gray">@PaymentBadge</span>
-                    <span>@PaymentNote</span>
-                </div>
+                @if (paidAmount is decimal paid)
+                {
+                    <div class="bd-cost"><span>Đã thanh toán</span><b>@BookingFormat.Money(paid)</b></div>
+                    <div class="bd-cost"><span>Còn phải thanh toán</span><b>@BookingFormat.Money(Balance)</b></div>
+                }
+                else
+                {
+                    <p class="bd-balance-message">Chưa tải được dữ liệu thanh toán.</p>
+                }
+                @if (Balance > 0 && booking.Status is "Confirmed" or "Active" or "InProgress" or "ReturnRequested")
+                {
+                    <a class="bd-btn bd-btn-primary mt-2" href="/user/profile?payment=@booking.Id">Thanh toán số dư</a>
+                }
             </section>
         </div>
 
+        @if (CanExtend || extensions.Count > 0)
+        {
+            <section class="bd-panel mb-3">
+                <h2 class="h5">Gia hạn thuê xe</h2>
+                @if (CanExtend && extensions.All(item => item.Status != "Pending"))
+                {
+                    <label for="extension-date">Ngày trả xe mới</label>
+                    <input type="date" id="extension-date" class="form-control mb-2"
+                        @bind="extensionDate" />
+                    <button class="bd-btn bd-btn-primary" type="button" disabled="@busy"
+                        @onclick="RequestExtensionAsync">Gửi yêu cầu gia hạn</button>
+                }
+                @if (extensions.Count > 0)
+                {
+                    <ul class="mt-3 mb-0">
+                        @foreach (var item in extensions)
+                        {
+                            <li>@BookingFormat.DateTimeText(item.NewReturnDate) · @BookingFormat.Money(item.ExtraAmount) · @item.StatusLabel</li>
+                        }
+                    </ul>
+                }
+            </section>
+        }
+        @if (!string.IsNullOrWhiteSpace(message))
+        {
+            <p role="status">@message</p>
+        }
+        <section class="bd-panel mb-3">
+            <HandoverRecords @key="Id" BookingId="Id" />
+        </section>
         <div class="bd-actions">
-            <div>
-                <b>Bạn cần thay đổi kế hoạch?</b>
-                <p>Yêu cầu hủy miễn phí trước khi đơn được xác nhận.</p>
-            </div>
-            @if (CanCancel)
+            @if (CanCancel && confirmingCancellation)
             {
-                <a class="bd-btn bd-btn-danger" href="/user/support">Yêu cầu hủy</a>
+                <p>Đơn sẽ được hủy và xe được mở lại cho khách khác đặt.</p>
+                <button class="bd-btn bd-btn-danger" type="button" disabled="@busy"
+                    @onclick="CancelAsync">Xác nhận hủy đơn</button>
+                <button class="bd-btn bd-btn-secondary" type="button" disabled="@busy"
+                    @onclick="() => confirmingCancellation = false">Giữ đơn thuê</button>
+            }
+            else if (CanCancel)
+            {
+                <button class="bd-btn bd-btn-danger" type="button"
+                    @onclick="() => confirmingCancellation = true">Hủy đơn thuê</button>
             }
             <a class="bd-btn bd-btn-secondary" href="/user/support">Liên hệ hỗ trợ</a>
         </div>
@@ -118,17 +166,55 @@
 @code {
     [Parameter] public Guid Id { get; set; }
 
-    // Khớp với trang BookingConfirm (tạm thời dùng giá trị cố định như thiết kế)
-    private const decimal ServiceFee = 350000;
-    private const decimal Deposit = 15000000;
-
     private static readonly string[] steps = { "Đã gửi yêu cầu", "RENTO xác nhận", "Thanh toán", "Nhận xe", "Hoàn thành" };
 
     private MyBookingItem? booking;
     private bool loading = true;
 
     private bool IsCancelled => booking?.Status is "Cancelled" or "Canceled";
-    private bool CanCancel => booking?.Status is "Pending" or "Confirmed";
+    private bool CanCancel => booking?.Status == "Pending";
+    private bool CanExtend => booking?.Status is "Active" or "InProgress";
+    private List<RentalExtensionItem> extensions = [];
+    private DateTime? extensionDate;
+    private bool confirmingCancellation;
+    private bool busy;
+    private string? message;
+
+    private Task CancelAsync() => RunActionAsync(async () =>
+    {
+        var result = await Workflow.CancelAsync(Id);
+        confirmingCancellation = false;
+        return result;
+    }, "Đã hủy đơn thuê.");
+
+    private Task RequestExtensionAsync()
+    {
+        if (extensionDate is not DateTime date || booking is null)
+        {
+            message = "Vui lòng chọn ngày trả xe mới.";
+            return Task.CompletedTask;
+        }
+        // Booking timestamps are UTC. Keep the existing return time when choosing a new date.
+        var newReturn = DateTime.SpecifyKind(date.Date + booking.ReturnDate.TimeOfDay, DateTimeKind.Utc);
+        return RunActionAsync(() => Workflow.ExtendAsync(Id, newReturn), "Đã gửi yêu cầu gia hạn.");
+    }
+
+    private async Task RunActionAsync(Func<Task<string?>> action, string success)
+    {
+        if (busy) return;
+        busy = true;
+        try
+        {
+            var error = await action();
+            message = error ?? success;
+            if (error is null) await LoadBookingAsync();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException)
+        {
+            message = "Không thể cập nhật thông tin đơn thuê. Vui lòng tải lại trang.";
+        }
+        finally { busy = false; }
+    }
     private int doneCount => BookingFormat.TimelineStep(booking?.Status);
     private int Days => booking is null ? 0 : BookingFormat.Days(booking.PickupDate, booking.ReturnDate);
 
@@ -155,15 +241,20 @@
         _ => ""
     };
 
-    private string PaymentBadge => booking?.Status is "Completed" ? "Đã thanh toán" : "Chưa thanh toán";
-    private string PaymentNote => booking?.Status is "Pending"
-        ? "Thanh toán sau khi đơn được xác nhận"
-        : "Xem chi tiết tại mục Thanh toán";
+    private decimal? paidAmount;
+    private decimal Balance => booking is null || paidAmount is null ? 0m
+        : Math.Max(0m, (booking.AmountDue ?? booking.TotalAmount) - paidAmount.Value);
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender) return;
 
+        await LoadBookingAsync();
+        StateHasChanged();
+    }
+
+    private async Task LoadBookingAsync()
+    {
         var customerId = await Auth.GetCurrentUserIdAsync();
         if (customerId is null)
         {
@@ -176,9 +267,28 @@
             var list = await Api.GetMyBookingsAsync(customerId.Value);
             booking = list.FirstOrDefault(b => b.Id == Id);
         }
-        catch { booking = null; }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException)
+        {
+            booking = null;
+        }
 
+        paidAmount = null;
+        if (booking is not null)
+        {
+            try
+            {
+                var payments = await Api.GetPaymentsAsync(true);
+                paidAmount = payments.Where(payment => payment.BookingId == Id && payment.Status == "Success")
+                    .Sum(payment => payment.Amount);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException) { }
+
+            try { extensions = await Workflow.GetExtensionsAsync(Id); }
+            catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException)
+            {
+                message = "Không tải được lịch sử gia hạn.";
+            }
+        }
         loading = false;
-        StateHasChanged();
     }
 }

@@ -6,6 +6,7 @@
 @inject NavigationManager Navigation
 @using CarRentalFE.Services
 @inject AuthService AuthService
+@inject CarApiService CarApi
 
 <PageTitle>Thanh toán & đặt cọc - RENTO</PageTitle>
 
@@ -24,7 +25,7 @@
         </nav>
 
         <div class="header-user">
-            <span class="avatar">@Initials</span>
+            <UserAvatar Initials="@Initials" />
             <div>
                 <strong>@DisplayName</strong>
                 <small>Tài khoản của tôi</small>
@@ -35,7 +36,7 @@
     <div class="rento-body">
         <aside class="rento-sidebar">
             <div class="sidebar-profile">
-                <span class="avatar">@Initials</span>
+                <UserAvatar Initials="@Initials" />
                 <div>
                     <strong>@DisplayName</strong>
                     <small>Thành viên Bạc</small>
@@ -69,15 +70,7 @@
                     <span class="user-stat-icon">▣</span>
                     <div>
                         <small>Đã thanh toán</small>
-                        <strong>18.450.000 ₫</strong>
-                    </div>
-                </div>
-
-                <div class="user-stat-card">
-                    <span class="user-stat-icon">♢</span>
-                    <div>
-                        <small>Đặt cọc đang giữ</small>
-                        <strong>0 ₫</strong>
+                        <strong>@(PaymentList.Where(p => p.Status == "Success").Sum(p => p.Amount).ToString("N0")) ₫</strong>
                     </div>
                 </div>
 
@@ -85,7 +78,7 @@
                     <span class="user-stat-icon">✓</span>
                     <div>
                         <small>Đã hoàn tiền</small>
-                        <strong>30.000.000 ₫</strong>
+                        <strong>@(PaymentList.Sum(p => p.RefundedAmount).ToString("N0")) ₫</strong>
                     </div>
                 </div>
             </div>
@@ -106,18 +99,26 @@
                             </tr>
                         </thead>
                         <tbody>
+                            @if (loading || PaymentList.Count == 0)
+                            {
+                                <tr><td colspan="6">@(loading ? "Đang tải giao dịch…" : error ?? "Chưa có giao dịch.")</td></tr>
+                            }
                             @foreach (var payment in PaymentList)
                             {
                                 <tr>
-                                    <td class="payment-id">@payment.Id</td>
-                                    <td>@payment.BookingId</td>
-                                    <td>@payment.Method</td>
-                                    <td>@payment.Date</td>
+                                    <td class="payment-id">@(payment.TransactionCode ?? payment.Id.ToString("N")[..8])</td>
+                                    <td><a href="/user/bookings/@payment.BookingId">@payment.BookingId.ToString("N")[..8]</a></td>
+                                    <td>@MethodLabel(payment.Method)</td>
+                                    <td>@(payment.PaidAt?.ToLocalTime().ToString("dd/MM/yyyy HH:mm") ?? "—")</td>
                                     <td>@payment.Amount.ToString("N0") ₫</td>
                                     <td>
-                                        <span class="payment-status @payment.StatusClass">
-                                            @payment.Status
+                                        <span class="payment-status @(payment.Status == "Success" ? "paid" : "")">
+                                            @StatusLabel(payment.Status)
                                         </span>
+                                        @if (payment.RefundedAmount > 0)
+                                        {
+                                            <small class="d-block">Đã hoàn @payment.RefundedAmount.ToString("N0") ₫</small>
+                                        }
                                     </td>
                                 </tr>
                             }
@@ -151,58 +152,27 @@
     {
         if (!firstRender) return;
 
-        var name = await AuthService.GetCurrentUserNameAsync();
-        if (!string.IsNullOrWhiteSpace(name))
-        {
-            fullName = name;
-            StateHasChanged();
-        }
+        fullName = await AuthService.GetCurrentUserNameAsync() ?? "";
+        try { PaymentList = await CarApi.GetPaymentsAsync(true); }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException)
+        { error = "Không tải được giao dịch. Vui lòng kiểm tra phiên đăng nhập."; }
+        finally { loading = false; StateHasChanged(); }
     }
 
-    private readonly List<PaymentItem> PaymentList = new()
-{
-new()
-{
-Id = "#PAY-25051594",
-BookingId = "#RT250515-0094",
-Method = "Visa •••• 4582",
-Date = "14/05/2025",
-Amount = 11250000,
-Status = "Đã thanh toán",
-StatusClass = "paid"
-},
-new()
-{
-Id = "#REF-25051826",
-BookingId = "#RT250515-0094",
-Method = "Visa •••• 4582",
-Date = "20/05/2025",
-Amount = 15000000,
-Status = "Đã hoàn tiền",
-StatusClass = "refunded"
-},
-new()
-{
-Id = "#PAY-25040241",
-BookingId = "#RT250402-0041",
-Method = "MoMo",
-Date = "01/04/2025",
-Amount = 7200000,
-Status = "Đã thanh toán",
-StatusClass = "paid"
-}
-};
+    private List<PaymentInfo> PaymentList = [];
+    private bool loading = true;
+    private string? error;
 
-    private class PaymentItem
+    private static string MethodLabel(string method) => method switch
     {
-        public string Id { get; set; } = "";
-        public string BookingId { get; set; } = "";
-        public string Method { get; set; } = "";
-        public string Date { get; set; } = "";
-        public decimal Amount { get; set; }
-        public string Status { get; set; } = "";
-        public string StatusClass { get; set; } = "";
-    }
+        "Cash" => "Tiền mặt", "BankTransfer" => "Chuyển khoản", _ => method
+    };
+
+    private static string StatusLabel(string status) => status switch
+    {
+        "Success" => "Đã thanh toán", "Pending" => "Chờ thanh toán",
+        "Failed" => "Thất bại", "Refunded" => "Đã hoàn tiền", _ => status
+    };
 
     private async Task Logout()
     {

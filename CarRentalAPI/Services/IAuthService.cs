@@ -10,7 +10,4 @@ public interface IAuthService
     Task<AuthResult> RefreshAsync(RefreshRequest request);
     Task<AuthResult> LogoutAsync(Guid userId, LogoutRequest request, string? accessTokenJti, DateTime? accessTokenExpiresAt);
 
-    Task<AuthResult> ConfirmEmailAsync(ConfirmEmailRequest request);
-    Task<AuthResult> ResendConfirmationAsync(ResendConfirmationRequest request);
-    Task<AuthResult> GoogleLoginAsync(GoogleLoginRequest request);
 }

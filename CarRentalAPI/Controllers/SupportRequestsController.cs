@@ -40,17 +40,14 @@ public class SupportRequestsController : ControllerBase
     {
         var query = _db.SupportRequests.AsNoTracking().AsQueryable();
 
-        // if (!User.IsInRole(UserRoles.Admin))
-        // {
-        //     var staffId = GetCurrentUserId();
-        //     if (staffId is null) return Unauthorized();
+        if (!User.IsInRole(UserRoles.Admin))
+        {
+            if (GetCurrentUserId() is not Guid staffId) return Unauthorized();
+            query = query.Where(ticket => ticket.StaffId == staffId);
+        }
+        if (!string.IsNullOrWhiteSpace(status))
+            query = query.Where(ticket => ticket.Status == status);
 
-        //     query = query.Where(s => s.StaffId == staffId.Value);
-        // }
-
-        // if (!string.IsNullOrWhiteSpace(status))
-        //     query = query.Where(s => s.Status == status);
-        
         var q = from s in query
                 join c in _db.Users on s.CustomerId equals c.Id
                 join st in _db.Users on s.StaffId equals st.Id into staffJoin
@@ -92,13 +89,12 @@ public class SupportRequestsController : ControllerBase
     }
 
     // GET /support-requests/assignees  - danh sách nhân viên để gán
-    // LƯU Ý: giả định User có thuộc tính Role (string). Sửa lại nếu của bạn khác.
     [Authorize(Roles = UserRoles.Admin)]
     [HttpGet("assignees")]
     public async Task<IActionResult> GetAssignees()
     {
         var staff = await _db.Users.AsNoTracking()
-            .Where(u => u.Role == "Staff" || u.Role == "Admin")
+            .Where(u => u.Role == UserRoles.Staff && !u.IsDisabled)
             .OrderBy(u => u.FullName)
             .Select(u => new { u.Id, u.FullName })
             .ToListAsync();
@@ -169,6 +165,7 @@ public class SupportRequestsController : ControllerBase
         {
             s.Id,
             Code = MakeCode(s.Id),
+            HasAttachment = await _db.SupportAttachments.AnyAsync(a => a.SupportRequestId == s.Id),
             s.Title,
             s.Category,
             s.Content,
@@ -204,28 +201,12 @@ public class SupportRequestsController : ControllerBase
         if (!AllowedStatuses.Contains(dto.Status))
             return BadRequest(new { message = $"Trạng thái hợp lệ: {string.Join(", ", AllowedStatuses)}" });
 
-        var s = await _db.SupportRequests.FindAsync(id);
-        if (s == null) return NotFound(new { message = "Không tìm thấy yêu cầu hỗ trợ." });
-
-        var currentUserId = GetCurrentUserId();
-        if (!User.IsInRole(UserRoles.Admin) && (currentUserId is null || s.StaffId != currentUserId.Value) && s.StaffId.HasValue)
-        {
-            return NotFound();
-        }
-
-        s.Status = dto.Status;
-
-        // Nhân viên tiếp nhận ticket chưa có người phụ trách thì tự được gán
-        if (s.StaffId is null && User.IsInRole(UserRoles.Staff))
-        {
-            var staffId = GetCurrentUserId();
-            if (staffId is null) return Unauthorized();
-            s.StaffId = staffId;
-        }
-        
-
-        await _db.SaveChangesAsync();
-        return NoContent();
+        if (GetCurrentUserId() is not Guid currentUserId) return Unauthorized();
+        var isAdmin = User.IsInRole(UserRoles.Admin);
+        var updated = await _db.SupportRequests
+            .Where(ticket => ticket.Id == id && (isAdmin || ticket.StaffId == currentUserId))
+            .ExecuteUpdateAsync(setters => setters.SetProperty(ticket => ticket.Status, dto.Status));
+        return updated == 0 ? NotFound(new { message = "Không tìm thấy yêu cầu hỗ trợ được phân công." }) : NoContent();
     }
 
     // PATCH /support-requests/{id}/assign
@@ -236,13 +217,9 @@ public class SupportRequestsController : ControllerBase
         var s = await _db.SupportRequests.FindAsync(id);
         if (s == null) return NotFound(new { message = "Không tìm thấy yêu cầu hỗ trợ." });
 
-        if (dto.StaffId.HasValue && !await _db.Users.AnyAsync(u => u.Id == dto.StaffId.Value))
-            return BadRequest(new { message = "Nhân viên không tồn tại." });
-
-        var isStaff = await _db.Users.AnyAsync(u => u.Id == dto.StaffId.Value && u.Role == UserRoles.Staff);
-
-        if (!isStaff)
-            return BadRequest(new { message = "Assignee must be a staff member." });
+        if (dto.StaffId is Guid staffId &&
+            !await _db.Users.AnyAsync(u => u.Id == staffId && u.Role == UserRoles.Staff && !u.IsDisabled))
+            return BadRequest(new { message = "Chỉ gán được cho nhân viên đang hoạt động." });
 
         s.StaffId = dto.StaffId;
         if (dto.StaffId.HasValue && s.Status == "Open") s.Status = "InProgress";
@@ -301,7 +278,53 @@ public class SupportRequestsController : ControllerBase
     // POST /support-requests
     [Authorize(Roles = UserRoles.Customer)]
     [HttpPost]
-    public async Task<IActionResult> Create([FromBody] CreateSupportRequestDto dto)
+    public Task<IActionResult> Create([FromBody] CreateSupportRequestDto dto) => CreateTicketAsync(dto, null);
+
+    private const int MaxAttachmentBytes = 512 * 1024;
+
+    [Authorize(Roles = UserRoles.Customer)]
+    [HttpPost("with-attachment")]
+    [RequestSizeLimit(MaxAttachmentBytes + 32768)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaxAttachmentBytes, ValueLengthLimit = 8192)]
+    public async Task<IActionResult> CreateWithAttachment([FromForm] CreateSupportRequestDto dto,
+        [FromForm] IFormFile image, CancellationToken cancellationToken)
+    {
+        if (image.Length is <= 0 or > MaxAttachmentBytes)
+            return BadRequest(new { message = "Ảnh đính kèm tối đa 512 KB." });
+
+        using var buffer = new MemoryStream((int)image.Length);
+        await image.CopyToAsync(buffer, cancellationToken);
+        var bytes = buffer.ToArray();
+        string? contentType = bytes.AsSpan().StartsWith(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 })
+            ? "image/png"
+            : bytes.AsSpan().StartsWith(new byte[] { 255, 216, 255 }) ? "image/jpeg" : null;
+        if (contentType is null)
+            return BadRequest(new { message = "Ảnh đính kèm phải là PNG hoặc JPEG." });
+
+        return await CreateTicketAsync(dto, new SupportAttachment { Image = bytes, ContentType = contentType });
+    }
+
+    [Authorize]
+    [HttpGet("{id:guid}/attachment")]
+    [ResponseCache(NoStore = true)]
+    public async Task<IActionResult> Attachment(Guid id)
+    {
+        if (GetCurrentUserId() is not Guid userId) return Unauthorized();
+        var isAdmin = User.IsInRole(UserRoles.Admin);
+        var isStaff = User.IsInRole(UserRoles.Staff);
+        var file = await (from ticket in _db.SupportRequests.AsNoTracking()
+                          join attachment in _db.SupportAttachments.AsNoTracking()
+                            on ticket.Id equals attachment.SupportRequestId
+                          where ticket.Id == id && (isAdmin || (isStaff ? ticket.StaffId == userId : ticket.CustomerId == userId))
+                          select attachment).SingleOrDefaultAsync();
+        if (file is null) return NotFound();
+
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        var name = file.ContentType == "image/png" ? "anh-ho-tro.png" : "anh-ho-tro.jpg";
+        return File(file.Image, file.ContentType, name);
+    }
+
+    private async Task<IActionResult> CreateTicketAsync(CreateSupportRequestDto dto, SupportAttachment? attachment)
     {
         if (string.IsNullOrWhiteSpace(dto.Title) ||
             string.IsNullOrWhiteSpace(dto.Category) ||
@@ -309,6 +332,9 @@ public class SupportRequestsController : ControllerBase
         {
             return BadRequest(new { message = "Vui lòng nhập đầy đủ thông tin." });
         }
+
+        if (dto.Title.Trim().Length > 160 || dto.Category.Trim().Length > 100 || dto.Content.Trim().Length > 4000)
+            return BadRequest(new { message = "Chủ đề, danh mục hoặc nội dung vượt quá độ dài cho phép." });
 
         var customerId = GetCurrentUserId();
         if (customerId == null)
@@ -326,6 +352,11 @@ public class SupportRequestsController : ControllerBase
         };
 
         _db.SupportRequests.Add(request);
+        if (attachment is not null)
+        {
+            attachment.SupportRequestId = request.Id;
+            _db.SupportAttachments.Add(attachment);
+        }
         await _db.SaveChangesAsync();
 
         return CreatedAtAction(nameof(GetMine), new { id = request.Id }, new
@@ -410,6 +441,7 @@ public class SupportRequestsController : ControllerBase
         {
             s.Id,
             Code = MakeCode(s.Id),
+            HasAttachment = await _db.SupportAttachments.AnyAsync(a => a.SupportRequestId == s.Id),
             s.Title,
             s.Category,
             s.Content,

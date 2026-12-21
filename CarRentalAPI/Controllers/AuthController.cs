@@ -26,6 +26,7 @@ public class AuthController : ControllerBase
         return ToActionResult(await _authService.RegisterAsync(request));
     }
 
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("auth")]
     [HttpPost("login")]
     [AllowAnonymous]
     public async Task<IActionResult> Login(LoginRequest request)
@@ -70,26 +71,5 @@ public class AuthController : ControllerBase
         return result.Response is not null
             ? StatusCode(result.StatusCode, result.Response)
             : StatusCode(result.StatusCode, new { message = result.Message });
-    }
-
-    [HttpPost("confirm-email")]
-    [AllowAnonymous]
-    public async Task<IActionResult> ConfirmEmail(ConfirmEmailRequest request)
-    {
-        return ToActionResult(await _authService.ConfirmEmailAsync(request));
-    }
-
-    [HttpPost("resend-confirmation")]
-    [AllowAnonymous]
-    public async Task<IActionResult> ResendConfirmation(ResendConfirmationRequest request)
-    {
-        return ToActionResult(await _authService.ResendConfirmationAsync(request));
-    }
-
-    [HttpPost("google")]
-    [AllowAnonymous]
-    public async Task<IActionResult> Google(GoogleLoginRequest request)
-    {
-        return ToActionResult(await _authService.GoogleLoginAsync(request));
     }
 }

@@ -1,3 +1,5 @@
+using System.Security.Claims;
+using System.Text.Json;
 using CarRentalAPI.Data;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -54,13 +56,77 @@ public class AdminController : ControllerBase
         });
     }
 
-    // GET /admin/reports?from=2026-10-01&to=2026-11-30  (Admin)
-    [Authorize(Roles = UserRoles.Admin)]
+    [HttpGet("session")]
+    public IActionResult Session() => Ok(new { isAdmin = User.IsInRole(UserRoles.Admin) });
+
+    // Staff and administrators can view a live operations report.
     [HttpGet("reports")]
     public async Task<IActionResult> Reports([FromQuery] DateTime? from, [FromQuery] DateTime? to)
     {
         var f = Common.Utc(from ?? DateTime.UtcNow.AddMonths(-6));
         var t = Common.Utc(to ?? DateTime.UtcNow);
+        if (f > t || t - f > TimeSpan.FromDays(366))
+            return BadRequest(new { message = "Chọn khoảng báo cáo hợp lệ, tối đa 366 ngày." });
+
+        return Ok(await BuildReportAsync(f, t));
+    }
+
+    public record SaveReportRequest(DateTime From, DateTime To);
+
+    [HttpPost("reports")]
+    public async Task<IActionResult> SaveReport(SaveReportRequest input)
+    {
+        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var actor)) return Unauthorized();
+        var from = Common.Utc(input.From);
+        var to = Common.Utc(input.To);
+        if (from > to || to - from > TimeSpan.FromDays(366))
+            return BadRequest(new { message = "Chọn khoảng báo cáo hợp lệ, tối đa 366 ngày." });
+
+        var report = new Report
+        {
+            CreatedById = actor,
+            ReportType = "RentalOperations",
+            Content = JsonSerializer.Serialize(await BuildReportAsync(from, to))
+        };
+        _db.Reports.Add(report);
+        await _db.SaveChangesAsync();
+        return Ok(new { report.Id });
+    }
+
+    [HttpGet("reports/saved")]
+    public async Task<IActionResult> SavedReports() => Ok(await _db.Reports.AsNoTracking()
+        .Where(r => r.ReportType == "RentalOperations")
+        .OrderByDescending(r => r.CreatedAt).Take(100)
+        .Select(r => new { r.Id, r.CreatedAt, Creator = _db.Users
+            .Where(u => u.Id == r.CreatedById).Select(u => u.FullName).FirstOrDefault() })
+        .ToListAsync());
+
+    [HttpGet("reports/saved/{id:guid}")]
+    public async Task<IActionResult> SavedReport(Guid id)
+    {
+        var report = await _db.Reports.AsNoTracking()
+            .SingleOrDefaultAsync(r => r.Id == id && r.ReportType == "RentalOperations");
+        return report is null ? NotFound() : Content(report.Content, "application/json");
+    }
+
+    [Authorize(Roles = UserRoles.Admin)]
+    [HttpGet("reports/saved/{id:guid}/export")]
+    public async Task<IActionResult> ExportReport(Guid id)
+    {
+        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var actor)) return Unauthorized();
+        var report = await _db.Reports.AsNoTracking()
+            .SingleOrDefaultAsync(r => r.Id == id && r.ReportType == "RentalOperations");
+        if (report is null) return NotFound();
+        _db.AuditLogs.Add(new AuditLog
+        {
+            ActorId = actor, Action = "Export", EntityName = nameof(Report), EntityId = id.ToString()
+        });
+        await _db.SaveChangesAsync();
+        return File(System.Text.Encoding.UTF8.GetBytes(report.Content), "application/json", $"rento-report-{id}.json");
+    }
+
+    private async Task<object> BuildReportAsync(DateTime f, DateTime t)
+    {
 
         var payments = await _db.Payments.AsNoTracking()
             .Where(p => p.Status == "Success" && p.PaidAt >= f && p.PaidAt <= t)
@@ -83,11 +149,11 @@ public class AdminController : ControllerBase
             .Select(g => new { carId = g.Key.CarId, name = g.Key.Name, bookings = g.Count(), amount = g.Sum(b => b.TotalAmount) })
             .OrderByDescending(x => x.bookings).Take(5).ToListAsync();
 
-        return Ok(new
+        return new
         {
             from = f, to = t,
             totalRevenue = payments.Sum(p => p.Amount),
             revenueByMonth, bookingsByStatus, topCars
-        });
+        };
     }
 }

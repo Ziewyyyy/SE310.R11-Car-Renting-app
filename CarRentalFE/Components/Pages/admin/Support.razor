@@ -138,6 +138,10 @@
                         </span>
 
                         <h2>@detail.Title</h2>
+                        @if (detail.HasAttachment)
+                        {
+                            <SupportAttachmentDownload TicketId="detail.Id" />
+                        }
 
                         <small>
                             Được tạo lúc @ToLocal(detail.CreatedAt).ToString("dd/MM/yyyy HH:mm")
@@ -146,18 +150,21 @@
 
                     <div class="conversation-actions">
 
-                        <div class="conversation-select">
-                            <label>Gán cho</label>
-                            <select value="@(detail.StaffId?.ToString() ?? "")"
-                                    @onchange="OnAssigneeChanged"
-                                    disabled="@isBusy">
-                                <option value="">Chưa gán</option>
-                                @foreach (var a in assignees)
-                                {
-                                    <option value="@a.Id">@a.FullName</option>
-                                }
-                            </select>
-                        </div>
+                        @if (IsOperationsAdmin)
+                        {
+                            <div class="conversation-select">
+                                <label>Gán cho</label>
+                                <select value="@(detail.StaffId?.ToString() ?? "")"
+                                        @onchange="OnAssigneeChanged"
+                                        disabled="@isBusy">
+                                    <option value="">Chưa gán</option>
+                                    @foreach (var a in assignees)
+                                    {
+                                        <option value="@a.Id">@a.FullName</option>
+                                    }
+                                </select>
+                            </div>
+                        }
 
                         <div class="conversation-select status-select">
                             <label>Trạng thái</label>
@@ -326,6 +333,7 @@
 </div>
 
 @code {
+    [CascadingParameter(Name = "IsOperationsAdmin")] private bool IsOperationsAdmin { get; set; }
     private static readonly string[] StatusOptions = { "Open", "InProgress", "Waiting", "Resolved", "Closed" };
     private static readonly TimeZoneInfo VnTimeZone = ResolveVnTimeZone();
 
@@ -372,9 +380,12 @@
     {
         if (!firstRender) return;
 
-        var assigneesResult = await Api.GetAssigneesAsync();
-        if (assigneesResult.Ok && assigneesResult.Data is not null)
-            assignees = assigneesResult.Data;
+        if (IsOperationsAdmin)
+        {
+            var assigneesResult = await Api.GetAssigneesAsync();
+            if (assigneesResult.Ok && assigneesResult.Data is not null)
+                assignees = assigneesResult.Data;
+        }
 
         await LoadTicketsAsync(selectFirst: true);
         isLoading = false;

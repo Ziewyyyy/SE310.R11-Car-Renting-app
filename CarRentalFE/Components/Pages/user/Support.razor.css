@@ -1,0 +1,172 @@
+.chat-body { display: flex; flex-direction: column-reverse; gap: 12px; height: clamp(240px, 40vh, 450px); background: #f7fafc; overflow-y: auto; padding: 12px; border: 1px solid rgba(128,128,128,.25); border-radius: 12px; }
+.chat-row { max-width: 80%; display: flex; flex-direction: column; gap: 4px; }
+.chat-row.mine { align-self: flex-end; align-items: flex-end; }
+.chat-row.staff { align-self: flex-start; }
+.chat-meta { font-size: 12px; }
+.chat-bubble { padding: 10px 14px; border-radius: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-row.mine .chat-bubble { background: #0e7490; color: #fff; border-bottom-right-radius: 4px; }
+.chat-row.staff .chat-bubble { background: #e7eff5; border-bottom-left-radius: 4px; }
+
+.support-chat-panel textarea { width: 100%; box-sizing: border-box; resize: vertical; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(128,128,128,.4); font: inherit; }
+.chat-closed { padding: 12px; border-radius: 10px; background: rgba(128,128,128,.12); }
+
+.rentals-main {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 30px 4%;
+    --accent: #087588;
+    --line: #dfe8ef;
+    overflow-wrap: anywhere;
+}
+.sidebar-profile strong { color: #172e43; }
+.rento-nav a[aria-current] { color: #63e1ed; }
+.help-banner {
+    position: relative;
+    background: linear-gradient(110deg, #092238, #106479);
+    padding: 30px;
+    border-radius: 18px;
+    overflow: hidden;
+}
+.help-banner h1 { font-size: clamp(24px, 2vw, 32px); color: white; margin-bottom: 8px; }
+.help-banner p { color: #d2eef4; margin: 0; font-size: 15px; }
+.help-banner svg { position: absolute; bottom: 0; right: 0; height: 100%; }
+.support-grid {
+    display: grid;
+    grid-template-columns: 1fr 1.08fr;
+    align-items: start;
+    margin-top: 22px;
+    gap: 22px;
+}
+.support-left, .support-chat-panel { display: grid; gap: 18px; min-width: 0; }
+.support-panel {
+    background: white;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 24px;
+    min-width: 0;
+    box-shadow: 0 5px 18px #10344b08;
+}
+.support-panel h2 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 18px;
+    font-weight: 700;
+    margin: 0 0 16px;
+}
+.support-panel h2::before {
+    content: "";
+    background: #13b5ba;
+    width: 4px;
+    flex: none;
+    height: 19px;
+    border-radius: 3px;
+}
+.support-faq-item + .support-faq-item { border-top: 1px solid var(--line); }
+.support-faq-question, .customer-ticket {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 15px 0;
+    gap: 14px;
+    background: transparent;
+    border: none;
+    width: 100%;
+    text-align: left;
+    color: #233e54;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.chevron {
+    width: 9px;
+    height: 9px;
+    flex: none;
+    border: solid var(--accent);
+    border-width: 0 2px 2px 0;
+    margin-right: 5px;
+    transform: rotate(45deg);
+}
+[aria-expanded=true] .chevron { transform: rotate(225deg); }
+.support-faq-question:hover, [aria-expanded=true], .chat-back { color: var(--accent); }
+.support-faq-answer { font-size: 14px; line-height: 1.7; color: #50667b; }
+.support-recent p { margin: 0; padding: 20px; background: #f5f9fc; text-align: center; border-radius: 12px; }
+.customer-ticket { border-radius: 10px; padding: 12px; }
+.customer-ticket:hover, .customer-ticket.selected { background: #eefafb; }
+.customer-ticket.selected { box-shadow: inset 3px 0 var(--accent); }
+.support-ticket-info { display: grid; gap: 4px; order: -1; min-width: 0; }
+.support-ticket-info small, .chat-meta { color: #556c80; font-weight: 400; }
+.support-ticket-status, .ticket-count {
+    background: #ecf2f7;
+    color: #415972;
+    padding: 5px 9px;
+    font-size: 12px;
+    font-weight: 600;
+    border-radius: 20px;
+    white-space: nowrap;
+}
+.open, .ticket-count { background: #e0f6f8; color: #076474; }
+.waiting { background: #fff3d7; color: #934805; }
+.processing { background: #e7efff; color: #224f9d; }
+.resolved { background: #dff8ed; color: #116744; }
+.support-field, .support-upload { margin-top: 17px; }
+label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 7px; }
+label span, .support-form-message { color: #ae352a; }
+.support-field input, select, textarea {
+    width: 100%;
+    border: 1px solid #bfced9;
+    padding: 12px 14px;
+    font-size: 14px;
+    color: #172e43;
+    border-radius: 10px;
+    font-family: inherit;
+    background: #fcfdff;
+}
+textarea { resize: vertical; display: block; }
+.support-upload { background: #f6fafc; border: 1px dashed #bccedc; border-radius: 10px; padding: 12px; }
+.support-upload ::deep input { width: 100%; font-size: 13px; }
+.support-upload ::deep input::file-selector-button {
+    border: none;
+    background: #e0f2f6;
+    color: #09566c;
+    border-radius: 6px;
+    padding: 7px 12px;
+    cursor: pointer;
+}
+.support-form-message { font-size: 14px; margin: 14px 0 0; }
+.support-form-message.success { color: #116744; }
+.support-submit {
+    border: none;
+    background: var(--accent);
+    color: white;
+    width: 100%;
+    padding: 14px;
+    border-radius: 11px;
+    font-weight: 700;
+    margin-top: 20px;
+}
+.support-submit:hover { background: #065968; }
+.support-submit:disabled { opacity: .65; cursor: wait; }
+.rentals-main :is(button, input, select, textarea, [role="button"]):focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.chat-back { justify-self: start; background: none; border: none; padding: 0; font-weight: 600; }
+.chat-head small { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+.chat-row { flex-shrink: 0; }
+.support-chat-panel { grid-template-columns: minmax(0, 1fr); }
+.support-chat-panel .support-submit { margin: 0; }
+
+@media (max-width: 1050px) {
+    .support-grid { grid-template-columns: minmax(0, 1fr); }
+    .help-banner svg { width: 36%; height: auto; }
+    .help-banner { padding-right: 36%; }
+    .customer-ticket { flex-wrap: wrap; }
+}
+@media (max-width: 780px) {
+    .help-banner svg { display: none; }
+    .help-banner { padding: 22px; }
+    .rentals-main { padding: 16px; }
+    .support-panel { padding: 18px; }
+    .support-grid, .support-left { margin-top: 0; gap: 14px; }
+    .help-banner { margin-bottom: 14px; }
+    .support-field input, select, textarea { font-size: 16px; }
+}

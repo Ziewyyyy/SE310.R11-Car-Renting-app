@@ -8,13 +8,32 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using System.Security.Claims;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.DataProtection;
 using System.Text;
 using System.IdentityModel.Tokens.Jwt;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
+var identityProtection = builder.Services.AddDataProtection().SetApplicationName("RENTO.CarRentalAPI");
+var identityKeyPath = builder.Configuration["DataProtection:KeyRingPath"];
+if (!string.IsNullOrWhiteSpace(identityKeyPath))
+    identityProtection.PersistKeysToFileSystem(new DirectoryInfo(identityKeyPath));
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 15,
+            Window = TimeSpan.FromMinutes(1)
+        }));
+});
 builder.Services.AddScoped<NotificationPublisher>();
+builder.Services.AddHttpClient<VnPayRefundGateway>(client => client.Timeout = TimeSpan.FromSeconds(15))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(
@@ -42,12 +61,34 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         options.MapInboundClaims = false;
         options.Events = new JwtBearerEvents
         {
-            OnTokenValidated = context =>
+            OnTokenValidated = async context =>
             {
-                var jti = context.Principal?.FindFirst(JwtRegisteredClaimNames.Jti)?.Value;
-                var jwtBlacklist = context.HttpContext.RequestServices.GetRequiredService<IJwtBlacklistService>();
-                if (jti is not null && jwtBlacklist.Contains(jti)) context.Fail("The access token has been revoked.");
-                return Task.CompletedTask;
+                var principal = context.Principal;
+                var jti = principal?.FindFirst(JwtRegisteredClaimNames.Jti)?.Value;
+                var services = context.HttpContext.RequestServices;
+                if (jti is not null && services.GetRequiredService<IJwtBlacklistService>().Contains(jti))
+                {
+                    context.Fail("The access token has been revoked.");
+                    return;
+                }
+
+                if (!Guid.TryParse(principal?.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+                {
+                    context.Fail("Missing account identifier.");
+                    return;
+                }
+
+                var version = principal?.FindFirstValue("session_version") ?? "0";
+                var db = services.GetRequiredService<AppDbContext>();
+                var account = await db.Users.AsNoTracking().Where(user => user.Id == userId)
+                    .Select(user => new { user.IsDisabled, user.Role, user.SessionVersion })
+                    .SingleOrDefaultAsync(context.HttpContext.RequestAborted);
+                if (account is null || account.IsDisabled ||
+                    !int.TryParse(version, out var sessionVersion) || sessionVersion != account.SessionVersion ||
+                    principal?.FindFirstValue(ClaimTypes.Role) != account.Role)
+                {
+                    context.Fail("The account or session is no longer active.");
+                }
             }
         };
         options.TokenValidationParameters = new TokenValidationParameters
@@ -119,7 +160,9 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
+app.UseRouting();
 app.UseCors("AllowFE");
+app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseAuthorization();

@@ -67,7 +67,7 @@
                 Cập nhật mới nhất về hành trình và tài khoản.
             </p>
 
-            <div class="rento-tabs notification-tabs">
+            <div class="rento-tabs customer-notification-tabs">
                 <button class="@(SelectedTab == "all" ? "active" : "")" @onclick='() => SelectTab("all")'>
                     Tất cả
                 </button>
@@ -83,32 +83,32 @@
             </div>
 
             @if (!string.IsNullOrWhiteSpace(errorMessage)) { <p style="color:#d33">@errorMessage</p> }
-            <div class="notification-list">
+            <div class="customer-notification-list">
                 @foreach (var notification in FilteredNotifications)
                 {
-                    <div class="notification-item @(notification.IsRead ? "" : "unread")"
+                    <button type="button" class="customer-notification-item @(notification.IsRead ? "" : "unread")"
                         @onclick="() => MarkAsRead(notification)">
 
-                        <span class="notification-icon">
+                        <span class="customer-notification-icon">
                             @GetIcon(notification.Type)
                         </span>
 
-                        <div class="notification-content">
-                            <h3>@notification.Title</h3>
-                            <p>@notification.Description</p>
+                        <span class="customer-notification-content">
+                            <strong>@notification.Title</strong>
+                            <span>@notification.Description</span>
                             <small>@notification.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</small>
-                        </div>
+                        </span>
 
                         @if (!notification.IsRead)
                         {
-                            <span class="notification-dot"></span>
+                            <span class="customer-notification-dot"></span>
                         }
-                    </div>
+                    </button>
                 }
 
                 @if (!FilteredNotifications.Any())
                 {
-                    <div class="notification-empty">
+                    <div class="customer-notification-empty">
                         Không có thông báo nào.
                     </div>
                 }

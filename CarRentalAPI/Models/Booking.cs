@@ -16,6 +16,15 @@ public class Booking
 
     public decimal TotalAmount { get; set; }
 
+    // Null identifies older bookings whose first installment was already part of rent.
+    public decimal? DepositAmount { get; set; }
+
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public decimal AmountDue => TotalAmount + (DepositAmount ?? 0m);
+
+    public static decimal CalculateDeposit(decimal rentalAmount) =>
+        Math.Round(rentalAmount * 0.2m / 1000m) * 1000m;
+
     public string Status { get; set; } = "Pending";
 
     public DateTime CreatedAt { get; set; }

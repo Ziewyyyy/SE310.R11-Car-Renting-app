@@ -107,6 +107,7 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<Payment>().HasIndex(x => x.TransactionCode).IsUnique();
         modelBuilder.Entity<RefreshToken>().HasIndex(x => x.TokenHash).IsUnique();
         modelBuilder.Entity<Review>().ToTable(t => t.HasCheckConstraint("CK_Review_Rating", "\"Rating\" BETWEEN 1 AND 5"));
+        modelBuilder.Entity<Booking>().Property(x => x.DepositAmount).HasPrecision(18, 2);
         modelBuilder.Entity<Payment>().Property(x => x.Amount).HasPrecision(18, 2);
         modelBuilder.Entity<Refund>().Property(x => x.Amount).HasPrecision(18, 2);
         modelBuilder.Entity<Refund>().HasIndex(x => x.Reference).IsUnique();

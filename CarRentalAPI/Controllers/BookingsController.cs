@@ -45,13 +45,15 @@ public partial class BookingsController : ControllerBase
             return Conflict(new { message = "Xe đã có lịch thuê hoặc lái thử trong khoảng thời gian này." });
 
         var days = Math.Max(1, (int)Math.Ceiling((to - from).TotalDays));
+        var rentalAmount = car.PricePerDay * days;
         var booking = new Booking
         {
             CustomerId = currentUserId.Value,
             CarId = dto.CarId,
             PickupDate = from,
             ReturnDate = to,
-            TotalAmount = car.PricePerDay * days,
+            TotalAmount = rentalAmount,
+            DepositAmount = Booking.CalculateDeposit(rentalAmount),
             Status = "Pending"
         };
         _db.Bookings.Add(booking);
@@ -66,7 +68,7 @@ public partial class BookingsController : ControllerBase
             return Conflict(new { message = "Lịch xe vừa thay đổi. Vui lòng chọn lại thời gian." });
         }
 
-        return Created($"/bookings/{booking.Id}", new { booking.Id, booking.TotalAmount, booking.Status });
+        return Created($"/bookings/{booking.Id}", new { booking.Id, booking.TotalAmount, booking.DepositAmount, booking.AmountDue, booking.Status });
     }
 
     // Khách hàng chỉ xem được đơn của chính mình.
@@ -82,7 +84,7 @@ public partial class BookingsController : ControllerBase
             .OrderByDescending(b => b.CreatedAt)
             .Select(b => new
             {
-                b.Id, b.PickupDate, b.ReturnDate, b.TotalAmount, b.Status, b.CreatedAt,
+                b.Id, b.PickupDate, b.ReturnDate, b.TotalAmount, b.DepositAmount, AmountDue = b.TotalAmount + (b.DepositAmount ?? 0), b.Status, b.CreatedAt,
                 CarId = b.CarId, CarName = b.Car.Name, LicensePlate = b.Car.LicensePlate,
                 CustomerName = b.Customer.FullName, CustomerPhone = b.Customer.Phone,
                 CustomerEmail = b.Customer.Email,
@@ -102,7 +104,7 @@ public partial class BookingsController : ControllerBase
         var list = await query.OrderByDescending(b => b.CreatedAt)
             .Select(b => new
             {
-                b.Id, b.PickupDate, b.ReturnDate, b.TotalAmount, b.Status, b.CreatedAt,
+                b.Id, b.PickupDate, b.ReturnDate, b.TotalAmount, b.DepositAmount, AmountDue = b.TotalAmount + (b.DepositAmount ?? 0), b.Status, b.CreatedAt,
                 CustomerId = b.CustomerId, CustomerName = b.Customer.FullName,
                 Phone = b.Customer.Phone, Email = b.Customer.Email,
                 CarId = b.CarId, CarName = b.Car.Name, PlateNumber = b.Car.LicensePlate
@@ -223,6 +225,11 @@ public partial class BookingsController : ControllerBase
         var contract = await _db.Contracts.FirstOrDefaultAsync(c => c.BookingId == id);
         if (contract == null || contract.Status != "Active")
             return Conflict(new { message = "Không tìm thấy hợp đồng đang hiệu lực." });
+
+        var paid = await _db.Payments.Where(p => p.BookingId == id && p.Status == "Success")
+            .SumAsync(p => (decimal?)p.Amount) ?? 0m;
+        if (paid < booking.AmountDue)
+            return Conflict(new { message = $"Đơn còn phải thanh toán {booking.AmountDue - paid:N0} VND trước khi hoàn tất trả xe." });
 
         var record = new CarHandoverRecord
         {

@@ -127,7 +127,7 @@ public partial class PaymentsController : ControllerBase
         var booking = await _db.Bookings.FindAsync(p.BookingId);
         if (booking == null || booking.Status == "Cancelled")
             return BadRequest(new { message = "Đơn thuê không hợp lệ." });
-        if (await PaidAsync(p.BookingId) + p.Amount > booking.TotalAmount)
+        if (await PaidAsync(p.BookingId) + p.Amount > booking.AmountDue)
             return BadRequest(new { message = "Số tiền vượt quá tổng đơn." });
         p.Status = "Success";
         p.PaidAt = DateTime.UtcNow;
@@ -148,22 +148,22 @@ public partial class PaymentsController : ControllerBase
         var currentUserId = GetCurrentUserId();
         if (booking == null || currentUserId is null || booking.CustomerId != currentUserId.Value)
             return NotFound(new { message = "Không tìm thấy đơn thuê." });
-        if (booking.Status is not ("Confirmed" or "Active"))
+        if (booking.Status is not ("Confirmed" or "Active" or "InProgress" or "ReturnRequested"))
             return BadRequest(new { message = "Đơn chưa được xác nhận hoặc đã kết thúc." });
 
         var tmn = _cfg["VNPay:TmnCode"] ?? ""; var secret = _cfg["VNPay:HashSecret"] ?? "";
         var baseUrl = _cfg["VNPay:BaseUrl"] ?? ""; var returnUrl = _cfg["VNPay:ReturnUrl"] ?? "";
         if (dto.Method == "VNPay" && (tmn == "" || secret == "" || baseUrl == "" || returnUrl == ""))
             return StatusCode(500, new { message = "Chưa cấu hình VNPay." });
-        if (dto.Method != "VNPay" && await _db.Payments.AnyAsync(x =>
+        if (await _db.Payments.AnyAsync(x =>
                 x.BookingId == booking.Id && x.Status == "Pending" && x.Method != "VNPay"))
             return Conflict(new { message = "Bạn đã có khoản thanh toán đang chờ nhân viên xác nhận." });
 
         var paid = await PaidAsync(booking.Id);
-        var remaining = booking.TotalAmount - paid;
+        var remaining = booking.AmountDue - paid;
         if (remaining <= 0) return BadRequest(new { message = "Đơn đã thanh toán đủ." });
-        var deposit = Math.Round(booking.TotalAmount * 0.2m / 1000m) * 1000m;
-        var amount = dto.PayFull || paid > 0 || deposit <= 0 ? remaining : deposit;
+        var deposit = Booking.CalculateDeposit(booking.TotalAmount);
+        var amount = booking.DepositAmount.HasValue || dto.PayFull || paid > 0 || deposit <= 0 ? remaining : deposit;
 
         var contract = await _db.Contracts.FirstOrDefaultAsync(x => x.BookingId == booking.Id);
         var payment = new Payment

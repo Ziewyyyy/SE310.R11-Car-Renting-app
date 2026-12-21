@@ -199,11 +199,6 @@
                         </div>
 
                         <div>
-                            <span>Phí dịch vụ</span>
-                            <b>@Money(ServiceFee)</b>
-                        </div>
-
-                        <div>
                             <span>Đặt cọc (hoàn lại)</span>
                             <b>@Money(Deposit)</b>
                         </div>
@@ -471,23 +466,9 @@
 
 
 
-    // Tạm giữ theo giao diện hiện tại.
+    private decimal Deposit => Math.Round(RentalFee * 0.2m / 1000m) * 1000m;
 
-    // Có thể thay bằng dữ liệu cấu hình/API sau.
-
-    private decimal ServiceFee => 350000;
-
-
-
-    private decimal Deposit => 15000000;
-
-
-
-    private decimal Total =>
-
-    RentalFee + ServiceFee + Deposit;
-
-
+    private decimal Total => RentalFee + Deposit;
 
     private bool IsCarAvailable =>
 

@@ -56,9 +56,12 @@
                 <button type="button" class="account-tab @(activeTab == "profile" ? "active" : "")" @onclick='() => ChangeTab("profile")'>
                     <span>♙</span> Thông tin cá nhân
                 </button>
+@if (role != "Staff")
+{
                 <button type="button" class="account-tab @(activeTab == "password" ? "active" : "")" @onclick='() => ChangeTab("password")'>
                     <span>♙</span> Đổi mật khẩu
                 </button>
+}
                 <button type="button" class="account-tab @(activeTab == "security" ? "active" : "")" @onclick='() => ChangeTab("security")'>
                     <span>♢</span> Bảo mật 2FA
                 </button>
@@ -113,7 +116,7 @@
                     </div>
                 </EditForm>
             }
-            else if (activeTab == "password")
+            else if (activeTab == "password" && role != "Staff")
             {
                 <EditForm Model="passwordModel" OnValidSubmit="ChangePassword">
                     <DataAnnotationsValidator />
@@ -259,6 +262,7 @@
 
     private void ChangeTab(string tab)
     {
+        if (tab == "password" && role == "Staff") return;
         activeTab = tab;
         message = "";
     }
@@ -301,6 +305,7 @@
 
     private async Task ChangePassword()
     {
+        if (role == "Staff") return;
         isBusy = true;
         message = "";
 

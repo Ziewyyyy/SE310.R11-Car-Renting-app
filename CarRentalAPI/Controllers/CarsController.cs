@@ -143,7 +143,7 @@ public class CarsController : ControllerBase
     }
 
     // POST /cars  (Staff, Admin)
-    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
+    [Authorize(Roles = UserRoles.Staff)]
     [HttpPost]
     public async Task<IActionResult> Create(CarUpsertDto dto)
     {
@@ -171,7 +171,7 @@ public class CarsController : ControllerBase
     }
 
     // PUT /cars/{id}  (Staff, Admin)
-    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
+    [Authorize(Roles = UserRoles.Staff)]
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, CarUpsertDto dto)
     {
@@ -203,7 +203,7 @@ public class CarsController : ControllerBase
     }
 
     // PATCH /cars/{id}/status  (Staff, Admin) - cập nhật trạng thái nhanh
-    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
+    [Authorize(Roles = UserRoles.Staff)]
     [HttpPatch("{id:guid}/status")]
     public async Task<IActionResult> UpdateStatus(Guid id, CarStatusDto dto)
     {
@@ -222,7 +222,7 @@ public class CarsController : ControllerBase
     }
 
     // DELETE /cars/{id}  (Admin) - xóa mềm: chuyển sang Inactive
-    [Authorize(Roles = UserRoles.Admin)]
+    [Authorize(Roles = UserRoles.Staff)]
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id)
     {
@@ -251,7 +251,7 @@ public class CarsController : ControllerBase
     }
 
     // POST /cars/{id}/images  (Staff, Admin)
-    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
+    [Authorize(Roles = UserRoles.Staff)]
     [HttpPost("{id:guid}/images")]
     public async Task<IActionResult> AddImage(Guid id, CarImageDto dto)
     {
@@ -271,7 +271,7 @@ public class CarsController : ControllerBase
     }
 
     // DELETE /cars/{id}/images/{imageId}  (Staff, Admin)
-    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
+    [Authorize(Roles = UserRoles.Staff)]
     [HttpDelete("{id:guid}/images/{imageId:guid}")]
     public async Task<IActionResult> DeleteImage(Guid id, Guid imageId)
     {

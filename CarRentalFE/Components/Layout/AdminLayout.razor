@@ -42,6 +42,7 @@ else
             @if (isAdmin)
             {
                 <NavLink class="admin-nav-link" href="/admin/accounts"><span class="nav-icon">♙</span><span class="nav-text">Quản lý quyền tài khoản</span></NavLink>
+                <NavLink class="admin-nav-link" href="/admin/staff"><span class="nav-icon">♙</span><span class="nav-text">Mật khẩu nhân viên</span></NavLink>
             }
             <NavLink class="admin-nav-link" href="/admin/cars"><span class="nav-icon">▣</span><span class="nav-text">Quản lý xe</span></NavLink>
             <NavLink class="admin-nav-link" href="/admin/vehicles"><span class="nav-icon">▥</span><span class="nav-text">Loại xe &amp; hãng xe</span></NavLink>
@@ -52,10 +53,19 @@ else
             <NavLink class="admin-nav-link" href="/admin/payments"><span class="nav-icon">▱</span><span class="nav-text">Thanh toán</span></NavLink>
 
             <div class="nav-caption">KHÁCH HÀNG</div>
+@if (isAdmin)
+{
             <NavLink class="admin-nav-link" href="/admin/customers"><span class="nav-icon">♙</span><span class="nav-text">Hồ sơ khách hàng</span></NavLink>
+}
+@if (!isAdmin)
+{
             <NavLink class="admin-nav-link" href="/admin/support"><span class="nav-icon">♧</span><span class="nav-text">Hỗ trợ</span></NavLink>
+}
             <NavLink class="admin-nav-link" href="/admin/reviews"><span class="nav-icon">☆</span><span class="nav-text">Đánh giá</span></NavLink>
+@if (isAdmin)
+{
             <CarRentalFE.Components.Shared.NotificationNavLink Href="/admin/notifications" Admin="true" />
+}
         </nav>
 
         <div class="admin-sidebar-bottom">
@@ -72,7 +82,6 @@ else
                     <input placeholder="Tìm kiếm đơn thuê, khách hàng..." />
                     <kbd>⌘ K</kbd>
                 </label>
-                <CarRentalFE.Components.Shared.NotificationBell Href="/admin/notifications" />
                 <button class="admin-user-button" type="button">
                     <span class="admin-avatar">@userInitials</span>
                     <span class="admin-user-copy"><strong>@userName</strong><small>@userRole</small></span>
@@ -82,15 +91,25 @@ else
         </header>
 
         <section class="admin-page-content">
-            <CascadingValue Name="IsOperationsAdmin" Value="isAdmin">
-                @Body
-            </CascadingValue>
+            @if (CanOpenPage)
+            {
+                <CascadingValue Name="IsOperationsAdmin" Value="isAdmin">
+                    @Body
+                </CascadingValue>
+            }
+            else { <p role="alert">Bạn không có quyền truy cập trang này.</p> }
         </section>
     </main>
 </div>
 }
 
 @code {
+    private bool CanOpenPage => new Uri(Nav.Uri).AbsolutePath.TrimEnd('/').ToLowerInvariant() switch
+    {
+        "/admin/support" => !isAdmin,
+        "/admin/notifications" or "/admin/customers" or "/admin/staff" or "/admin/accounts" => isAdmin,
+        _ => true
+    };
     private bool accessChecked;
     private bool canAccess;
     private bool isAdmin;
@@ -183,6 +202,7 @@ else
                 "/admin/reports" => "Báo cáo",
                 "/admin/account-info" => "Tài khoản",
                 "/admin/accounts" => "Quản lý quyền tài khoản",
+                "/admin/staff" => "Mật khẩu nhân viên",
                 "/admin/cars" => "Quản lý xe",
                 "/admin/vehicles" => "Loại xe & hãng xe",
                 "/admin/rentals" => "Đơn thuê xe",

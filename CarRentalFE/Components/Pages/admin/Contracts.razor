@@ -21,17 +21,20 @@
     </div>
 
     <div class="return-tabs">
+@if (!IsOperationsAdmin)
+{
         <button class="return-tab @(activeTab == "inspection" ? "active" : "")"
             @onclick='() => ChangeTab("inspection")'>
             Kiểm tra trả xe
         </button>
+}
 
         <button class="return-tab @(activeTab == "contract" ? "active" : "")" @onclick='() => ChangeTab("contract")'>
             Hợp đồng thuê
         </button>
     </div>
 
-    @if (activeTab == "inspection")
+    @if (!IsOperationsAdmin && activeTab == "inspection")
     {
         <div class="return-layout">
             <div class="return-main">
@@ -248,11 +251,11 @@
                                 </td>
                                                 <td>
                                     <button type="button" class="return-text-btn" @onclick="() => showHandovers = contract.BookingId">Xem biên bản</button>
-                                    @if (contract.Status == "Active" && activeBookings.Any(b => b.Id == contract.BookingId && (b.Status is "Active" or "InProgress")))
+                                    @if (!IsOperationsAdmin && contract.Status == "Active" && activeBookings.Any(b => b.Id == contract.BookingId && (b.Status is "Active" or "InProgress")))
                                     {
                                         <button type="button" class="return-text-btn" @onclick="() => SelectInspection(contract.BookingId, true)">Kiểm tra nhận xe</button>
                                     }
-                                    @if (contract.Status == "Active" && activeBookings.Any(b => b.Id == contract.BookingId && b.Status is "Active" or "InProgress" or "ReturnRequested"))
+                                    @if (!IsOperationsAdmin && contract.Status == "Active" && activeBookings.Any(b => b.Id == contract.BookingId && b.Status is "Active" or "InProgress" or "ReturnRequested"))
                                     {
                                         <button type="button" class="return-text-btn" @onclick="() => SelectInspection(contract.BookingId, false)">
                                             @(activeBookings.Any(b => b.Id == contract.BookingId && b.Status == "ReturnRequested") ? "Yêu cầu trả xe" : "Kiểm tra trả xe")
@@ -286,6 +289,7 @@
 }
 
 @code {
+    [CascadingParameter(Name = "IsOperationsAdmin")] private bool IsOperationsAdmin { get; set; }
     private Guid? showHandovers;
     private bool isPickup;
     private int inspectionVersion;
@@ -298,7 +302,7 @@
     private int currentKm;
     private Guid? selectedBookingId;
     private bool returning;
-    private bool CanSaveInspection => !returning && selectedBookingId.HasValue && (selectedBooking?.Status is "Active" or "InProgress" or "ReturnRequested");
+    private bool CanSaveInspection => !IsOperationsAdmin && !returning && selectedBookingId.HasValue && (selectedBooking?.Status is "Active" or "InProgress" or "ReturnRequested");
     private List<AdminBookingItem> activeBookings = new();
     private ContractListItem? selectedContract => contracts.FirstOrDefault(c => c.BookingId == selectedBookingId);
     private AdminBookingItem? selectedBooking => activeBookings.FirstOrDefault(b => b.Id == selectedBookingId);

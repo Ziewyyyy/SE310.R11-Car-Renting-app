@@ -18,9 +18,12 @@
                 else { <text>Quản lý dữ liệu phương tiện nhất quán trong toàn hệ thống.</text> }
             </p>
         </div>
+@if (!IsOperationsAdmin)
+{
         <button class="veh-btn primary veh-add" @onclick="OnAddClick">
             + @(Tab == "fleet" ? "Thêm xe mới" : Tab == "categories" ? "Thêm loại xe" : "Thêm hãng xe")
         </button>
+}
     </div>
 
     @if (Tab == "fleet")
@@ -91,7 +94,7 @@
                                     <td class="amount">@c.PricePerDay.ToString("N0", Vi) ₫</td>
                                     <td>
                                         <span class="status-badge @StatusClass(c.Status)">
-                                            <select class="veh-status-select" value="@c.Status" @onchange="e => ChangeStatus(c, e.Value?.ToString())">
+                                            <select disabled="@IsOperationsAdmin" class="veh-status-select" value="@c.Status" @onchange="e => ChangeStatus(c, e.Value?.ToString())">
                                                 <option value="Available">Sẵn sàng</option>
                                                 <option value="Rented">Đang thuê</option>
                                                 <option value="Maintenance">Bảo trì</option>
@@ -101,8 +104,11 @@
                                         </span>
                                     </td>
                                     <td>
+@if (!IsOperationsAdmin)
+{
                                         <button class="veh-link" @onclick="() => OpenEdit(c)">✎ Sửa</button>
-                                        @if (IsOperationsAdmin && c.Status != "Inactive")
+}
+                                        @if (!IsOperationsAdmin && c.Status != "Inactive")
                                         {
                                             <button class="veh-link danger" @onclick="() => ConfirmCar = c">Ngừng</button>
                                         }
@@ -140,7 +146,7 @@
                             <tr>
                                 <td class="amount">@c.Name</td>
                                 <td>@c.Description</td>
-                                <td><button class="veh-link" @onclick="() => OpenCatalog(c.Id, c.Name, c.Description)">Chỉnh sửa</button></td>
+                                <td>@if (!IsOperationsAdmin) { <button class="veh-link" @onclick="() => OpenCatalog(c.Id, c.Name, c.Description)">Chỉnh sửa</button> }</td>
                             </tr>
                         }
                     </tbody>
@@ -161,7 +167,7 @@
                             <tr>
                                 <td class="amount">@b.Name</td>
                                 <td>@b.Country</td>
-                                <td><button class="veh-link" @onclick="() => OpenCatalog(b.Id, b.Name, b.Country)">Chỉnh sửa</button></td>
+                                <td>@if (!IsOperationsAdmin) { <button class="veh-link" @onclick="() => OpenCatalog(b.Id, b.Name, b.Country)">Chỉnh sửa</button> }</td>
                             </tr>
                         }
                     </tbody>
@@ -173,7 +179,7 @@
 </div>
 
 @* ===== Modal thêm / sửa xe ===== *@
-@if (ShowVehicleModal)
+@if (!IsOperationsAdmin && ShowVehicleModal)
 {
     <div class="veh-backdrop veh">
         <section class="veh-modal">
@@ -238,7 +244,7 @@
 }
 
 @* ===== Modal thêm / sửa hãng, loại ===== *@
-@if (CatalogOpen)
+@if (!IsOperationsAdmin && CatalogOpen)
 {
     <div class="veh-backdrop veh">
         <section class="veh-modal small">
@@ -265,7 +271,7 @@
 }
 
 @* ===== Xác nhận ngừng hoạt động ===== *@
-@if (ConfirmCar != null)
+@if (!IsOperationsAdmin && ConfirmCar != null)
 {
     <div class="veh-backdrop veh">
         <section class="veh-modal small">

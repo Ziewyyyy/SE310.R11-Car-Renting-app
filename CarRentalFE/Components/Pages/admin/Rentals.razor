@@ -132,21 +132,21 @@
             {
                 <div class="rentals-detail-content">
                     <div><span>Đã thanh toán</span><strong>@Paid.ToString("N0") đ</strong></div>
-                    @foreach (var p in payments.Where(x => x.Status == "Pending" && x.Method != "VNPay"))
+                    @foreach (var p in payments.Where(x => CanConfirm(x)))
                     {
                         <div>
-                            <span>@(p.Method == "Cash" ? "Tiền mặt" : "Chuyển khoản"): @p.Amount.ToString("N0") đ</span>
+                            <span>@(p.Method == "Cash" ? "Tiền mặt" : p.Method == "VNPay" ? "VNPay" : "Chuyển khoản"): @p.Amount.ToString("N0") đ</span>
                             <button class="rentals-submit-btn" disabled="@isProcessing" @onclick='() => RunAsync(() => Api.ConfirmPaymentAsync(p.Id), "Đã xác nhận thu tiền.")'>Xác nhận đã nhận tiền</button>
                         </div>
                     }
                 </div>
             }
             <div class="rentals-modal-footer">
-                @if (selectedRental.Status == "Confirmed")
+                @if (!IsOperationsAdmin && selectedRental.Status == "Confirmed")
                 {
                     <button class="rentals-submit-btn" disabled="@(isProcessing || Paid <= 0)" @onclick='() => RunAsync(() => Api.CreateContractAsync(selectedRental.Id), "Đã tạo hợp đồng và giao xe.")'>Giao xe & tạo hợp đồng</button>
                 }
-                @if (selectedRental.Status == "Pending")
+                @if (!IsOperationsAdmin && selectedRental.Status == "Pending")
                 {
                     <button class="rentals-cancel-btn" disabled="@isProcessing" @onclick='() => ProcessStatusAsync("Cancelled")'>Từ chối đơn</button>
                     <button class="rentals-submit-btn" disabled="@isProcessing" @onclick='() => ProcessStatusAsync("Confirmed")'>@(isProcessing ? "Đang xử lý..." : "Xác nhận đơn")</button>
@@ -158,6 +158,7 @@
 }
 
 @code {
+    [CascadingParameter(Name = "IsOperationsAdmin")] private bool IsOperationsAdmin { get; set; }
     private string searchText = "";
     private string selectedStatus = "";
     private DateTime? fromDate;
@@ -216,6 +217,7 @@
     private void PreviousPage() { if (currentPage > 1) currentPage--; }
     private void NextPage() { if (currentPage < totalPages) currentPage++; }
     private List<PaymentInfo> payments = new();
+    private bool CanConfirm(PaymentInfo p) => IsOperationsAdmin ? ((p.Method == "BankTransfer" && p.Status == "Pending") || (p.Method == "VNPay" && p.Status == "Verified")) : p.Method == "Cash" && p.Status == "Pending";
     private decimal Paid => payments.Where(x => x.Status == "Success").Sum(x => x.Amount);
 
     private async Task ViewRental(AdminBookingItem rental)

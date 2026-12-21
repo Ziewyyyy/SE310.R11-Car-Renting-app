@@ -121,7 +121,7 @@ public class ReviewsController : ControllerBase
     }
 
     [HttpPut("{id:guid}/reply")]
-    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
+    [Authorize(Roles = UserRoles.Admin)]
     public async Task<IActionResult> Reply(Guid id, ReplyReviewRequest input)
     {
         var content = input.Content?.Trim() ?? "";
@@ -135,7 +135,7 @@ public class ReviewsController : ControllerBase
     }
 
     [HttpPut("{id:guid}/status")]
-    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
+    [Authorize(Roles = UserRoles.Admin)]
     public async Task<IActionResult> ChangeStatus(Guid id, ReviewStatusRequest input)
     {
         if (input.Status is not ("Pending" or "Approved" or "Hidden"))

@@ -34,17 +34,12 @@ public class SupportRequestsController : ControllerBase
     // ───────────────────────── STAFF / ADMIN ─────────────────────────
 
     // GET /support-requests?status=
-    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
+    [Authorize(Roles = UserRoles.Staff)]
     [HttpGet]
     public async Task<IActionResult> GetAll([FromQuery] string? status)
     {
         var query = _db.SupportRequests.AsNoTracking().AsQueryable();
 
-        if (!User.IsInRole(UserRoles.Admin))
-        {
-            if (GetCurrentUserId() is not Guid staffId) return Unauthorized();
-            query = query.Where(ticket => ticket.StaffId == staffId);
-        }
         if (!string.IsNullOrWhiteSpace(status))
             query = query.Where(ticket => ticket.Status == status);
 
@@ -89,7 +84,7 @@ public class SupportRequestsController : ControllerBase
     }
 
     // GET /support-requests/assignees  - danh sách nhân viên để gán
-    [Authorize(Roles = UserRoles.Admin)]
+    [Authorize(Roles = UserRoles.Staff)]
     [HttpGet("assignees")]
     public async Task<IActionResult> GetAssignees()
     {
@@ -103,7 +98,7 @@ public class SupportRequestsController : ControllerBase
     }
 
     // GET /support-requests/{id}  - chi tiết + hội thoại
-    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
+    [Authorize(Roles = UserRoles.Staff)]
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetById(Guid id)
     {
@@ -114,12 +109,6 @@ public class SupportRequestsController : ControllerBase
             .Where(u => u.Id == s.CustomerId)
             .Select(u => new { u.Id, u.FullName, u.Email, u.Phone })
             .FirstOrDefaultAsync();
-
-        var currentUserId = GetCurrentUserId();
-        if (!User.IsInRole(UserRoles.Admin) && (currentUserId is null || s.StaffId != currentUserId.Value))
-        {
-            return NotFound();
-        }
 
         var staffName = s.StaffId == null
             ? null
@@ -194,7 +183,7 @@ public class SupportRequestsController : ControllerBase
     }
 
     // PATCH /support-requests/{id}/status
-    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
+    [Authorize(Roles = UserRoles.Staff)]
     [HttpPatch("{id:guid}/status")]
     public async Task<IActionResult> UpdateStatus(Guid id, [FromBody] SupportStatusDto dto)
     {
@@ -202,15 +191,14 @@ public class SupportRequestsController : ControllerBase
             return BadRequest(new { message = $"Trạng thái hợp lệ: {string.Join(", ", AllowedStatuses)}" });
 
         if (GetCurrentUserId() is not Guid currentUserId) return Unauthorized();
-        var isAdmin = User.IsInRole(UserRoles.Admin);
         var updated = await _db.SupportRequests
-            .Where(ticket => ticket.Id == id && (isAdmin || ticket.StaffId == currentUserId))
-            .ExecuteUpdateAsync(setters => setters.SetProperty(ticket => ticket.Status, dto.Status));
-        return updated == 0 ? NotFound(new { message = "Không tìm thấy yêu cầu hỗ trợ được phân công." }) : NoContent();
+            .Where(ticket => ticket.Id == id)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(ticket => ticket.Status, dto.Status).SetProperty(ticket => ticket.StaffId, currentUserId));
+        return updated == 0 ? NotFound(new { message = "Không tìm thấy yêu cầu hỗ trợ." }) : NoContent();
     }
 
     // PATCH /support-requests/{id}/assign
-    [Authorize(Roles = UserRoles.Admin)]
+    [Authorize(Roles = UserRoles.Staff)]
     [HttpPatch("{id:guid}/assign")]
     public async Task<IActionResult> Assign(Guid id, [FromBody] AssignSupportDto dto)
     {
@@ -229,7 +217,7 @@ public class SupportRequestsController : ControllerBase
     }
 
     // POST /support-requests/{id}/replies  - phản hồi khách hoặc ghi chú nội bộ
-    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
+    [Authorize(Roles = UserRoles.Staff)]
     [HttpPost("{id:guid}/replies")]
     public async Task<IActionResult> AddReply(Guid id, [FromBody] CreateSupportReplyDto dto)
     {
@@ -245,10 +233,6 @@ public class SupportRequestsController : ControllerBase
         var s = await _db.SupportRequests.FirstOrDefaultAsync(x => x.Id == id);
         if (s == null) return NotFound(new { message = "Không tìm thấy yêu cầu hỗ trợ." });
 
-        if (!User.IsInRole(UserRoles.Admin) && (staffId is null || s.StaffId != staffId.Value))
-        {
-            return NotFound();
-        }
 
         if (s.Status == "Closed")
             return BadRequest(new { message = "Yêu cầu đã đóng, không thể phản hồi thêm." });
@@ -265,7 +249,7 @@ public class SupportRequestsController : ControllerBase
         if (!dto.IsInternal)
         {
             _db.Notifications.Add(new Notification { UserId = s.CustomerId, Type = "support", Content = "Hỗ trợ đã phản hồi\nYêu cầu hỗ trợ " + MakeCode(s.Id) + " có phản hồi mới." });
-            s.StaffId ??= staffId;
+            s.StaffId = staffId;
             s.Status = "Waiting"; // đã trả lời, chờ khách phản hồi
         }
 
@@ -304,18 +288,17 @@ public class SupportRequestsController : ControllerBase
         return await CreateTicketAsync(dto, new SupportAttachment { Image = bytes, ContentType = contentType });
     }
 
-    [Authorize]
+    [Authorize(Roles = UserRoles.Staff + "," + UserRoles.Customer)]
     [HttpGet("{id:guid}/attachment")]
     [ResponseCache(NoStore = true)]
     public async Task<IActionResult> Attachment(Guid id)
     {
         if (GetCurrentUserId() is not Guid userId) return Unauthorized();
-        var isAdmin = User.IsInRole(UserRoles.Admin);
         var isStaff = User.IsInRole(UserRoles.Staff);
         var file = await (from ticket in _db.SupportRequests.AsNoTracking()
                           join attachment in _db.SupportAttachments.AsNoTracking()
                             on ticket.Id equals attachment.SupportRequestId
-                          where ticket.Id == id && (isAdmin || (isStaff ? ticket.StaffId == userId : ticket.CustomerId == userId))
+                          where ticket.Id == id && (isStaff || ticket.CustomerId == userId)
                           select attachment).SingleOrDefaultAsync();
         if (file is null) return NotFound();
 

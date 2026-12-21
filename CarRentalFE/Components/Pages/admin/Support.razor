@@ -95,7 +95,7 @@
                         <h3>@ticket.Title</h3>
 
                         <div class="ticket-customer">
-                            <span class="ticket-avatar">@GetInitials(ticket.CustomerName)</span>
+                            <UserAvatar @key="ticket.Id" CssClass="ticket-avatar" Initials="@GetInitials(ticket.CustomerName)" ImagePath="@($"support-requests/{ticket.Id}/customer-avatar")" Alt="@ticket.CustomerName" />
                             <span>@ticket.CustomerName</span>
 
                             <span class="priority-tag @GetPriorityClass(ticket.Priority)">
@@ -156,7 +156,7 @@
                                 <label>Gán cho</label>
                                 <select value="@(detail.StaffId?.ToString() ?? "")"
                                         @onchange="OnAssigneeChanged"
-                                        disabled="@isBusy">
+                                        disabled="@(isBusy || detail.Status == "Closed")">
                                     <option value="">Chưa gán</option>
                                     @foreach (var a in assignees)
                                     {
@@ -170,7 +170,7 @@
                             <label>Trạng thái</label>
                             <select value="@detail.Status"
                                     @onchange="OnStatusChanged"
-                                    disabled="@isBusy">
+                                    disabled="@(isBusy || detail.Status == "Closed")">
                                 @foreach (var s in StatusOptions)
                                 {
                                     <option value="@s">@StatusLabel(s)</option>
@@ -200,9 +200,14 @@
                         {
                             <div class="message-row @(message.IsStaff ? "staff-message" : "customer-message")">
 
-                                <span class="message-avatar">
-                                    @GetInitials(message.Sender)
-                                </span>
+                                @if (message.IsStaff)
+                                {
+                                    <span class="message-avatar">@GetInitials(message.Sender)</span>
+                                }
+                                else
+                                {
+                                    <UserAvatar @key="detail.Id" CssClass="message-avatar" Initials="@GetInitials(message.Sender)" ImagePath="@($"support-requests/{detail.Id}/customer-avatar")" Alt="@message.Sender" />
+                                }
 
                                 <div class="message-content">
 
@@ -272,9 +277,7 @@
             <aside class="support-customer-info">
 
                 <div class="customer-profile-header">
-                    <span class="profile-avatar">
-                        @GetInitials(detail.CustomerName)
-                    </span>
+                    <UserAvatar @key="detail.Id" CssClass="profile-avatar" Initials="@GetInitials(detail.CustomerName)" ImagePath="@($"support-requests/{detail.Id}/customer-avatar")" Alt="@detail.CustomerName" />
 
                     <strong>@detail.CustomerName</strong>
                     <small>KH-@detail.CustomerId.ToString("N")[..6].ToUpperInvariant()</small>

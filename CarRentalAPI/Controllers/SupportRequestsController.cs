@@ -182,6 +182,21 @@ public class SupportRequestsController : ControllerBase
         });
     }
 
+    [Authorize(Roles = UserRoles.Staff)]
+    [HttpGet("{id:guid}/customer-avatar")]
+    [ResponseCache(NoStore = true)]
+    public async Task<IActionResult> CustomerAvatar(Guid id)
+    {
+        var avatar = await (from ticket in _db.SupportRequests.AsNoTracking()
+                            join customer in _db.Users.AsNoTracking() on ticket.CustomerId equals customer.Id
+                            where ticket.Id == id
+                            select new { customer.AvatarImage, customer.AvatarContentType }).SingleOrDefaultAsync();
+        if (avatar?.AvatarImage is null || avatar.AvatarContentType is not ("image/png" or "image/jpeg"))
+            return NotFound();
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        return File(avatar.AvatarImage, avatar.AvatarContentType);
+    }
+
     // PATCH /support-requests/{id}/status
     [Authorize(Roles = UserRoles.Staff)]
     [HttpPatch("{id:guid}/status")]
@@ -192,9 +207,12 @@ public class SupportRequestsController : ControllerBase
 
         if (GetCurrentUserId() is not Guid currentUserId) return Unauthorized();
         var updated = await _db.SupportRequests
-            .Where(ticket => ticket.Id == id)
+            .Where(ticket => ticket.Id == id && ticket.Status != "Closed")
             .ExecuteUpdateAsync(setters => setters.SetProperty(ticket => ticket.Status, dto.Status).SetProperty(ticket => ticket.StaffId, currentUserId));
-        return updated == 0 ? NotFound(new { message = "Không tìm thấy yêu cầu hỗ trợ." }) : NoContent();
+        if (updated != 0) return NoContent();
+        return await _db.SupportRequests.AnyAsync(ticket => ticket.Id == id)
+            ? Conflict(new { message = "Yêu cầu đã đóng." })
+            : NotFound(new { message = "Không tìm thấy yêu cầu hỗ trợ." });
     }
 
     // PATCH /support-requests/{id}/assign
@@ -209,11 +227,11 @@ public class SupportRequestsController : ControllerBase
             !await _db.Users.AnyAsync(u => u.Id == staffId && u.Role == UserRoles.Staff && !u.IsDisabled))
             return BadRequest(new { message = "Chỉ gán được cho nhân viên đang hoạt động." });
 
-        s.StaffId = dto.StaffId;
-        if (dto.StaffId.HasValue && s.Status == "Open") s.Status = "InProgress";
-
-        await _db.SaveChangesAsync();
-        return NoContent();
+        var updated = await _db.SupportRequests.Where(ticket => ticket.Id == id && ticket.Status != "Closed")
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(ticket => ticket.StaffId, dto.StaffId)
+                .SetProperty(ticket => ticket.Status, ticket => dto.StaffId.HasValue && ticket.Status == "Open" ? "InProgress" : ticket.Status));
+        return updated == 0 ? Conflict(new { message = "Yêu cầu đã đóng." }) : NoContent();
     }
 
     // POST /support-requests/{id}/replies  - phản hồi khách hoặc ghi chú nội bộ
@@ -230,12 +248,19 @@ public class SupportRequestsController : ControllerBase
         if (staffId == null)
             return Unauthorized(new { message = "Không xác định được tài khoản đăng nhập." });
 
-        var s = await _db.SupportRequests.FirstOrDefaultAsync(x => x.Id == id);
+        var s = await _db.SupportRequests.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
         if (s == null) return NotFound(new { message = "Không tìm thấy yêu cầu hỗ trợ." });
 
 
         if (s.Status == "Closed")
             return BadRequest(new { message = "Yêu cầu đã đóng, không thể phản hồi thêm." });
+
+        await using var transaction = await _db.Database.BeginTransactionAsync();
+        var updated = await _db.SupportRequests.Where(ticket => ticket.Id == id && ticket.Status != "Closed")
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(ticket => ticket.StaffId, ticket => dto.IsInternal ? ticket.StaffId : staffId)
+                .SetProperty(ticket => ticket.Status, ticket => dto.IsInternal ? ticket.Status : "Waiting"));
+        if (updated == 0) return Conflict(new { message = "Yêu cầu đã đóng." });
 
         var reply = new SupportReply
         {
@@ -249,11 +274,10 @@ public class SupportRequestsController : ControllerBase
         if (!dto.IsInternal)
         {
             _db.Notifications.Add(new Notification { UserId = s.CustomerId, Type = "support", Content = "Hỗ trợ đã phản hồi\nYêu cầu hỗ trợ " + MakeCode(s.Id) + " có phản hồi mới." });
-            s.StaffId = staffId;
-            s.Status = "Waiting"; // đã trả lời, chờ khách phản hồi
         }
 
         await _db.SaveChangesAsync();
+        await transaction.CommitAsync();
         return Ok(new { reply.Id, reply.CreatedAt });
     }
 
@@ -434,6 +458,22 @@ public class SupportRequestsController : ControllerBase
         });
     }
 
+    // PATCH /support-requests/mine/{id}/close - khách chỉ được đóng yêu cầu của mình.
+    [Authorize(Roles = UserRoles.Customer)]
+    [HttpPatch("mine/{id:guid}/close")]
+    public async Task<IActionResult> CloseMine(Guid id)
+    {
+        if (GetCurrentUserId() is not Guid customerId) return Unauthorized();
+
+        var owned = _db.SupportRequests.Where(ticket => ticket.Id == id && ticket.CustomerId == customerId);
+        var updated = await owned.Where(ticket => ticket.Status != "Closed")
+            .ExecuteUpdateAsync(setters => setters.SetProperty(ticket => ticket.Status, "Closed"));
+        if (updated == 0 && !await owned.AnyAsync())
+            return NotFound(new { message = "Không tìm thấy yêu cầu hỗ trợ." });
+
+        return NoContent();
+    }
+
     // POST /support-requests/mine/{id}/messages  - khách nhắn thêm trong ticket
     [Authorize(Roles = UserRoles.Customer)]
     [HttpPost("mine/{id:guid}/messages")]
@@ -448,12 +488,18 @@ public class SupportRequestsController : ControllerBase
         if (customerId == null)
             return Unauthorized(new { message = "Không xác định được tài khoản đăng nhập." });
 
-        var s = await _db.SupportRequests
+        var s = await _db.SupportRequests.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == id && x.CustomerId == customerId);
         if (s == null) return NotFound(new { message = "Không tìm thấy yêu cầu hỗ trợ." });
 
         if (s.Status == "Closed")
             return BadRequest(new { message = "Yêu cầu đã đóng, vui lòng tạo yêu cầu mới." });
+
+        await using var transaction = await _db.Database.BeginTransactionAsync();
+        var updated = await _db.SupportRequests.Where(ticket => ticket.Id == id && ticket.CustomerId == customerId && ticket.Status != "Closed")
+            .ExecuteUpdateAsync(setters => setters.SetProperty(ticket => ticket.Status,
+                ticket => ticket.Status == "Waiting" || ticket.Status == "Resolved" ? "InProgress" : ticket.Status));
+        if (updated == 0) return Conflict(new { message = "Yêu cầu đã đóng, vui lòng tạo yêu cầu mới." });
 
         var message = new SupportReply
         {
@@ -465,11 +511,8 @@ public class SupportRequestsController : ControllerBase
         };
         _db.SupportReplies.Add(message);
 
-        // Khách đã trả lời (hoặc mở lại ticket đã giải quyết) -> nhân viên cần xử lý tiếp
-        if (s.Status is "Waiting" or "Resolved")
-            s.Status = "InProgress";
-
         await _db.SaveChangesAsync();
+        await transaction.CommitAsync();
         return Ok(new { message.Id, message.CreatedAt });
     }
 }

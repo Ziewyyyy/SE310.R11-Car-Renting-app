@@ -214,6 +214,25 @@
                                 }
                             </div>
 
+                            @if (Detail.Status != "Closed")
+                            {
+                                <div class="support-close-actions">
+                                    @if (ConfirmClose)
+                                    {
+                                        <p>Đóng yêu cầu này? Bạn sẽ không thể gửi thêm tin nhắn.</p>
+                                        <button type="button" class="support-close-btn" disabled="@(IsClosing || IsSending)" @onclick="CloseRequestAsync">@(IsClosing ? "Đang đóng..." : "Xác nhận đóng")</button>
+                                        <button type="button" class="chat-back" disabled="@IsClosing" @onclick="() => ConfirmClose = false">Quay lại</button>
+                                    }
+                                    else
+                                    {
+                                        <button type="button" class="support-close-btn" disabled="@(IsClosing || IsSending)" @onclick="() => ConfirmClose = true">Đóng yêu cầu</button>
+                                    }
+                                </div>
+                            }
+                            @if (!string.IsNullOrEmpty(ChatError))
+                            {
+                                <p role="status" class="support-form-message">@ChatError</p>
+                            }
                             @if (Detail.Status == "Closed")
                             {
                                 <div class="chat-closed">
@@ -227,12 +246,7 @@
                                           @bind="ChatDraft"
                                           @bind:event="oninput"></textarea>
 
-                                @if (!string.IsNullOrEmpty(ChatError))
-                                {
-                                    <p role="status" class="support-form-message">@ChatError</p>
-                                }
-
-                                <button type="button" class="support-submit" disabled="@IsSending" @onclick="SendMessageAsync">
+                                <button type="button" class="support-submit" disabled="@(IsSending || IsClosing || ConfirmClose)" @onclick="SendMessageAsync">
                                     @(IsSending ? "Đang gửi..." : "Gửi tin nhắn")
                                 </button>
                             }
@@ -288,6 +302,10 @@
     private string ChatDraft = "";
     private string ChatError = "";
     private bool IsSending;
+    private bool IsClosing;
+    private bool ConfirmClose;
+    private bool Refreshing;
+    private int detailRevision;
     private Timer? refreshTimer;
 
     private readonly List<FaqItem> FaqList = new()
@@ -341,7 +359,8 @@
 
     private async Task RefreshAsync()
     {
-        if (IsSending || IsSubmitting) return;
+        if (IsSending || IsSubmitting || IsClosing || Refreshing) return;
+        Refreshing = true;
 
         try
         {
@@ -354,6 +373,7 @@
         {
             // Bỏ qua lỗi mạng tạm thời, lần làm mới sau sẽ thử lại
         }
+        finally { Refreshing = false; }
     }
 
     private void OnFileSelected(InputFileChangeEventArgs e)
@@ -377,6 +397,9 @@
 
     private async Task OpenTicketAsync(Guid id)
     {
+        if (IsClosing || IsSending) return;
+        detailRevision++;
+        ConfirmClose = false;
         SelectedId = id;
         Detail = null;
         ChatDraft = "";
@@ -386,6 +409,9 @@
 
     private void CloseTicket()
     {
+        if (IsClosing || IsSending) return;
+        detailRevision++;
+        ConfirmClose = false;
         SelectedId = null;
         Detail = null;
         ChatDraft = "";
@@ -395,6 +421,7 @@
 
     private async Task LoadDetail(Guid id, bool silent = false)
     {
+        var revision = detailRevision;
         try
         {
             var client = await AuthService.GetAuthorizedClientAsync();
@@ -409,10 +436,10 @@
             var data = await response.Content.ReadFromJsonAsync<SupportDetailDto>();
 
             // Người dùng có thể đã chuyển sang ticket khác trong lúc chờ
-            if (data is not null && SelectedId == id)
+            if (data is not null && SelectedId == id && revision == detailRevision)
             {
                 Detail = data;
-                ChatError = "";
+                if (!silent) ChatError = "";
             }
         }
         catch (Exception ex)
@@ -421,9 +448,38 @@
         }
     }
 
+    private async Task CloseRequestAsync()
+    {
+        if (IsClosing || IsSending || !ConfirmClose || Detail is null || Detail.Status == "Closed") return;
+        var id = Detail.Id;
+        IsClosing = true;
+        detailRevision++;
+        ChatError = "";
+        try
+        {
+            var client = await AuthService.GetAuthorizedClientAsync();
+            using var response = await client.PatchAsync($"support-requests/mine/{id}/close", null);
+            if (!response.IsSuccessStatusCode)
+            {
+                ChatError = await ReadErrorAsync(response);
+                return;
+            }
+            Detail.Status = "Closed";
+            ConfirmClose = false;
+            ChatDraft = "";
+            await LoadTickets();
+            await LoadDetail(id, silent: true);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException)
+        {
+            ChatError = "Không thể đóng yêu cầu. Vui lòng thử lại.";
+        }
+        finally { IsClosing = false; }
+    }
+
     private async Task SendMessageAsync()
     {
-        if (SelectedId is null) return;
+        if (SelectedId is null || IsSending || IsClosing || ConfirmClose || Detail?.Status == "Closed") return;
 
         if (string.IsNullOrWhiteSpace(ChatDraft))
         {

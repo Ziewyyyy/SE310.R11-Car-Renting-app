@@ -94,6 +94,47 @@ public class ManagedAccountsController(AppDbContext db, IPasswordHasher<User> ha
         }
     }
 
+    public record DeleteAccountRequest([Required, StringLength(128)] string AdminPassword);
+
+    [HttpDelete("{id:guid}")]
+    [EnableRateLimiting("auth")]
+    public async Task<IActionResult> DeleteAccount(Guid id, DeleteAccountRequest input)
+    {
+        var admin = await VerifyAdminAsync(input.AdminPassword);
+        if (admin is null) return Forbid();
+        if (admin.Id == id) return BadRequest(new { message = "Không thể xóa tài khoản đang sử dụng." });
+
+        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        try
+        {
+            if (!await db.Users.AnyAsync(u => u.Id == admin.Id && u.Role == UserRoles.Admin && !u.IsDisabled))
+                return Forbid();
+            var user = await db.Users.FindAsync(id);
+            if (user is null) return NotFound();
+            if (!user.IsDisabled)
+                return Conflict(new { message = "Hãy khóa tài khoản trước khi xóa vĩnh viễn." });
+
+            // Session tokens and personal notifications have no accounting value.
+            // Other foreign keys intentionally protect rental, support and audit history.
+            await db.RefreshTokens.Where(token => token.UserId == id).ExecuteDeleteAsync();
+            await db.Notifications.Where(notification => notification.UserId == id).ExecuteDeleteAsync();
+            db.Users.Remove(user);
+            AddAudit(admin.Id, id, "DeleteAccount");
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+            return NoContent();
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException
+            { SqlState: Npgsql.PostgresErrorCodes.ForeignKeyViolation })
+        {
+            return Conflict(new { message = "Tài khoản có hồ sơ nghiệp vụ cần giữ lại. Có thể khóa tài khoản." });
+        }
+        catch (Exception ex) when (CarRentalAPI.Services.BookingSchedule.IsSerializationFailure(ex))
+        {
+            return Conflict(new { message = "Tài khoản vừa thay đổi. Hãy tải lại danh sách." });
+        }
+    }
+
     private async Task<User?> VerifyAdminAsync(string password)
     {
         if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id)) return null;

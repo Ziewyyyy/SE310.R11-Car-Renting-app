@@ -5,6 +5,7 @@ using CarRentalAPI.Models;
 using CarRentalAPI.Repositories;
 using CarRentalAPI.Services.Results;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.DataProtection;
 
 namespace CarRentalAPI.Services;
 
@@ -14,16 +15,20 @@ public sealed class AuthService : IAuthService
     private readonly IPasswordHasher<User> _passwordHasher;
     private readonly JwtTokenService _tokenService;
     private readonly IJwtBlacklistService _jwtBlacklist;
+    private readonly IDataProtectionProvider _identityProtection;
+
     public AuthService(
         IAuthRepository repository,
         IPasswordHasher<User> passwordHasher,
         JwtTokenService tokenService,
-        IJwtBlacklistService jwtBlacklist)
+        IJwtBlacklistService jwtBlacklist,
+        IDataProtectionProvider protectionProvider)
     {
         _repository = repository;
         _passwordHasher = passwordHasher;
         _tokenService = tokenService;
         _jwtBlacklist = jwtBlacklist;
+        _identityProtection = protectionProvider;
     }
 
     public async Task<AuthResult> RegisterAsync(RegisterRequest request)
@@ -64,6 +69,10 @@ public sealed class AuthService : IAuthService
         if (address?.Length > 255)
             return new AuthResult((int)HttpStatusCode.BadRequest, "Địa chỉ tối đa 255 ký tự.");
 
+        var citizenId = request.CitizenId?.Trim();
+        if (!string.IsNullOrEmpty(citizenId) && !CitizenIdProtection.IsValid(citizenId))
+            return new AuthResult((int)HttpStatusCode.BadRequest, "CCCD phải gồm đúng 12 chữ số.");
+
         var user = new User
         {
             FullName = request.FullName.Trim(),
@@ -71,6 +80,7 @@ public sealed class AuthService : IAuthService
             Phone = request.Phone?.Trim() ?? "",
             Address = string.IsNullOrEmpty(address) ? null : address,
             DateOfBirth = birthDate,
+            ProtectedCitizenId = string.IsNullOrEmpty(citizenId) ? null : CitizenIdProtection.Protect(_identityProtection, citizenId),
             Role = UserRoles.Customer
         };
         user.PasswordHash = _passwordHasher.HashPassword(user, request.Password);

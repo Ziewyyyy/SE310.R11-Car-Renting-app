@@ -5,6 +5,7 @@ using System.Linq;
 using CarRentalAPI.Models;
 using CarRentalAPI.Repositories;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.DataProtection;
 
 namespace CarRentalAPI.Services;
 
@@ -12,13 +13,16 @@ public sealed class UserProfileService : IUserProfileService
 {
     private readonly IUserProfileRepository _repository;
     private readonly IPasswordHasher<User> _passwordHasher;
+    private readonly IDataProtectionProvider _identityProtection;
 
     public UserProfileService(
         IUserProfileRepository repository,
-        IPasswordHasher<User> passwordHasher)
+        IPasswordHasher<User> passwordHasher,
+        IDataProtectionProvider identityProtection)
     {
         _repository = repository;
         _passwordHasher = passwordHasher;
+        _identityProtection = identityProtection;
     }
 
     public async Task<UserProfileResult> GetProfileAsync(Guid userId)
@@ -87,6 +91,14 @@ public sealed class UserProfileService : IUserProfileService
             return new UserProfileResult(
                 (int)HttpStatusCode.Conflict,
                 "Email đã được đăng ký.");
+        }
+
+        var citizenId = request.CitizenId?.Trim();
+        if (!string.IsNullOrEmpty(citizenId))
+        {
+            if (user.Role != UserRoles.Customer || !CitizenIdProtection.IsValid(citizenId))
+                return new UserProfileResult((int)HttpStatusCode.BadRequest, "CCCD phải gồm đúng 12 chữ số và chỉ áp dụng cho hồ sơ khách hàng.");
+            user.ProtectedCitizenId = CitizenIdProtection.Protect(_identityProtection, citizenId);
         }
 
         user.FullName = request.FullName.Trim();
@@ -160,6 +172,7 @@ public sealed class UserProfileService : IUserProfileService
             user.Phone,
             user.Role,
             user.DateOfBirth?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-            user.Address);
+            user.Address,
+            user.ProtectedCitizenId is not null);
     }
 }

@@ -271,6 +271,14 @@ namespace CarRentalAPI.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<decimal>("DamageFee")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("LateFee")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
                     b.Property<int>("Mileage")
                         .HasColumnType("integer");
 
@@ -350,6 +358,35 @@ namespace CarRentalAPI.Migrations
                     b.ToTable("Contracts");
                 });
 
+            modelBuilder.Entity("CarRentalAPI.Models.HandoverPhoto", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("HandoverId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Position")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("HandoverId", "Position")
+                        .IsUnique();
+
+                    b.ToTable("HandoverPhotos");
+                });
+
             modelBuilder.Entity("CarRentalAPI.Models.Notification", b =>
                 {
                     b.Property<Guid>("Id")
@@ -408,6 +445,12 @@ namespace CarRentalAPI.Migrations
                         .HasColumnType("text");
 
                     b.Property<string>("TransactionCode")
+                        .HasColumnType("text");
+
+                    b.Property<string>("VnPayCreatedDate")
+                        .HasColumnType("text");
+
+                    b.Property<string>("VnPayTransactionNo")
                         .HasColumnType("text");
 
                     b.HasKey("Id");
@@ -475,6 +518,9 @@ namespace CarRentalAPI.Migrations
                         .HasColumnType("text");
 
                     b.Property<string>("Reference")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ResolutionEvidence")
                         .HasColumnType("text");
 
                     b.Property<string>("Status")
@@ -778,6 +824,9 @@ namespace CarRentalAPI.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("ProtectedCitizenId")
+                        .HasColumnType("text");
+
                     b.Property<string>("Role")
                         .IsRequired()
                         .HasColumnType("text");
@@ -901,6 +950,15 @@ namespace CarRentalAPI.Migrations
                         .WithMany()
                         .HasForeignKey("BookingId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CarRentalAPI.Models.HandoverPhoto", b =>
+                {
+                    b.HasOne("CarRentalAPI.Models.CarHandoverRecord", null)
+                        .WithMany()
+                        .HasForeignKey("HandoverId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

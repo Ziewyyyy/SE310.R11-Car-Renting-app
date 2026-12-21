@@ -130,6 +130,9 @@
         {
             <p role="status">@message</p>
         }
+        <section class="bd-panel mb-3">
+            <HandoverRecords @key="Id" BookingId="Id" />
+        </section>
         <div class="bd-actions">
             @if (CanCancel && confirmingCancellation)
             {

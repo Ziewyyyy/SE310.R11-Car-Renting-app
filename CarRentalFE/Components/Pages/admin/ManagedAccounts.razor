@@ -45,6 +45,13 @@ else
                 <input class="form-control" type="password" autocomplete="current-password" required maxlength="128" @bind="adminPassword" />
             </label>
             <button class="btn btn-info" type="submit" disabled="@busy">Lưu</button>
+            @if (selected?.IsDisabled == true)
+            {
+                <label class="d-block mt-3">
+                    <input type="checkbox" @bind="confirmDelete" /> Tôi xác nhận xóa vĩnh viễn tài khoản này
+                </label>
+                <button class="btn btn-danger" type="button" disabled="@(busy || !confirmDelete)" @onclick="DeleteAsync">Xóa vĩnh viễn</button>
+            }
             <button class="btn btn-outline-light" type="button" disabled="@busy" @onclick="CloseForm">Đóng</button>
         </form>
     }
@@ -71,7 +78,7 @@ else
     private sealed record ApiMessage(string Message);
     private List<Account> accounts = [];
     private Account? selected;
-    private bool creating, disabled, busy;
+    private bool creating, disabled, busy, confirmDelete;
     private string keyword = "", name = "", email = "", password = "", adminPassword = "", role = "";
     private string? message;
 
@@ -100,6 +107,7 @@ else
     private void CloseForm()
     {
         creating = false;
+        confirmDelete = false;
         selected = null;
         password = adminPassword = "";
     }
@@ -125,6 +133,30 @@ else
         message = "Đã cập nhật tài khoản.";
         CloseForm();
         await LoadAsync(client);
+    });
+
+    private Task DeleteAsync() => RunAsync(async client =>
+    {
+        if (selected is null || !confirmDelete || string.IsNullOrWhiteSpace(adminPassword))
+        {
+            message = "Nhập mật khẩu quản lý và xác nhận xóa.";
+            return;
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Delete, $"admin/accounts/{selected.Id}")
+        { Content = JsonContent.Create(new { adminPassword }) };
+        using var response = await client.SendAsync(request);
+        adminPassword = "";
+        if (!response.IsSuccessStatusCode)
+        {
+            message = response.StatusCode == System.Net.HttpStatusCode.Forbidden
+                ? "Không xác minh được mật khẩu quản lý."
+                : (await response.Content.ReadFromJsonAsync<ApiMessage>())?.Message ?? "Không xóa được tài khoản.";
+            return;
+        }
+        CloseForm();
+        await LoadAsync(client);
+        message = "Đã xóa tài khoản.";
     });
 
     private async Task RunAsync(Func<HttpClient, Task> action)

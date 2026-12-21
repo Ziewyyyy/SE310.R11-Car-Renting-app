@@ -1,0 +1,83 @@
+@using CarRentalFE.Services
+@inject AuthService Auth
+@inject IJSRuntime JS
+
+<h2 class="h5">Biên bản bàn giao</h2>
+@if (message is not null)
+{
+    <p role="status">@message</p>
+}
+else if (records is null)
+{
+    <p>Đang tải biên bản…</p>
+}
+else if (records.Count == 0)
+{
+    <p>Chưa có biên bản bàn giao.</p>
+}
+@foreach (var record in records ?? [])
+{
+    <article class="mb-3">
+        <h3 class="h6">@(record.RecordType == "Pickup" ? "Nhận xe" : "Trả xe") · @BookingFormat.DateTimeText(record.RecordedAt)</h3>
+        <p>Số km @record.Mileage.ToString("N0")</p>
+        @if (!string.IsNullOrWhiteSpace(record.ConditionNotes))
+        { <p>@record.ConditionNotes</p> }
+        @if (record.RecordType == "Return")
+        {
+            <p>Phí trả muộn @BookingFormat.Money(record.LateFee) · Phí hư hỏng @BookingFormat.Money(record.DamageFee)</p>
+        }
+        @foreach (var photo in record.Photos)
+        {
+            <button class="btn btn-sm btn-outline-info me-2" type="button" disabled="@downloading"
+                @onclick="() => DownloadAsync(photo)">@PositionLabel(photo.Position)</button>
+        }
+    </article>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid BookingId { get; set; }
+    private sealed record Photo(Guid Id, string Position);
+    private sealed record Record(string RecordType, int Mileage, string ConditionNotes, DateTime RecordedAt,
+        decimal LateFee, decimal DamageFee, List<Photo> Photos);
+    private List<Record>? records;
+    private string? message;
+    private bool downloading;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            var client = await Auth.GetAuthorizedClientAsync();
+            records = await client.GetFromJsonAsync<List<Record>>($"bookings/{BookingId}/handovers");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException)
+        { message = "Không tải được biên bản."; }
+        StateHasChanged();
+    }
+
+    private async Task DownloadAsync(Photo photo)
+    {
+        if (downloading) return;
+        downloading = true;
+        try
+        {
+            var client = await Auth.GetAuthorizedClientAsync();
+            using var response = await client.GetAsync($"bookings/{BookingId}/handover-photos/{photo.Id}");
+            response.EnsureSuccessStatusCode();
+            var mediaType = response.Content.Headers.ContentType?.MediaType ?? "application/octet-stream";
+            await using var stream = await response.Content.ReadAsStreamAsync();
+            using var reference = new DotNetStreamReference(stream);
+            await JS.InvokeVoidAsync("downloadRentoFile", photo.Position + (mediaType == "image/png" ? ".png" : ".jpg"), reference, mediaType);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException or JSException)
+        { message = "Không tải được ảnh biên bản."; }
+        finally { downloading = false; }
+    }
+
+    private static string PositionLabel(string position) => position switch
+    {
+        "Front" => "Tải ảnh phía trước", "Rear" => "Tải ảnh phía sau",
+        "Left" => "Tải ảnh bên trái", "Right" => "Tải ảnh bên phải", _ => "Tải ảnh"
+    };
+}

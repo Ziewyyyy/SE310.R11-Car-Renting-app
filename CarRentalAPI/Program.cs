@@ -9,12 +9,17 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using System.Security.Claims;
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.DataProtection;
 using System.Text;
 using System.IdentityModel.Tokens.Jwt;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
+var identityProtection = builder.Services.AddDataProtection().SetApplicationName("RENTO.CarRentalAPI");
+var identityKeyPath = builder.Configuration["DataProtection:KeyRingPath"];
+if (!string.IsNullOrWhiteSpace(identityKeyPath))
+    identityProtection.PersistKeysToFileSystem(new DirectoryInfo(identityKeyPath));
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -27,6 +32,8 @@ builder.Services.AddRateLimiter(options =>
         }));
 });
 builder.Services.AddScoped<NotificationPublisher>();
+builder.Services.AddHttpClient<VnPayRefundGateway>(client => client.Timeout = TimeSpan.FromSeconds(15))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(

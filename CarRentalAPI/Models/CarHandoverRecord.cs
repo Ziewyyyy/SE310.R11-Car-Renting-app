@@ -7,6 +7,8 @@ public class CarHandoverRecord
     public Guid? StaffId { get; set; }
     public string RecordType { get; set; } = "Pickup";
     public DateTime RecordedAt { get; set; } = DateTime.UtcNow;
+    public decimal LateFee { get; set; }
+    public decimal DamageFee { get; set; }
     public int Mileage { get; set; }
     public string ConditionNotes { get; set; } = "";
 }

@@ -12,6 +12,8 @@ public class Car
     public int Seats { get; set; }
     public int Mileage { get; set; }
 
+    public bool AllowsTestDrive { get; set; }
+
     public string Status { get; set; } = "Available";
 
     public Guid CategoryId { get; set; }

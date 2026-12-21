@@ -129,6 +129,9 @@ namespace CarRentalAPI.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("AllowsTestDrive")
+                        .HasColumnType("boolean");
+
                     b.Property<Guid>("BrandId")
                         .HasColumnType("uuid");
 
@@ -431,6 +434,9 @@ namespace CarRentalAPI.Migrations
                     b.Property<DateTime?>("RevokedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("SessionVersion")
+                        .HasColumnType("integer");
+
                     b.Property<string>("TokenHash")
                         .IsRequired()
                         .HasColumnType("text");
@@ -468,6 +474,9 @@ namespace CarRentalAPI.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("Reference")
+                        .HasColumnType("text");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("text");
@@ -475,6 +484,9 @@ namespace CarRentalAPI.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("PaymentId");
+
+                    b.HasIndex("Reference")
+                        .IsUnique();
 
                     b.ToTable("Refunds");
                 });
@@ -582,6 +594,24 @@ namespace CarRentalAPI.Migrations
                         {
                             t.HasCheckConstraint("CK_Review_Rating", "\"Rating\" BETWEEN 1 AND 5");
                         });
+                });
+
+            modelBuilder.Entity("CarRentalAPI.Models.SupportAttachment", b =>
+                {
+                    b.Property<Guid>("SupportRequestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<byte[]>("Image")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.HasKey("SupportRequestId");
+
+                    b.ToTable("SupportAttachments");
                 });
 
             modelBuilder.Entity("CarRentalAPI.Models.SupportReply", b =>
@@ -731,8 +761,17 @@ namespace CarRentalAPI.Migrations
                     b.Property<string>("GoogleSubject")
                         .HasColumnType("text");
 
+                    b.Property<bool>("IsDisabled")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("PasswordHash")
                         .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("PasswordResetExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PasswordResetTokenHash")
                         .HasColumnType("text");
 
                     b.Property<string>("Phone")
@@ -742,6 +781,9 @@ namespace CarRentalAPI.Migrations
                     b.Property<string>("Role")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<int>("SessionVersion")
+                        .HasColumnType("integer");
 
                     b.HasKey("Id");
 
@@ -933,6 +975,15 @@ namespace CarRentalAPI.Migrations
                         .WithMany()
                         .HasForeignKey("CustomerId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CarRentalAPI.Models.SupportAttachment", b =>
+                {
+                    b.HasOne("CarRentalAPI.Models.SupportRequest", null)
+                        .WithOne()
+                        .HasForeignKey("CarRentalAPI.Models.SupportAttachment", "SupportRequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

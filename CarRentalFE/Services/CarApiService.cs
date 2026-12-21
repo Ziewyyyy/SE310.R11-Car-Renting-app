@@ -48,8 +48,11 @@ public class CarApiService
     public Task<(bool Ok, string? Error)> RequestReturnCarAsync(Guid bookingId) =>
         AuthSendAsync(HttpMethod.Post, $"bookings/{bookingId}/return-request", null);
 
-    public Task<(bool Ok, string? Error)> ReturnCarAsync(Guid bookingId, int mileage, string? notes) =>
-        AuthSendAsync(HttpMethod.Post, $"bookings/{bookingId}/return", new { mileage, conditionNotes = notes });
+    public Task<(bool Ok, string? Error)> ReturnCarAsync(Guid bookingId, int mileage, string? notes, string carStatus) =>
+        AuthSendAsync(HttpMethod.Post, $"bookings/{bookingId}/return", new { mileage, conditionNotes = notes, carStatus });
+
+    public Task<(bool Ok, string? Error)> RecordRefundAsync(Guid id, decimal amount, string reference, string reason) =>
+        AuthSendAsync(HttpMethod.Post, $"payments/{id}/refunds", new { amount, reference, reason });
 
     public async Task<List<PaymentInfo>> GetPaymentsAsync(bool mine)
     {
@@ -157,7 +160,8 @@ public record BookingCreated(Guid Id, decimal TotalAmount, string Status);
 public record MyBookingItem(Guid Id, DateTime PickupDate, DateTime ReturnDate, decimal TotalAmount, string Status, DateTime CreatedAt, Guid CarId, string CarName, string? LicensePlate, string? PrimaryImage);
 public record AdminBookingItem(Guid Id, DateTime PickupDate, DateTime ReturnDate, decimal TotalAmount, string Status, DateTime CreatedAt, Guid CustomerId, string CustomerName, string? Phone, string? Email, Guid CarId, string CarName, string PlateNumber);
 
-public record PaymentInfo(Guid Id, Guid BookingId, decimal Amount, string Method, string Status, DateTime? PaidAt = null, string? TransactionCode = null, string? CustomerName = null, Guid? ContractId = null);
+public record PaymentInfo(Guid Id, Guid BookingId, decimal Amount, string Method, string Status, DateTime? PaidAt = null, string? TransactionCode = null, string? CustomerName = null, Guid? ContractId = null,
+    decimal RefundedAmount = 0, string? BookingStatus = null);
 public record PaymentCreated(Guid PaymentId, string? PaymentUrl);
 public record ContractListItem(Guid Id, Guid BookingId, DateTime SignedAt, DateTime StartDate, DateTime EndDate, decimal DepositAmount, string Status, string CustomerName, string CarName, decimal TotalAmount);
 

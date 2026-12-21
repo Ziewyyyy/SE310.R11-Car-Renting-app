@@ -109,7 +109,7 @@
                                     </td>
                                     <td class="car-more">
                                         <button type="button" title="Sửa" @onclick="() => OpenEditModal(car)">✎</button>
-                                        @if (car.Status != "Inactive")
+                                        @if (IsOperationsAdmin && car.Status != "Inactive")
                                         {
                                             <button type="button" title="Ngừng hoạt động" @onclick="() => AskDelete(car)">🗑</button>
                                         }
@@ -163,7 +163,10 @@
                         </div>
                         <span class="category-arrow">
                             <button type="button" title="Sửa" @onclick='() => OpenCatalogModal("category", t.Id)'>✎</button>
-                            <button type="button" title="Xóa" @onclick='() => AskDeleteCatalog("category", t.Id, t.Name)'>🗑</button>
+                            @if (IsOperationsAdmin)
+                            {
+                                <button type="button" title="Xóa" @onclick='() => AskDeleteCatalog("category", t.Id, t.Name)'>🗑</button>
+                            }
                         </span>
                     </article>
                 }
@@ -195,7 +198,10 @@
                         <span>@(string.IsNullOrWhiteSpace(b.Country) ? "" : b.Country + " · ")@b.CarCount xe</span>
                         <button type="button" @onclick="() => ShowCarsOfBrand(b.Id)">Xem xe ›</button>
                         <button type="button" title="Sửa" @onclick='() => OpenCatalogModal("brand", b.Id)'>✎</button>
-                        <button type="button" title="Xóa" @onclick='() => AskDeleteCatalog("brand", b.Id, b.Name)'>🗑</button>
+                        @if (IsOperationsAdmin)
+                        {
+                            <button type="button" title="Xóa" @onclick='() => AskDeleteCatalog("brand", b.Id, b.Name)'>🗑</button>
+                        }
                     </div>
                 }
                 @if (!brands.Any())
@@ -289,6 +295,7 @@
                         </InputSelect>
                     </div>
 
+                    <label><InputCheckbox @bind-Value="form.AllowsTestDrive" /> Cho phép đặt lịch lái thử</label>
                     <div class="cars-modal-field cars-image-field">
                         <label>Ảnh phương tiện</label>
                         <InputFile class="cars-file-input" accept="image/jpeg,image/png,image/webp" multiple OnChange="OnImageSelected" disabled="@saving" />
@@ -393,6 +400,7 @@
 }
 
 @code {
+    [CascadingParameter(Name = "IsOperationsAdmin")] private bool IsOperationsAdmin { get; set; }
     private const int PageSize = 8;
 
     private static readonly Dictionary<string, (string Label, string Css)> StatusMap = new()
@@ -400,6 +408,7 @@
         ["Available"] = ("Sẵn sàng", "available"),
         ["Rented"] = ("Đang cho thuê", "renting"),
         ["Maintenance"] = ("Bảo trì", "maintenance"),
+        ["Damaged"] = ("Hư hỏng", "maintenance"),
         ["Inactive"] = ("Ngừng hoạt động", "broken"),
     };
 
@@ -492,7 +501,7 @@
         form = new CarForm
         {
             Name = c.Name, LicensePlate = c.LicensePlate, ManufactureYear = c.ManufactureYear,
-            PricePerDay = c.PricePerDay, Color = c.Color, Seats = c.Seats, Mileage = c.Mileage,
+            AllowsTestDrive = c.AllowsTestDrive, PricePerDay = c.PricePerDay, Color = c.Color, Seats = c.Seats, Mileage = c.Mileage,
             Status = c.Status, BrandId = c.BrandId, CategoryId = c.CategoryId
         };
         try
@@ -695,7 +704,7 @@
         Guid Id, string Name, string LicensePlate, int ManufactureYear, decimal PricePerDay,
         string Color, int Seats, int Mileage, string Status,
         Guid BrandId, string BrandName, Guid CategoryId, string CategoryName,
-        string? PrimaryImage, double? AverageRating);
+        string? PrimaryImage, double? AverageRating, bool AllowsTestDrive);
 
     private sealed class CarForm
     {
@@ -711,6 +720,7 @@
 
         [Range(1, double.MaxValue, ErrorMessage = "Giá thuê phải lớn hơn 0.")]
         public decimal PricePerDay { get; set; }
+        public bool AllowsTestDrive { get; set; }
 
         public string Color { get; set; } = "";
 

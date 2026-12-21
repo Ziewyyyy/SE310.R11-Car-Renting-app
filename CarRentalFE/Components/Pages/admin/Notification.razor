@@ -2,6 +2,7 @@
 @inject NotificationApiService NotificationApi
 @inject CarRentalFE.Services.NotificationRefreshService Refresh
 @implements IDisposable
+@inject AuthService Auth
 
 @page "/admin/notifications"
 @layout AdminLayout
@@ -221,6 +222,17 @@
             <div class="notification-modal-body">
 
                 <div class="notification-form-group">
+                    <label for="notification-recipient">Người nhận</label>
+                    <select id="notification-recipient" @bind="recipientId">
+                        <option value="">@(IsOperationsAdmin ? "Tất cả khách hàng" : "Chọn khách hàng")</option>
+                        @foreach (var recipient in recipients)
+                        {
+                            <option value="@recipient.Id">@recipient.Name (@recipient.Email)</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="notification-form-group">
                     <label>Tiêu đề thông báo</label>
 
                     <input type="text"
@@ -266,7 +278,7 @@
                 </button>
 
                 <button class="notification-submit-btn"
-                        @onclick="CreateNotification">
+                        @onclick="CreateNotification" disabled="@sending">
                     Gửi thông báo →
                 </button>
 
@@ -279,6 +291,11 @@
 
 
 @code {
+    [CascadingParameter(Name = "IsOperationsAdmin")] private bool IsOperationsAdmin { get; set; }
+    private sealed record Recipient(Guid Id, string Name, string Email);
+    private List<Recipient> recipients = [];
+    private Guid? recipientId;
+    private bool sending;
 
     // =====================================
     // STATE
@@ -359,21 +376,43 @@
         try { await NotificationApi.DeleteAsync(item.Id); notifications.Remove(item); activeMenuId = null; await Refresh.RefreshAsync(); }
         catch (Exception) { loadError = "Không xóa được thông báo."; }
     }
-    private void OpenCreateModal() { newTitle = ""; newDescription = ""; newType = "booking"; formError = ""; showCreateModal = true; }
+    private async Task OpenCreateModal()
+    {
+        newTitle = "";
+        newDescription = "";
+        newType = "booking";
+        formError = "";
+        recipientId = null;
+        recipients = [];
+        try
+        {
+            var client = await Auth.GetAuthorizedClientAsync();
+            recipients = await client.GetFromJsonAsync<List<Recipient>>("admin/customers") ?? [];
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException)
+        {
+            formError = "Không tải được danh sách khách hàng.";
+        }
+        showCreateModal = true;
+    }
     private void CloseCreateModal() { showCreateModal = false; formError = ""; }
     private async Task CreateNotification()
     {
+        if (sending) return;
+        if (!IsOperationsAdmin && recipientId is null) { formError = "Vui lòng chọn khách hàng."; return; }
         if (string.IsNullOrWhiteSpace(newTitle) || string.IsNullOrWhiteSpace(newDescription)) { formError = "Vui lòng nhập tiêu đề và nội dung."; return; }
+        sending = true;
         try
         {
-            var sent = await NotificationApi.CreateAsync(newTitle.Trim(), newDescription.Trim(), newType);
+            var sent = await NotificationApi.CreateAsync(newTitle.Trim(), newDescription.Trim(), newType, recipientId);
             CloseCreateModal();
             activeTab = "all"; selectedType = "all";
             loadError = $"Đã gửi thông báo đến {sent} khách hàng. Thông báo gửi đi xuất hiện trong tài khoản người nhận.";
             await ReloadAsync();
             loadError = $"Đã gửi thông báo đến {sent} khách hàng.";
         }
-        catch (Exception) { formError = "Không gửi được thông báo. Kiểm tra quyền Admin và API."; }
+        catch (Exception) { formError = "Không gửi được thông báo."; }
+        finally { sending = false; }
     }
 
     // =====================================

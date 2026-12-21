@@ -32,7 +32,6 @@ public class UsersController : ControllerBase
         return ToActionResult(await _profileService.GetProfileAsync(userId.Value));
     }
 
-    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Customer)]
     [HttpPut("me")]
     public async Task<IActionResult> UpdateMyProfile(UpdateUserProfileRequest request)
     {

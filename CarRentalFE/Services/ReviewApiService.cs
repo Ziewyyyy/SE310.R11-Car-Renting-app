@@ -27,6 +27,18 @@ public class ReviewApiService
         using var response = await (await ClientAsync()).PostAsJsonAsync("reviews", new { bookingId, rating, content });
         await EnsureAsync(response);
     }
+    public async Task EditAsync(Guid id, int rating, string content)
+    {
+        using var response = await (await ClientAsync()).PutAsJsonAsync($"reviews/{id}", new { rating, content });
+        await EnsureAsync(response);
+    }
+
+    public async Task DeleteAsync(Guid id)
+    {
+        using var response = await (await ClientAsync()).DeleteAsync($"reviews/{id}");
+        await EnsureAsync(response);
+    }
+
     public async Task ReplyAsync(Guid id, string content)
     {
         using var response = await (await ClientAsync()).PutAsJsonAsync($"reviews/{id}/reply", new { content });

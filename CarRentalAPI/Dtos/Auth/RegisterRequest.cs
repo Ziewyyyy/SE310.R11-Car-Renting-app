@@ -4,4 +4,6 @@ public sealed record RegisterRequest(
     string FullName,
     string Email,
     string Password,
-    string? Phone);
+    string? Phone,
+    string? BirthDate = null,
+    string? Address = null);

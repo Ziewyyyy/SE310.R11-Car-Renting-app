@@ -45,6 +45,7 @@ public class CarDetail
     public string Color { get; set; } = "";
     public int Seats { get; set; }
     public int Mileage { get; set; }
+    public bool AllowsTestDrive { get; set; }
     public string Status { get; set; } = "";
     public BrandItem Brand { get; set; } = new();
     public CategoryItem Category { get; set; } = new();
@@ -108,6 +109,7 @@ public class CarSaveRequest
     public string Color { get; set; } = "";
     public int Seats { get; set; } = 5;
     public int Mileage { get; set; }
+    public bool AllowsTestDrive { get; set; }
     public string? Status { get; set; } = "Available";
     public Guid BrandId { get; set; }
     public Guid CategoryId { get; set; }

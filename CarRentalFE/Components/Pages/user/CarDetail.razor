@@ -339,6 +339,11 @@ else
 
                     </button>
 
+                    @if (car.AllowsTestDrive && car.Status == "Available")
+                    {
+                        <a class="btn btn-outline-primary w-100 mt-2" href="/user/test-drives?carId=@car.Id">Đăng ký lái thử</a>
+                    }
+
                     @if (!string.IsNullOrWhiteSpace(bookingMessage))
                     {
                         <p class="booking-message">
@@ -457,6 +462,7 @@ else
         "Available" => "Sẵn sàng cho thuê",
         "Rented" => "Đang cho thuê",
         "Maintenance" => "Đang bảo trì",
+        "Damaged" => "Hư hỏng",
         _ => "Không khả dụng"
     };
 

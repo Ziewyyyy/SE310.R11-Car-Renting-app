@@ -27,11 +27,11 @@ public record CarListItemDto(
     Guid Id, string Name, string LicensePlate, int ManufactureYear, decimal PricePerDay,
     string Color, int Seats, int Mileage, string Status,          // <-- thêm Mileage
     Guid BrandId, string BrandName, Guid CategoryId, string CategoryName,
-    string? PrimaryImage, double? AverageRating);
+    string? PrimaryImage, double? AverageRating, bool AllowsTestDrive);
 
 public record CarUpsertDto(
     string Name, string LicensePlate, int ManufactureYear, decimal PricePerDay,
-    string Color, int Seats, int Mileage, string? Status, Guid BrandId, Guid CategoryId, List<CarImageDto>? Images = null);
+    string Color, int Seats, int Mileage, string? Status, Guid BrandId, Guid CategoryId, List<CarImageDto>? Images = null, bool? AllowsTestDrive = null);
 
 public record CarStatusDto(string Status);
 public record CarImageDto(string Url, bool IsPrimary);
@@ -40,7 +40,7 @@ public record CarImageDto(string Url, bool IsPrimary);
 [Route("cars")]
 public class CarsController : ControllerBase
 {
-    private static readonly string[] AllowedStatuses = { "Available", "Rented", "Maintenance", "Inactive" };
+    private static readonly string[] AllowedStatuses = { "Available", "Rented", "Maintenance", "Damaged", "Inactive" };
     private readonly AppDbContext _db;
     private readonly NotificationPublisher _publisher;
     public CarsController(AppDbContext db, NotificationPublisher publisher) { _db = db; _publisher = publisher; }
@@ -71,9 +71,14 @@ public class CarsController : ControllerBase
         {
             var from = Common.Utc(f.PickupDate.Value);
             var to = Common.Utc(f.ReturnDate.Value);
+            if (from < DateTime.UtcNow.Date || to <= from)
+                return BadRequest(new { message = "Khoảng thời gian tìm xe không hợp lệ." });
+            var firstDrive = from.AddHours(-1);
             q = q.Where(c => c.Status == "Available" &&
-                !c.Bookings.Any(b => (b.Status == "Pending" || b.Status == "Confirmed")
-                                     && b.PickupDate < to && b.ReturnDate > from));
+                !c.Bookings.Any(b => BookingSchedule.ReservedStatuses.Contains(b.Status) &&
+                                     b.PickupDate < to && b.ReturnDate > from) &&
+                !_db.TestDriveBookings.Any(d => d.CarId == c.Id && d.Status == "Confirmed" &&
+                    d.ScheduledAt < to && d.ScheduledAt > firstDrive));
         }
 
         q = f.Sort switch
@@ -95,7 +100,7 @@ public class CarsController : ControllerBase
                 c.BrandId, c.Brand.Name, c.CategoryId, c.Category.Name,
                 _db.CarImages.Where(i => i.CarId == c.Id)
                     .OrderByDescending(i => i.IsPrimary).Select(i => i.Url).FirstOrDefault(),
-                _db.Reviews.Where(r => r.CarId == c.Id).Average(r => (double?)r.Rating)))
+                _db.Reviews.Where(r => r.CarId == c.Id).Average(r => (double?)r.Rating), c.AllowsTestDrive))
             .ToListAsync();
 
         return Ok(new { items, total, page, pageSize = size });
@@ -118,6 +123,7 @@ public class CarsController : ControllerBase
                 c.Seats,
                 c.Mileage,
                 c.Status,
+                c.AllowsTestDrive,
                 Brand = new { c.Brand.Id, c.Brand.Name, c.Brand.Country },
                 Category = new { c.Category.Id, c.Category.Name, c.Category.Description },
                 AverageRating = _db.Reviews.Where(r => r.CarId == c.Id).Average(r => (double?)r.Rating),
@@ -154,6 +160,7 @@ public class CarsController : ControllerBase
             Seats = dto.Seats,
             Mileage = dto.Mileage,
             Status = dto.Status ?? "Available",
+            AllowsTestDrive = dto.AllowsTestDrive ?? false,
             BrandId = dto.BrandId,
             CategoryId = dto.CategoryId
         };
@@ -177,6 +184,7 @@ public class CarsController : ControllerBase
         car.Name = dto.Name.Trim(); car.LicensePlate = dto.LicensePlate.Trim();
         car.ManufactureYear = dto.ManufactureYear; car.PricePerDay = dto.PricePerDay;
         car.Color = dto.Color; car.Seats = dto.Seats; car.Mileage = dto.Mileage;
+        if (dto.AllowsTestDrive.HasValue) car.AllowsTestDrive = dto.AllowsTestDrive.Value;
         car.BrandId = dto.BrandId; car.CategoryId = dto.CategoryId;
         var enteredMaintenance = car.Status != "Maintenance" && dto.Status == "Maintenance";
         if (!string.IsNullOrWhiteSpace(dto.Status)) car.Status = dto.Status;

@@ -20,6 +20,7 @@ builder.Services.AddHttpClient<AuthService>(client =>
 // Protected storage để lưu token
 builder.Services.AddScoped<ProtectedLocalStorage>();
 builder.Services.AddScoped<UserAvatarService>();
+builder.Services.AddScoped<RentalWorkflowService>();
 
 // Các service API khác
 builder.Services.AddHttpClient<CarApiService>(client =>

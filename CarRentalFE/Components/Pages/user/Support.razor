@@ -160,11 +160,12 @@
                         </div>
 
                         <div class="support-upload">
-                            <label for="support-file">Chọn tệp (chưa hỗ trợ gửi tệp)</label>
-                            <InputFile id="support-file" OnChange="OnFileSelected" />
+                            <label for="support-file">Đính kèm ảnh PNG hoặc JPEG (tối đa 512 KB)</label>
+                            <InputFile id="support-file" accept="image/png,image/jpeg" @key="fileInputVersion" OnChange="OnFileSelected" disabled="@IsSubmitting" />
                             @if (!string.IsNullOrEmpty(SelectedFileName))
                             {
                                 <small>@SelectedFileName</small>
+                                <button type="button" class="chat-back" @onclick="ClearAttachment" disabled="@IsSubmitting">Bỏ ảnh</button>
                             }
                         </div>
 
@@ -199,6 +200,10 @@
                                 </small>
                             </div>
 
+                            @if (Detail.HasAttachment)
+                            {
+                                <SupportAttachmentDownload TicketId="Detail.Id" />
+                            }
                             <div class="chat-body">
                                 @foreach (var m in GetMessages().Reverse())
                                 {
@@ -263,7 +268,16 @@
     private string Subject = "";
     private string Category = "";
     private string Description = "";
-    private string SelectedFileName = "";
+    private string SelectedFileName => attachment?.Name ?? "";
+    private IBrowserFile? attachment;
+    private int fileInputVersion;
+    private const int MaxAttachmentBytes = 512 * 1024;
+
+    private void ClearAttachment()
+    {
+        attachment = null;
+        fileInputVersion++;
+    }
     private string TicketError = "";
     private const string SubmitSuccess = "Gửi yêu cầu hỗ trợ thành công!";
     private string FormMessage = "";
@@ -344,7 +358,15 @@
 
     private void OnFileSelected(InputFileChangeEventArgs e)
     {
-        SelectedFileName = e.File.Name;
+        if (e.File.Size is <= 0 or > MaxAttachmentBytes || e.File.ContentType is not ("image/png" or "image/jpeg"))
+        {
+            ClearAttachment();
+            FormMessage = "Chọn ảnh PNG hoặc JPEG đến 512 KB.";
+            return;
+        }
+
+        attachment = e.File;
+        FormMessage = "";
     }
 
     private async Task OnTicketKeyAsync(KeyboardEventArgs e, Guid id)
@@ -443,6 +465,7 @@
 
     private async Task SubmitTicket()
     {
+        if (IsSubmitting) return;
         FormMessage = "";
 
         if (string.IsNullOrWhiteSpace(Subject) ||
@@ -466,14 +489,14 @@
                 Content = Description.Trim()
             };
 
-            var response = await client.PostAsJsonAsync("support-requests", request);
+            using var response = await SendTicketAsync(client, request);
 
             if (response.IsSuccessStatusCode)
             {
                 Subject = "";
                 Category = "";
                 Description = "";
-                SelectedFileName = "";
+                ClearAttachment();
 
                 await LoadTickets();
 
@@ -641,6 +664,22 @@
         public DateTime? LastReplyAt { get; set; }
     }
 
+    private async Task<HttpResponseMessage> SendTicketAsync(HttpClient client, CreateSupportRequestDto request)
+    {
+        if (attachment is null)
+            return await client.PostAsJsonAsync("support-requests", request);
+
+        using var form = new MultipartFormDataContent();
+        form.Add(new StringContent(request.Title), "Title");
+        form.Add(new StringContent(request.Category), "Category");
+        form.Add(new StringContent(request.Content), "Content");
+        await using var stream = attachment.OpenReadStream(MaxAttachmentBytes);
+        using var buffer = new MemoryStream();
+        await stream.CopyToAsync(buffer);
+        form.Add(new ByteArrayContent(buffer.ToArray()), "image", "anh-ho-tro");
+        return await client.PostAsync("support-requests/with-attachment", form);
+    }
+
     private class SupportDetailDto
     {
         public Guid Id { get; set; }
@@ -650,6 +689,7 @@
         public string Content { get; set; } = "";
         public string Status { get; set; } = "";
         public DateTime CreatedAt { get; set; }
+        public bool HasAttachment { get; set; }
         public List<SupportReplyDto> Replies { get; set; } = new();
     }
 

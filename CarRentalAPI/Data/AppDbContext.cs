@@ -23,6 +23,7 @@ public class AppDbContext : DbContext
     public DbSet<CarHandoverRecord> CarHandoverRecords => Set<CarHandoverRecord>();
     public DbSet<Review> Reviews => Set<Review>();
     public DbSet<TestDriveBooking> TestDriveBookings => Set<TestDriveBooking>();
+    public DbSet<SupportAttachment> SupportAttachments => Set<SupportAttachment>();
     public DbSet<SupportRequest> SupportRequests => Set<SupportRequest>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<Report> Reports => Set<Report>();
@@ -73,6 +74,9 @@ public class AppDbContext : DbContext
             .HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<TestDriveBooking>().HasOne<Car>().WithMany()
             .HasForeignKey(x => x.CarId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<SupportAttachment>().HasKey(a => a.SupportRequestId);
+        modelBuilder.Entity<SupportAttachment>().HasOne<SupportRequest>().WithOne()
+            .HasForeignKey<SupportAttachment>(a => a.SupportRequestId);
         modelBuilder.Entity<SupportRequest>().HasOne<User>().WithMany()
             .HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<SupportRequest>().HasOne<User>().WithMany()
@@ -99,6 +103,7 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<Review>().ToTable(t => t.HasCheckConstraint("CK_Review_Rating", "\"Rating\" BETWEEN 1 AND 5"));
         modelBuilder.Entity<Payment>().Property(x => x.Amount).HasPrecision(18, 2);
         modelBuilder.Entity<Refund>().Property(x => x.Amount).HasPrecision(18, 2);
+        modelBuilder.Entity<Refund>().HasIndex(x => x.Reference).IsUnique();
         modelBuilder.Entity<Contract>().Property(x => x.DepositAmount).HasPrecision(18, 2);
         modelBuilder.Entity<RentalExtension>().Property(x => x.ExtraAmount).HasPrecision(18, 2);
         modelBuilder.Entity<BookingDetail>().Property(x => x.UnitPrice).HasPrecision(18, 2);

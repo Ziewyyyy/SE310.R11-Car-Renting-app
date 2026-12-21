@@ -71,7 +71,7 @@ public class NotificationsController : ControllerBase
     }
 
     // Admin sends to one user, or broadcasts to all customers when UserId is null.
-    [Authorize(Roles = UserRoles.Admin)]
+    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
     [HttpPost]
     public async Task<IActionResult> Create(CreateNotificationDto dto)
     {
@@ -79,7 +79,16 @@ public class NotificationsController : ControllerBase
         if (dto.Title.Length > 160 || dto.Content.Length > 4000) return BadRequest(new { message = "Nội dung quá dài." });
         var type = dto.Type?.Trim().ToLowerInvariant() ?? "general";
         if (type is not ("booking" or "payment" or "warning" or "maintenance" or "support" or "general")) return BadRequest(new { message = "Loại thông báo không hợp lệ." });
-        var ids = dto.UserId is Guid target ? await _db.Users.Where(x => x.Id == target).Select(x => x.Id).ToListAsync() : await _db.Users.Where(x => x.Role == UserRoles.Customer).Select(x => x.Id).ToListAsync();
+        var isAdmin = User.IsInRole(UserRoles.Admin);
+        if (!isAdmin && dto.UserId is null)
+            return Forbid();
+
+        var ids = await _db.Users
+            .Where(user => dto.UserId.HasValue
+                ? user.Id == dto.UserId.Value && (isAdmin || user.Role == UserRoles.Customer)
+                : user.Role == UserRoles.Customer)
+            .Select(user => user.Id)
+            .ToListAsync();
         if (ids.Count == 0) return NotFound(new { message = "Không tìm thấy người nhận." });
         var now = DateTime.UtcNow;
         _db.Notifications.AddRange(ids.Select(id => new Notification { UserId = id, Type = type, Content = dto.Title.Trim() + "\n" + dto.Content.Trim(), CreatedAt = now }));

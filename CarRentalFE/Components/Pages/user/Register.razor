@@ -83,6 +83,14 @@
                     </div>
 
                     <div class="user-login-field">
+                        <label for="register-birth">Ngày sinh</label>
+                        <InputDate id="register-birth" class="user-login-input" @bind-Value="model.BirthDate" />
+                    </div>
+                    <div class="user-login-field">
+                        <label for="register-address">Địa chỉ</label>
+                        <InputText id="register-address" class="user-login-input" maxlength="255" @bind-Value="model.Address" />
+                    </div>
+                    <div class="user-login-field">
                         <label>Mật khẩu</label>
                         <InputText class="user-login-input" type="password" @bind-Value="model.Password"
                             autocomplete="new-password" placeholder="Tối thiểu 8 ký tự" />
@@ -135,7 +143,9 @@
                 FullName = model.FullName,
                 Email = model.Email,
                 Phone = model.Phone,
-                Password = model.Password
+                Password = model.Password,
+                BirthDate = model.BirthDate?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                Address = model.Address
             };
 
             var result = await AuthService.RegisterAsync(request);
@@ -213,6 +223,9 @@
 
         [Required(ErrorMessage = "Vui lòng nhập số điện thoại.")]
         public string Phone { get; set; } = "";
+
+        public DateTime? BirthDate { get; set; }
+        public string? Address { get; set; }
 
         [Required(ErrorMessage = "Vui lòng nhập mật khẩu.")]
         [MinLength(8, ErrorMessage = "Mật khẩu tối thiểu 8 ký tự.")]

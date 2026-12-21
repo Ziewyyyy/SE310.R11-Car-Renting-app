@@ -66,11 +66,25 @@ public sealed class AuthService : IAuthService
                 "Email is already registered. If you haven't confirmed it, request a new confirmation email.");
         }
 
+        DateTime? birthDate = null;
+        if (!string.IsNullOrWhiteSpace(request.BirthDate))
+        {
+            if (!DateTime.TryParseExact(request.BirthDate, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out var parsed) || parsed.Date > DateTime.Today || parsed.Year < 1900)
+                return new AuthResult((int)HttpStatusCode.BadRequest, "Ngày sinh không hợp lệ.");
+            birthDate = parsed.Date;
+        }
+        var address = request.Address?.Trim();
+        if (address?.Length > 255)
+            return new AuthResult((int)HttpStatusCode.BadRequest, "Địa chỉ tối đa 255 ký tự.");
+
         var user = new User
         {
             FullName = request.FullName.Trim(),
             Email = email,
             Phone = request.Phone?.Trim() ?? "",
+            Address = string.IsNullOrEmpty(address) ? null : address,
+            DateOfBirth = birthDate,
             Role = "Customer",
             EmailConfirmed = false
         };
@@ -160,6 +174,7 @@ public sealed class AuthService : IAuthService
 
         var user = await _repository.FindUserByEmailAsync(email);
         if (user is null ||
+            user.IsDisabled ||
             string.IsNullOrEmpty(user.PasswordHash) ||
             _passwordHasher.VerifyHashedPassword(user, user.PasswordHash, request.Password) ==
             PasswordVerificationResult.Failed)
@@ -210,6 +225,9 @@ public sealed class AuthService : IAuthService
 
         var email = payload.Email.Trim().ToLowerInvariant();
         var user = await _repository.FindUserByEmailAsync(email);
+
+        if (user?.IsDisabled == true)
+            return new AuthResult((int)HttpStatusCode.Unauthorized, "Tài khoản không khả dụng.");
 
         if (user is null)
         {
@@ -262,9 +280,9 @@ public sealed class AuthService : IAuthService
         }
 
         var user = await _repository.FindUserByIdAsync(storedToken.UserId);
-        if (user is null)
+        if (user is null || user.IsDisabled || storedToken.SessionVersion != user.SessionVersion)
         {
-            return new AuthResult((int)HttpStatusCode.Unauthorized, "User no longer exists.");
+            return new AuthResult((int)HttpStatusCode.Unauthorized, "Phiên đăng nhập không còn hiệu lực.");
         }
 
         storedToken.RevokedAt = DateTime.UtcNow;
@@ -356,6 +374,7 @@ public sealed class AuthService : IAuthService
         {
             UserId = user.Id,
             TokenHash = _tokenService.HashRefreshToken(refreshToken),
+            SessionVersion = user.SessionVersion,
             ExpiresAt = _tokenService.GetRefreshTokenExpiry()
         });
         await _repository.SaveChangesAsync();

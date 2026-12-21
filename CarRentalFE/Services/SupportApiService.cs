@@ -21,7 +21,7 @@ public record SupportTicketDetail(
     DateTime CreatedAt, Guid? StaffId, string? StaffName,
     Guid CustomerId, string CustomerName, string CustomerEmail, string CustomerPhone,
     SupportBookingInfo? LatestBooking,
-    int TotalOrders, int PreviousTickets, List<SupportReplyItem> Replies);
+    int TotalOrders, int PreviousTickets, List<SupportReplyItem> Replies, bool HasAttachment = false);
 
 public record AssigneeItem(Guid Id, string FullName);
 

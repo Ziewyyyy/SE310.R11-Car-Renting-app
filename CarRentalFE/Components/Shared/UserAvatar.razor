@@ -1,0 +1,44 @@
+@using CarRentalFE.Services
+@inject UserAvatarService AvatarService
+@implements IDisposable
+
+<span class="@CssClass">
+    @if (image is not null)
+    {
+        <img src="@image" alt="@Alt" class="account-avatar-image" />
+    }
+    else
+    {
+        @Initials
+    }
+</span>
+
+@code {
+    [Parameter, EditorRequired] public string Initials { get; set; } = "";
+    [Parameter] public string CssClass { get; set; } = "avatar";
+    [Parameter] public string Alt { get; set; } = "";
+
+    private string? image;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        AvatarService.Changed += OnAvatarChanged;
+        var loadedImage = await AvatarService.GetImageAsync();
+        if (image is null && loadedImage is not null)
+        {
+            image = loadedImage;
+            StateHasChanged();
+        }
+    }
+
+    private void OnAvatarChanged(string updatedImage)
+    {
+        image = updatedImage;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose() => AvatarService.Changed -= OnAvatarChanged;
+}

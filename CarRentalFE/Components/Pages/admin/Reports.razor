@@ -1,0 +1,153 @@
+@page "/admin/reports"
+@layout AdminLayout
+@using CarRentalFE.Services
+@inject AuthService Auth
+@inject IJSRuntime JS
+
+<PageTitle>Báo cáo vận hành | RENTO</PageTitle>
+
+<h1>Báo cáo vận hành</h1>
+<form @onsubmit="PreviewAsync" @onsubmit:preventDefault>
+    <div class="d-flex gap-3 flex-wrap align-items-end">
+        <label>Từ ngày <input class="form-control" type="date" @bind="from" /></label>
+        <label>Đến ngày <input class="form-control" type="date" @bind="to" /></label>
+        <button class="btn btn-info" type="submit" disabled="@busy">Xem báo cáo</button>
+        <button class="btn btn-outline-light" type="button" disabled="@busy" @onclick="SaveAsync">Lưu báo cáo</button>
+    </div>
+</form>
+@if (message is not null)
+{
+    <p role="status" class="mt-3">@message</p>
+}
+@if (report is not null)
+{
+    <section class="my-4">
+        <h2 class="h5">Tổng tiền đã thu @report.TotalRevenue.ToString("N0") đ</h2>
+        <p>@report.From.ToString("dd/MM/yyyy") – @report.To.ToString("dd/MM/yyyy")</p>
+        <div class="row gy-3">
+            <div class="col-md-4">
+                <h3 class="h6">Tiền thu theo tháng</h3>
+                <ul>
+                    @foreach (var month in report.RevenueByMonth)
+                    {
+                        <li>@month.Month · @month.Revenue.ToString("N0") đ</li>
+                    }
+                </ul>
+            </div>
+            <div class="col-md-4">
+                <h3 class="h6">Đơn theo trạng thái</h3>
+                <ul>
+                    @foreach (var row in report.BookingsByStatus)
+                    {
+                        <li>@BookingFormat.StatusText(row.Status) · @row.Count</li>
+                    }
+                </ul>
+            </div>
+            <div class="col-md-4">
+                <h3 class="h6">Xe được thuê nhiều</h3>
+                <ul>
+                    @foreach (var car in report.TopCars)
+                    {
+                        <li>@car.Name · @car.Bookings đơn</li>
+                    }
+                </ul>
+            </div>
+        </div>
+    </section>
+}
+<h2 class="h5 mt-4">Báo cáo đã lưu</h2>
+@if (saved.Count == 0)
+{
+    <p>Chưa có báo cáo đã lưu.</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-dark align-middle">
+            <thead><tr><th>Ngày lập</th><th>Người lập</th><th>Thao tác</th></tr></thead>
+            <tbody>
+                @foreach (var item in saved)
+                {
+                    <tr @key="item.Id">
+                        <td>@BookingFormat.DateTimeText(item.CreatedAt)</td>
+                        <td>@item.Creator</td>
+                        <td>
+                            <button class="btn btn-sm btn-outline-light" type="button" disabled="@busy"
+                                @onclick="() => ViewSavedAsync(item.Id)">Xem</button>
+                            @if (IsOperationsAdmin)
+                            {
+                                <button class="btn btn-sm btn-outline-light" type="button" disabled="@busy"
+                                    @onclick="() => ExportAsync(item.Id)">Tải JSON</button>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    [CascadingParameter(Name = "IsOperationsAdmin")] private bool IsOperationsAdmin { get; set; }
+    private DateTime from = DateTime.UtcNow.Date.AddMonths(-1);
+    private DateTime to = DateTime.UtcNow.Date;
+    private DateTime FromUtc => DateTime.SpecifyKind(from.Date, DateTimeKind.Utc);
+    private DateTime ToUtc => DateTime.SpecifyKind(to.Date.AddDays(1).AddTicks(-1), DateTimeKind.Utc);
+    private bool busy;
+    private string? message;
+    private ReportData? report;
+    private List<SavedReport> saved = [];
+
+    private sealed record SavedReport(Guid Id, DateTime CreatedAt, string? Creator);
+    private sealed record RevenueRow(string Month, decimal Revenue);
+    private sealed record StatusRow(string Status, int Count);
+    private sealed record CarRow(string Name, int Bookings);
+    private sealed record ReportData(DateTime From, DateTime To, decimal TotalRevenue,
+        List<RevenueRow> RevenueByMonth, List<StatusRow> BookingsByStatus, List<CarRow> TopCars);
+    private sealed record SavedResult(Guid Id);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        await RunAsync(async client => saved = await client.GetFromJsonAsync<List<SavedReport>>("admin/reports/saved") ?? []);
+        StateHasChanged();
+    }
+
+    private Task PreviewAsync() => RunAsync(async client =>
+    {
+        var query = $"admin/reports?from={Uri.EscapeDataString(FromUtc.ToString("O"))}&to={Uri.EscapeDataString(ToUtc.ToString("O"))}";
+        report = await client.GetFromJsonAsync<ReportData>(query);
+    });
+
+    private Task SaveAsync() => RunAsync(async client =>
+    {
+        using var response = await client.PostAsJsonAsync("admin/reports", new { From = FromUtc, To = ToUtc });
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<SavedResult>();
+        saved = await client.GetFromJsonAsync<List<SavedReport>>("admin/reports/saved") ?? [];
+        if (result is not null)
+            report = await client.GetFromJsonAsync<ReportData>($"admin/reports/saved/{result.Id}");
+        message = "Đã lưu báo cáo.";
+    });
+
+    private Task ViewSavedAsync(Guid id) => RunAsync(async client =>
+        report = await client.GetFromJsonAsync<ReportData>($"admin/reports/saved/{id}"));
+
+    private Task ExportAsync(Guid id) => RunAsync(async client =>
+    {
+        await using var stream = await client.GetStreamAsync($"admin/reports/saved/{id}/export");
+        using var reference = new DotNetStreamReference(stream);
+        await JS.InvokeVoidAsync("downloadRentoFile", $"rento-report-{id}.json", reference, "application/json");
+    });
+
+    private async Task RunAsync(Func<HttpClient, Task> action)
+    {
+        if (busy) return;
+        busy = true;
+        message = null;
+        try { await action(await Auth.GetAuthorizedClientAsync()); }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException or JSException)
+        { message = "Không thể xử lý báo cáo. Kiểm tra ngày, quyền truy cập hoặc kết nối rồi thử lại."; }
+        finally { busy = false; }
+    }
+}

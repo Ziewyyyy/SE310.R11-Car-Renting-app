@@ -10,7 +10,7 @@ namespace CarRentalAPI.Controllers;
 
 public record BookingCreateDto(Guid CarId, DateTime PickupDate, DateTime ReturnDate);
 public record BookingStatusDto(string Status);
-public record ReturnCarDto(int Mileage, string? ConditionNotes, DateTime? ActualReturnDate);
+public record ReturnCarDto(int Mileage, string? ConditionNotes, DateTime? ActualReturnDate, string CarStatus = "Available");
 
 [ApiController]
 [Route("bookings")]
@@ -33,15 +33,16 @@ public class BookingsController : ControllerBase
         if (to <= from) return BadRequest(new { message = "Ngày trả xe phải sau ngày nhận xe." });
         if (from.Date < DateTime.UtcNow.Date) return BadRequest(new { message = "Ngày nhận xe không thể ở quá khứ." });
 
+        await using var tx = await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         var car = await _db.Cars.FirstOrDefaultAsync(c => c.Id == dto.CarId);
         if (car == null) return NotFound(new { message = "Không tìm thấy xe." });
         if (car.Status != "Available") return Conflict(new { message = "Xe hiện không sẵn sàng cho thuê." });
 
-        await using var tx = await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         var overlap = await _db.Bookings.AnyAsync(b => b.CarId == dto.CarId &&
             (b.Status == "Pending" || b.Status == "Confirmed" || b.Status == "Active" || b.Status == "InProgress" || b.Status == "ReturnRequested") &&
             b.PickupDate < to && b.ReturnDate > from);
-        if (overlap) return Conflict(new { message = "Xe đã có người đặt trong khoảng thời gian này." });
+        if (overlap || await BookingSchedule.HasTestDriveAsync(_db, car.Id, from, to))
+            return Conflict(new { message = "Xe đã có lịch thuê hoặc lái thử trong khoảng thời gian này." });
 
         var days = Math.Max(1, (int)Math.Ceiling((to - from).TotalDays));
         var booking = new Booking
@@ -55,8 +56,15 @@ public class BookingsController : ControllerBase
         };
         _db.Bookings.Add(booking);
         _db.Notifications.Add(new Notification { UserId = booking.CustomerId, Type = "booking", Content = "Đã tiếp nhận đơn thuê\nĐơn thuê của bạn đã được ghi nhận và đang chờ xác nhận." });
-        await _db.SaveChangesAsync();
-        await tx.CommitAsync();
+        try
+        {
+            await _db.SaveChangesAsync();
+            await tx.CommitAsync();
+        }
+        catch (Exception ex) when (BookingSchedule.IsSerializationFailure(ex))
+        {
+            return Conflict(new { message = "Lịch xe vừa thay đổi. Vui lòng chọn lại thời gian." });
+        }
 
         return Created($"/bookings/{booking.Id}", new { booking.Id, booking.TotalAmount, booking.Status });
     }
@@ -110,7 +118,8 @@ public class BookingsController : ControllerBase
         if (dto.Status is not ("Confirmed" or "Cancelled"))
             return BadRequest(new { message = "Trạng thái chỉ được là Confirmed hoặc Cancelled." });
 
-        var booking = await _db.Bookings.Include(b => b.Car).FirstOrDefaultAsync(b => b.Id == id);
+        await using var statusTransaction = await _db.Database.BeginTransactionAsync();
+        var booking = await _db.Bookings.AsNoTracking().FirstOrDefaultAsync(b => b.Id == id);
         if (booking == null) return NotFound(new { message = "Không tìm thấy đơn thuê." });
         if (booking.Status != "Pending")
             return Conflict(new { message = "Chỉ đơn đang Chờ xác nhận mới được xử lý." });
@@ -123,11 +132,38 @@ public class BookingsController : ControllerBase
             if (overlap) return Conflict(new { message = "Xe đã được xác nhận cho đơn khác trong khoảng thời gian này." });
         }
 
-        booking.Status = dto.Status;
+        var changed = await _db.Bookings.Where(b => b.Id == id && b.Status == "Pending")
+            .ExecuteUpdateAsync(setters => setters.SetProperty(b => b.Status, dto.Status));
+        if (changed == 0)
+            return Conflict(new { message = "Trạng thái đơn vừa thay đổi. Vui lòng tải lại." });
         _db.Notifications.Add(new Notification { UserId = booking.CustomerId, Type = "booking", Content = dto.Status == "Confirmed" ? "Đơn thuê đã được xác nhận\nĐơn thuê của bạn đã được xác nhận." : "Đơn thuê bị từ chối\nĐơn thuê của bạn đã bị từ chối." });
         await _db.SaveChangesAsync();
 
-        return Ok(new { booking.Id, booking.Status, message = dto.Status == "Confirmed" ? "Đã xác nhận đơn thuê." : "Đã từ chối đơn thuê." });
+        await statusTransaction.CommitAsync();
+        return Ok(new { booking.Id, Status = dto.Status, message = dto.Status == "Confirmed" ? "Đã xác nhận đơn thuê." : "Đã từ chối đơn thuê." });
+    }
+
+    [Authorize(Roles = UserRoles.Customer)]
+    [HttpPost("{id:guid}/cancel")]
+    public async Task<IActionResult> CancelOwnBooking(Guid id)
+    {
+        if (GetCurrentUserId() is not Guid userId) return Unauthorized();
+
+        await using var transaction = await _db.Database.BeginTransactionAsync();
+        var ownedBooking = _db.Bookings.Where(b => b.Id == id && b.CustomerId == userId);
+        var changed = await ownedBooking
+            .Where(b => b.Status == "Pending" && !_db.Payments.Any(p => p.BookingId == id))
+            .ExecuteUpdateAsync(setters => setters.SetProperty(b => b.Status, "Cancelled"));
+        if (changed == 0)
+        {
+            if (!await ownedBooking.AnyAsync()) return NotFound();
+            return Conflict(new { message = "Chỉ có thể tự hủy đơn đang chờ xác nhận và chưa phát sinh thanh toán." });
+        }
+
+        _publisher.Add(userId, "booking", "Đã hủy đơn thuê", $"Bạn đã hủy đơn thuê {id}.");
+        await _db.SaveChangesAsync();
+        await transaction.CommitAsync();
+        return NoContent();
     }
 
     // Khách hàng gửi yêu cầu trả xe; chỉ thay đổi trạng thái, không tự hoàn tất hợp đồng.
@@ -161,6 +197,8 @@ public class BookingsController : ControllerBase
     [HttpPost("{id:guid}/return")]
     public async Task<IActionResult> ReturnCar(Guid id, ReturnCarDto dto)
     {
+        if (dto.CarStatus is not ("Available" or "Maintenance" or "Damaged"))
+            return BadRequest(new { message = "Tình trạng xe sau trả không hợp lệ." });
         if (dto.Mileage < 0) return BadRequest(new { message = "Số km không hợp lệ." });
         if (dto.ConditionNotes?.Length > 2000) return BadRequest(new { message = "Ghi chú tối đa 2000 ký tự." });
         var returnedAt = dto.ActualReturnDate.HasValue ? Common.Utc(dto.ActualReturnDate.Value) : DateTime.UtcNow;
@@ -193,7 +231,7 @@ public class BookingsController : ControllerBase
         // Không giải phóng xe nếu còn một lượt thuê khác đang diễn ra.
         var otherActive = await _db.Bookings.AnyAsync(b => b.Id != id && b.CarId == booking.CarId &&
             (b.Status == "Active" || b.Status == "InProgress" || b.Status == "ReturnRequested"));
-        if (!otherActive) booking.Car.Status = "Available";
+        if (!otherActive) booking.Car.Status = dto.CarStatus;
         _publisher.Add(booking.CustomerId, "booking", "Đã hoàn tất trả xe", $"Đơn {booking.Id} và hợp đồng đã hoàn tất. Việc quyết toán phí/hoàn cọc được xử lý riêng.");
         await _db.SaveChangesAsync();
         await tx.CommitAsync();

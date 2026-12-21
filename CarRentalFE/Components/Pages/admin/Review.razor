@@ -46,6 +46,18 @@
                     @if (review.Status == "Pending") { <button class="review-action-button approve-action" @onclick="() => ApproveAsync(review)">✓ Duyệt</button> }
                     @if (review.Status != "Hidden") { <button class="review-action-button" @onclick="() => HideAsync(review)">Ẩn</button> }
                     else { <button class="review-action-button" @onclick="() => ApproveAsync(review)">Hiện</button> }
+                    @if (IsOperationsAdmin)
+                    {
+                        @if (DeleteId == review.Id)
+                        {
+                            <button class="review-action-button" disabled="@Deleting" @onclick="() => DeleteAsync(review.Id)">Xác nhận xóa</button>
+                            <button class="review-action-button" disabled="@Deleting" @onclick="() => DeleteId = null">Giữ đánh giá</button>
+                        }
+                        else
+                        {
+                            <button class="review-action-button" @onclick="() => DeleteId = review.Id">Xóa</button>
+                        }
+                    }
                 </div></div>
                 @if (ReplyId == review.Id)
                 {
@@ -59,6 +71,25 @@
     </div>
 </div>
 @code {
+    [CascadingParameter(Name = "IsOperationsAdmin")] private bool IsOperationsAdmin { get; set; }
+    private Guid? DeleteId;
+    private bool Deleting;
+
+    private async Task DeleteAsync(Guid id)
+    {
+        if (Deleting) return;
+        Deleting = true;
+        try
+        {
+            await ReviewApi.DeleteAsync(id);
+            DeleteId = null;
+            await ReloadAsync();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException)
+        { Error = "Không xóa được đánh giá."; }
+        finally { Deleting = false; }
+    }
+
     private List<ReviewDto> Reviews = new();
     private bool Loading;
     private string Error = "";

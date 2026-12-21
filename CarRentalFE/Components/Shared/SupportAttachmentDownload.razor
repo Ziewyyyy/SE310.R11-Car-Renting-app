@@ -1,0 +1,33 @@
+@using CarRentalFE.Services
+@inject AuthService Auth
+@inject IJSRuntime JS
+
+<button class="btn btn-sm btn-outline-info" type="button" disabled="@busy" @onclick="DownloadAsync">Tải ảnh đính kèm</button>
+@if (failed) { <small role="status">Không tải được ảnh đính kèm.</small> }
+
+@code {
+    [Parameter, EditorRequired] public Guid TicketId { get; set; }
+    private bool busy;
+    private bool failed;
+
+    private async Task DownloadAsync()
+    {
+        if (busy) return;
+        busy = true;
+        failed = false;
+        try
+        {
+            var client = await Auth.GetAuthorizedClientAsync();
+            using var response = await client.GetAsync($"support-requests/{TicketId}/attachment");
+            response.EnsureSuccessStatusCode();
+            var mediaType = response.Content.Headers.ContentType?.MediaType ?? "application/octet-stream";
+            var name = mediaType == "image/png" ? "anh-ho-tro.png" : "anh-ho-tro.jpg";
+            await using var stream = await response.Content.ReadAsStreamAsync();
+            using var reference = new DotNetStreamReference(stream);
+            await JS.InvokeVoidAsync("downloadRentoFile", name, reference, mediaType);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException or JSException)
+        { failed = true; }
+        finally { busy = false; }
+    }
+}

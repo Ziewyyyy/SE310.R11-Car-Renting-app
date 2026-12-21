@@ -118,6 +118,12 @@
                     </div>
 
                     <div class="return-field return-notes-field">
+                        <label for="returned-car-status">Tình trạng xe sau khi trả</label>
+                        <select id="returned-car-status" class="form-select mb-3" @bind="returnedCarStatus">
+                            <option value="Available">Sẵn sàng</option>
+                            <option value="Maintenance">Bảo trì</option>
+                            <option value="Damaged">Hư hỏng</option>
+                        </select>
                         <label>Ghi chú hư hỏng</label>
                         <textarea rows="3" placeholder="Mô tả chi tiết vị trí và mức độ hư hỏng nếu có..."
                         @bind="damageNote"></textarea>
@@ -301,6 +307,7 @@
     private ContractListItem? selectedContract => contracts.FirstOrDefault(c => c.BookingId == selectedBookingId);
     private AdminBookingItem? selectedBooking => activeBookings.FirstOrDefault(b => b.Id == selectedBookingId);
     private string batteryLevel = "100%";
+    private string returnedCarStatus = "Available";
     private string damageNote = "";
     private string settlementMessage = "";
 
@@ -384,6 +391,7 @@
         selectedBookingId = bookingId;
         currentKm = 0;
         damageNote = "";
+        returnedCarStatus = "Available";
         settlementMessage = "";
         activeTab = "inspection";
     }
@@ -435,7 +443,7 @@
         returning = true;
         try
         {
-            var result = await Api.ReturnCarAsync(selectedBookingId.Value, currentKm, damageNote);
+            var result = await Api.ReturnCarAsync(selectedBookingId.Value, currentKm, damageNote, returnedCarStatus);
             if (!result.Ok) { settlementMessage = result.Error ?? "Không thể ghi nhận trả xe."; return; }
             await LoadContractsAsync();
             activeTab = "contract";

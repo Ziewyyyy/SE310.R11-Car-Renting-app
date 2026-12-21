@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace CarRentalAPI.Controllers;
 
 public record CreateReviewRequest(Guid BookingId, int Rating, string Content);
+public record EditReviewRequest(int Rating, string Content);
 public record ReplyReviewRequest(string Content);
 public record ReviewStatusRequest(string Status);
 
@@ -74,6 +75,38 @@ public class ReviewsController : ControllerBase
         return Created($"/reviews/{review.Id}", new { review.Id, review.Status });
     }
 
+    [HttpPut("{id:guid}")]
+    [Authorize(Roles = UserRoles.Customer)]
+    public async Task<IActionResult> Edit(Guid id, EditReviewRequest input)
+    {
+        if (CurrentUserId is not Guid userId) return Unauthorized();
+        var content = input.Content?.Trim() ?? "";
+        if (input.Rating is < 1 or > 5 || content.Length is < 10 or > 2000)
+            return BadRequest(new { message = "Chọn từ 1 đến 5 sao và nhập nhận xét từ 10 đến 2000 ký tự." });
+
+        var updated = await _db.Reviews.Where(r => r.Id == id && r.CustomerId == userId &&
+                r.Status != "Hidden" &&
+                _db.Bookings.Any(b => b.Id == r.BookingId && b.CustomerId == userId && b.Status == "Completed"))
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(r => r.Rating, input.Rating)
+                .SetProperty(r => r.Content, content)
+                .SetProperty(r => r.Status, "Pending")
+                .SetProperty(r => r.AdminReply, "")
+                .SetProperty(r => r.RepliedAt, (DateTime?)null));
+        return updated == 0 ? NotFound(new { message = "Không tìm thấy đánh giá có thể sửa." }) : NoContent();
+    }
+
+    [HttpDelete("{id:guid}")]
+    [Authorize(Roles = UserRoles.Customer + "," + UserRoles.Admin)]
+    public async Task<IActionResult> Delete(Guid id)
+    {
+        if (CurrentUserId is not Guid userId) return Unauthorized();
+        var isAdmin = User.IsInRole(UserRoles.Admin);
+        var deleted = await _db.Reviews.Where(r => r.Id == id && (isAdmin || r.CustomerId == userId))
+            .ExecuteDeleteAsync();
+        return deleted == 0 ? NotFound() : NoContent();
+    }
+
     [HttpGet("admin")]
     [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
     public async Task<IActionResult> All()
@@ -102,7 +135,7 @@ public class ReviewsController : ControllerBase
     }
 
     [HttpPut("{id:guid}/status")]
-    [Authorize(Roles = UserRoles.Admin)]
+    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
     public async Task<IActionResult> ChangeStatus(Guid id, ReviewStatusRequest input)
     {
         if (input.Status is not ("Pending" or "Approved" or "Hidden"))

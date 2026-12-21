@@ -59,6 +59,7 @@
                     <option value="Available">Sẵn sàng</option>
                     <option value="Rented">Đang thuê</option>
                     <option value="Maintenance">Bảo trì</option>
+                    <option value="Damaged">Hư hỏng</option>
                     <option value="Inactive">Ngừng hoạt động</option>
                 </select>
             </div>
@@ -94,13 +95,14 @@
                                                 <option value="Available">Sẵn sàng</option>
                                                 <option value="Rented">Đang thuê</option>
                                                 <option value="Maintenance">Bảo trì</option>
+                    <option value="Damaged">Hư hỏng</option>
                                                 <option value="Inactive">Ngừng hoạt động</option>
                                             </select>
                                         </span>
                                     </td>
                                     <td>
                                         <button class="veh-link" @onclick="() => OpenEdit(c)">✎ Sửa</button>
-                                        @if (c.Status != "Inactive")
+                                        @if (IsOperationsAdmin && c.Status != "Inactive")
                                         {
                                             <button class="veh-link danger" @onclick="() => ConfirmCar = c">Ngừng</button>
                                         }
@@ -201,12 +203,14 @@
                     <label>Số chỗ *<input type="number" @bind="Form.Seats" /></label>
                     <label>Màu xe<input @bind="Form.Color" placeholder="VD: Trắng" /></label>
                     <label>Số km đã đi<input type="number" @bind="Form.Mileage" /></label>
+                    <label><input type="checkbox" @bind="Form.AllowsTestDrive" /> Cho phép đặt lịch lái thử</label>
                     <label>Giá thuê mỗi ngày (₫) *<input type="number" step="10000" @bind="Form.PricePerDay" /></label>
                     <label>Tình trạng
                         <select @bind="Form.Status">
                             <option value="Available">Sẵn sàng</option>
                             <option value="Rented">Đang thuê</option>
                             <option value="Maintenance">Bảo trì</option>
+                    <option value="Damaged">Hư hỏng</option>
                             <option value="Inactive">Ngừng hoạt động</option>
                         </select>
                     </label>
@@ -278,6 +282,7 @@
 }
 
 @code {
+    [CascadingParameter(Name = "IsOperationsAdmin")] private bool IsOperationsAdmin { get; set; }
     private static readonly CultureInfo Vi = new("vi-VN");
     private const int PageSize = 10;
 
@@ -390,7 +395,7 @@
         Form = new CarSaveRequest
         {
             Name = d.Car.Name, LicensePlate = d.Car.LicensePlate, ManufactureYear = d.Car.ManufactureYear,
-            PricePerDay = d.Car.PricePerDay, Color = d.Car.Color, Seats = d.Car.Seats, Mileage = d.Car.Mileage,
+            AllowsTestDrive = d.Car.AllowsTestDrive, PricePerDay = d.Car.PricePerDay, Color = d.Car.Color, Seats = d.Car.Seats, Mileage = d.Car.Mileage,
             Status = d.Car.Status, BrandId = d.Car.Brand.Id, CategoryId = d.Car.Category.Id
         };
         Form.Images = d.Images;

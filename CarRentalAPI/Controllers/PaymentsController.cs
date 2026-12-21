@@ -12,6 +12,7 @@ using Microsoft.EntityFrameworkCore;
 namespace CarRentalAPI.Controllers;
 
 public record PaymentCreateDto(Guid BookingId, string Method, bool PayFull);
+public record RecordRefundDto(decimal Amount, string Reference, string Reason);
 
 [ApiController]
 [Route("payments")]
@@ -34,7 +35,9 @@ public class PaymentsController : ControllerBase
                 select new
                 {
                     p.Id, p.ContractId, p.BookingId, p.Amount, p.PaidAt, p.Method, p.Status, p.TransactionCode,
-                    CustomerName = b.Customer.FullName
+                    CustomerName = b.Customer.FullName, BookingStatus = b.Status,
+                    RefundedAmount = _db.Refunds.Where(r => r.PaymentId == p.Id && r.Status == "Success")
+                        .Sum(r => (decimal?)r.Amount) ?? 0m
                 };
         return Ok(await q.ToListAsync());
     }
@@ -52,9 +55,55 @@ public class PaymentsController : ControllerBase
                 select new
                 {
                     p.Id, p.ContractId, p.BookingId, p.Amount, p.PaidAt, p.Method, p.Status, p.TransactionCode,
-                    CarName = b.Car.Name
+                    CarName = b.Car.Name,
+                    RefundedAmount = _db.Refunds.Where(r => r.PaymentId == p.Id && r.Status == "Success")
+                        .Sum(r => (decimal?)r.Amount) ?? 0m
                 };
         return Ok(await q.ToListAsync());
+    }
+
+    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
+    [HttpPost("{id:guid}/refunds")]
+    public async Task<IActionResult> RecordRefund(Guid id, RecordRefundDto input)
+    {
+        if (GetCurrentUserId() is not Guid actor) return Unauthorized();
+        var reference = input.Reference.Trim().ToUpperInvariant();
+        var reason = input.Reason.Trim();
+        if (input.Amount <= 0 || decimal.Truncate(input.Amount) != input.Amount ||
+            reference.Length is < 3 or > 100 || reason.Length is < 3 or > 500)
+            return BadRequest(new { message = "Nhập số tiền nguyên dương, mã chứng từ và lý do hoàn tiền." });
+
+        await using var transaction = await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        try
+        {
+            var payment = await _db.Payments.AsNoTracking().SingleOrDefaultAsync(p => p.Id == id);
+            if (payment is null) return NotFound();
+            var booking = await _db.Bookings.AsNoTracking().SingleOrDefaultAsync(b => b.Id == payment.BookingId);
+            if (payment.Status != "Success" || booking?.Status is not ("Completed" or "Cancelled"))
+                return Conflict(new { message = "Chỉ ghi hoàn tiền cho giao dịch đã thu của đơn đã kết thúc." });
+
+            var refunded = await _db.Refunds.Where(r => r.PaymentId == id && r.Status == "Success")
+                .SumAsync(r => (decimal?)r.Amount) ?? 0m;
+            if (input.Amount > payment.Amount - refunded)
+                return Conflict(new { message = "Số tiền hoàn vượt phần tiền đã thu còn lại." });
+
+            var refund = new Refund
+            {
+                PaymentId = id, Amount = input.Amount, Reason = reason, Reference = reference, Status = "Success"
+            };
+            _db.Refunds.Add(refund);
+            _db.AuditLogs.Add(new AuditLog { ActorId = actor, Action = "RecordRefund", EntityName = nameof(Refund), EntityId = refund.Id.ToString() });
+            _publisher.Add(booking.CustomerId, "payment", "Đã ghi nhận hoàn tiền",
+                $"Đã ghi nhận hoàn {input.Amount:N0} VND cho đơn {booking.Id}.");
+            await _db.SaveChangesAsync();
+            await transaction.CommitAsync();
+            return Ok(new { refund.Id });
+        }
+        catch (Exception ex) when (BookingSchedule.IsSerializationFailure(ex) ||
+            ex.InnerException is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation })
+        {
+            return Conflict(new { message = "Mã chứng từ đã được ghi nhận hoặc giao dịch vừa thay đổi." });
+        }
     }
 
     // Xác nhận thủ công tiền mặt / chuyển khoản

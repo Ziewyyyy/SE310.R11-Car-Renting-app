@@ -1,0 +1,87 @@
+@page "/admin/rental-extensions"
+@layout AdminLayout
+@using CarRentalFE.Models
+@using CarRentalFE.Services
+@inject RentalWorkflowService Workflow
+
+<PageTitle>Gia hạn thuê xe | RENTO</PageTitle>
+
+<h1>Yêu cầu gia hạn thuê xe</h1>
+@if (message is not null)
+{
+    <p role="status">@message</p>
+}
+@if (loading)
+{
+    <p role="status">Đang tải yêu cầu…</p>
+}
+else if (items.Count == 0)
+{
+    <p>Chưa có yêu cầu gia hạn.</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-dark table-striped align-middle">
+            <thead>
+                <tr><th>Khách hàng</th><th>Xe</th><th>Ngày trả mới</th><th>Chi phí</th><th>Trạng thái</th><th>Thao tác</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var item in items)
+                {
+                    <tr @key="item.Id">
+                        <td>@item.CustomerName</td>
+                        <td>@item.CarName</td>
+                        <td>@BookingFormat.DateTimeText(item.NewReturnDate)</td>
+                        <td>@BookingFormat.Money(item.ExtraAmount)</td>
+                        <td>@item.StatusLabel</td>
+                        <td>
+                            @if (item.Status == "Pending")
+                            {
+                                <button class="btn btn-sm btn-info" disabled="@busy" @onclick="() => ReviewAsync(item.Id, true)">Duyệt</button>
+                                <button class="btn btn-sm btn-outline-light" disabled="@busy" @onclick="() => ReviewAsync(item.Id, false)">Từ chối</button>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private List<RentalExtensionItem> items = [];
+    private string? message;
+    private bool loading = true;
+    private bool busy;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        await LoadAsync();
+        StateHasChanged();
+    }
+
+    private async Task LoadAsync()
+    {
+        try { items = await Workflow.GetExtensionsAsync(); }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException)
+        { message = "Không tải được danh sách yêu cầu."; }
+        finally { loading = false; }
+    }
+
+    private async Task ReviewAsync(Guid id, bool approve)
+    {
+        if (busy) return;
+        busy = true;
+        try
+        {
+            message = await Workflow.ReviewExtensionAsync(id, approve)
+                ?? (approve ? "Đã duyệt yêu cầu." : "Đã từ chối yêu cầu.");
+            await LoadAsync();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException)
+        { message = "Không xử lý được yêu cầu."; }
+        finally { busy = false; }
+    }
+}

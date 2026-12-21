@@ -143,7 +143,8 @@
     private string infoMessage = string.Empty;
 
     private static string GetTarget(string role) =>
-    string.Equals(role, "Admin", StringComparison.OrdinalIgnoreCase)
+    string.Equals(role, "Admin", StringComparison.OrdinalIgnoreCase) ||
+    string.Equals(role, "Staff", StringComparison.OrdinalIgnoreCase)
     ? "/admin/dashboard"
     : "/user/profile";
 

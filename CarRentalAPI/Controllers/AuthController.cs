@@ -26,6 +26,7 @@ public class AuthController : ControllerBase
         return ToActionResult(await _authService.RegisterAsync(request));
     }
 
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("auth")]
     [HttpPost("login")]
     [AllowAnonymous]
     public async Task<IActionResult> Login(LoginRequest request)

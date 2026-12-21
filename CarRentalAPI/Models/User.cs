@@ -23,6 +23,14 @@ public class User
     [System.Text.Json.Serialization.JsonIgnore]
     public string? AvatarContentType { get; set; }
 
+    public bool IsDisabled { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int SessionVersion { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? PasswordResetTokenHash { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DateTime? PasswordResetExpiresAt { get; set; }
+
     public bool EmailConfirmed { get; set; }
     public string? EmailConfirmationTokenHash { get; set; }
     public DateTime? EmailConfirmationExpiresAt { get; set; }

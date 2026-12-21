@@ -30,7 +30,8 @@ public class PasswordRecoveryController(AppDbContext db, IPasswordHasher<User> h
             return StatusCode(503, new { message = "Dịch vụ khôi phục mật khẩu chưa sẵn sàng." });
 
         var email = request.Email.Trim().ToLowerInvariant();
-        var user = await db.Users.FirstOrDefaultAsync(u => u.Email == email && u.EmailConfirmed && !u.IsDisabled);
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Email == email && !u.IsDisabled
+            && (u.Role == UserRoles.Customer || u.EmailConfirmed));
         if (user is not null)
         {
             var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));

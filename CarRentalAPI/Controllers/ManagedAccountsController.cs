@@ -30,7 +30,7 @@ public class ManagedAccountsController(AppDbContext db, IPasswordHasher<User> ha
         return Ok(await db.Users.AsNoTracking()
             .Where(user => search == "" || user.Email.ToLower().Contains(search) || user.FullName.ToLower().Contains(search))
             .OrderBy(user => user.Email)
-            .Select(user => new { user.Id, user.FullName, user.Email, user.Role, user.IsDisabled, user.EmailConfirmed })
+            .Select(user => new { user.Id, user.FullName, user.Email, user.Role, user.IsDisabled })
             .Take(100).ToListAsync());
     }
 
@@ -72,8 +72,6 @@ public class ManagedAccountsController(AppDbContext db, IPasswordHasher<User> ha
 
             var user = await db.Users.FindAsync(id);
             if (user is null) return NotFound();
-            if (input.Role == UserRoles.Admin && !user.EmailConfirmed)
-                return BadRequest(new { message = "Cần xác thực email trước khi cấp quyền quản lý." });
             if (user.Role == input.Role && user.IsDisabled == input.IsDisabled) return NoContent();
 
             var action = $"Access:{user.Role}:{user.IsDisabled}->{input.Role}:{input.IsDisabled}";

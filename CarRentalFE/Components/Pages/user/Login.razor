@@ -73,17 +73,6 @@
                     </div>
                 }
 
-                @if (needsConfirmation)
-                {
-                    <button type="button" class="user-login-toggle" @onclick="ResendConfirmation" disabled="@isLoading">
-                        Gửi lại email xác nhận
-                    </button>
-                }
-                @if (!string.IsNullOrEmpty(infoMessage))
-                {
-                    <div class="user-login-info">@infoMessage</div>
-                }
-
                 <button type="submit" class="user-login-submit" disabled="@isLoading">
                     @(isLoading ? "Đang đăng nhập..." : "Đăng nhập")
                     <span>→</span>
@@ -95,14 +84,6 @@
                     </div>
                 }
             </EditForm>
-
-            <div class="user-login-divider">
-                <span>hoặc</span>
-            </div>
-
-            <div style="display:flex;justify-content:center;margin-bottom:16px">
-                <GoogleSignInButton OnCredential="HandleGoogleLogin" />
-            </div>
 
             <div class="user-login-register">
                 Bạn chưa có tài khoản?
@@ -139,8 +120,6 @@
     private bool showPassword;
     private string errorMessage = string.Empty;
 
-    private bool needsConfirmation;
-    private string infoMessage = string.Empty;
 
     private static string GetTarget(string role) =>
     string.Equals(role, "Admin", StringComparison.OrdinalIgnoreCase) ||
@@ -159,8 +138,6 @@
     private async Task HandleLogin()
     {
         errorMessage = string.Empty;
-        infoMessage = string.Empty;
-        needsConfirmation = false;
         isLoading = true;
 
         try
@@ -173,50 +150,6 @@
 
             if (result.Success)
                 Navigation.NavigateTo(GetTarget(result.Role));
-            else
-            {
-                errorMessage = result.Message;
-                needsConfirmation = result.NeedsConfirmation;
-            }
-        }
-        finally
-        {
-            isLoading = false;
-        }
-    }
-
-    private async Task HandleGoogleLogin(string idToken)
-    {
-        errorMessage = string.Empty;
-        infoMessage = string.Empty;
-        isLoading = true;
-
-        try
-        {
-            var result = await AuthService.GoogleLoginAsync(idToken);
-            if (result.Success)
-                Navigation.NavigateTo(GetTarget(result.Role));
-            else
-                errorMessage = result.Message;
-        }
-        finally
-        {
-            isLoading = false;
-        }
-    }
-
-    private async Task ResendConfirmation()
-    {
-        isLoading = true;
-        try
-        {
-            var result = await AuthService.ResendConfirmationAsync(loginModel.Email);
-            if (result.Success)
-            {
-                errorMessage = string.Empty;
-                needsConfirmation = false;
-                infoMessage = result.Message;
-            }
             else
             {
                 errorMessage = result.Message;

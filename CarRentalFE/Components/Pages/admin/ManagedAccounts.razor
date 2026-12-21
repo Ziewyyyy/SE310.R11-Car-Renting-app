@@ -29,7 +29,7 @@ else
                 <label class="d-block mb-2">Mật khẩu ban đầu
                     <input class="form-control" type="password" autocomplete="new-password" required minlength="8" maxlength="128" @bind="password" />
                 </label>
-                <p>Nhân viên cần xác nhận email qua liên kết gửi lại ở trang đăng nhập.</p>
+                <p>Nhân viên có thể đăng nhập ngay bằng mật khẩu ban đầu.</p>
             }
             else
             {
@@ -56,7 +56,7 @@ else
                 {
                     <tr @key="account.Id">
                         <td>@account.FullName</td><td>@account.Email</td><td>@account.Role</td>
-                        <td>@(account.IsDisabled ? "Đã khóa" : account.EmailConfirmed ? "Đang hoạt động" : "Chờ xác thực email")</td>
+                        <td>@(account.IsDisabled ? "Đã khóa" : "Đang hoạt động")</td>
                         <td><button class="btn btn-sm btn-outline-light" disabled="@busy" @onclick="() => OpenEdit(account)">Cập nhật quyền</button></td>
                     </tr>
                 }
@@ -67,7 +67,7 @@ else
 
 @code {
     [CascadingParameter(Name = "IsOperationsAdmin")] private bool IsOperationsAdmin { get; set; }
-    private sealed record Account(Guid Id, string FullName, string Email, string Role, bool IsDisabled, bool EmailConfirmed);
+    private sealed record Account(Guid Id, string FullName, string Email, string Role, bool IsDisabled);
     private sealed record ApiMessage(string Message);
     private List<Account> accounts = [];
     private Account? selected;

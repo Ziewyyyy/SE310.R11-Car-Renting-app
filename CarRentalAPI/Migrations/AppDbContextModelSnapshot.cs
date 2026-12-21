@@ -702,6 +702,12 @@ namespace CarRentalAPI.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
 
+                    b.Property<string>("AvatarContentType")
+                        .HasColumnType("text");
+
+                    b.Property<byte[]>("AvatarImage")
+                        .HasColumnType("bytea");
+
                     b.Property<DateTime?>("DateOfBirth")
                         .HasColumnType("date");
 

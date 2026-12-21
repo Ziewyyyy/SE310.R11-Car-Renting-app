@@ -24,7 +24,7 @@
         </nav>
 
         <div class="header-user">
-            <span class="avatar">@Initials</span>
+            <span class="avatar">@if (AvatarSource is not null) { <img src="@AvatarSource" alt="" class="account-avatar-image" /> } else { @Initials }</span>
             <div>
                 <strong>@DisplayName</strong>
                 <small>Tài khoản của tôi</small>
@@ -35,7 +35,7 @@
     <div class="rento-body">
         <aside class="rento-sidebar">
             <div class="sidebar-profile">
-                <span class="avatar">@Initials</span>
+                <span class="avatar">@if (AvatarSource is not null) { <img src="@AvatarSource" alt="" class="account-avatar-image" /> } else { @Initials }</span>
                 <div>
                     <strong>@DisplayName</strong>
                     <small>Thành viên Bạc</small>
@@ -71,11 +71,25 @@
                 <section class="account-panel account-profile">
                     <div class="account-profile-layout">
                         <div class="account-avatar-wrapper">
-                            <div class="account-avatar">@Initials</div>
-                            <button type="button" class="account-avatar-add"
-                                title="Chức năng đổi ảnh chưa được kết nối">
-                                +
-                            </button>
+                            <div class="account-avatar">
+                                @if (AvatarSource is not null)
+                                {
+                                    <img src="@AvatarSource" alt="Ảnh đại diện của bạn" class="account-avatar-image" />
+                                }
+                                else
+                                {
+                                    @Initials
+                                }
+                            </div>
+                            <label for="profile-avatar">Đổi ảnh đại diện</label>
+                            <InputFile id="profile-avatar" accept="image/png,image/jpeg"
+                                aria-describedby="profile-avatar-help" disabled="@isUploadingAvatar"
+                                OnChange="UploadAvatarAsync" />
+                            <small id="profile-avatar-help">PNG hoặc JPEG, tối đa 512 KB.</small>
+                            @if (!string.IsNullOrWhiteSpace(AvatarMessage))
+                            {
+                                <p class="account-message" role="status">@AvatarMessage</p>
+                            }
                         </div>
 
                         <div class="account-form-area">
@@ -227,7 +241,77 @@
                     ? dob.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)
                     : "";
             SavedAddress = Address = profile.Address ?? "";
+            await LoadAvatarAsync();
             StateHasChanged();
+        }
+    }
+
+    private const int MaxAvatarBytes = 512 * 1024;
+    private string? AvatarSource;
+    private string AvatarMessage = "";
+    private bool isUploadingAvatar;
+
+    private async Task LoadAvatarAsync()
+    {
+        try
+        {
+            var client = await AuthService.GetAuthorizedClientAsync();
+            using var response = await client.GetAsync("users/me/avatar");
+            if (!response.IsSuccessStatusCode)
+                return;
+
+            var mediaType = response.Content.Headers.ContentType?.MediaType;
+            if (mediaType is "image/png" or "image/jpeg")
+                AvatarSource = $"data:{mediaType};base64,{Convert.ToBase64String(await response.Content.ReadAsByteArrayAsync())}";
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException)
+        {
+            AvatarMessage = "Không thể tải ảnh đại diện.";
+        }
+    }
+
+    private async Task UploadAvatarAsync(InputFileChangeEventArgs args)
+    {
+        if (isUploadingAvatar)
+            return;
+
+        var file = args.File;
+        if (file.Size is <= 0 or > MaxAvatarBytes || file.ContentType is not ("image/png" or "image/jpeg"))
+        {
+            AvatarMessage = "Chọn ảnh PNG hoặc JPEG có dung lượng tối đa 512 KB.";
+            return;
+        }
+
+        isUploadingAvatar = true;
+        AvatarMessage = "Đang lưu ảnh...";
+        try
+        {
+            var client = await AuthService.GetAuthorizedClientAsync();
+            await using var stream = file.OpenReadStream(MaxAvatarBytes);
+            using var buffer = new MemoryStream();
+            await stream.CopyToAsync(buffer);
+            var bytes = buffer.ToArray();
+            using var form = new MultipartFormDataContent();
+            form.Add(new ByteArrayContent(bytes), "image", "avatar");
+            using var response = await client.PutAsync("users/me/avatar", form);
+            if (!response.IsSuccessStatusCode)
+            {
+                AvatarMessage = "Không thể lưu ảnh. Hãy kiểm tra định dạng ảnh và phiên đăng nhập.";
+                return;
+            }
+
+            var mediaType = bytes.AsSpan().StartsWith(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 })
+                ? "image/png" : "image/jpeg";
+            AvatarSource = $"data:{mediaType};base64,{Convert.ToBase64String(bytes)}";
+            AvatarMessage = "Đã lưu ảnh đại diện.";
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or IOException or TaskCanceledException)
+        {
+            AvatarMessage = "Không thể tải ảnh lên. Vui lòng thử lại.";
+        }
+        finally
+        {
+            isUploadingAvatar = false;
         }
     }
 

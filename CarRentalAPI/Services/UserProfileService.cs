@@ -136,6 +136,9 @@ public sealed class UserProfileService : IUserProfileService
             return new UserProfileResult((int)HttpStatusCode.NotFound, "Không tìm thấy người dùng.");
         }
 
+        if (user.Role == UserRoles.Staff)
+            return new UserProfileResult((int)HttpStatusCode.Forbidden, "Nhân viên không được tự đổi mật khẩu.");
+
         var verification = _passwordHasher.VerifyHashedPassword(
             user,
             user.PasswordHash,

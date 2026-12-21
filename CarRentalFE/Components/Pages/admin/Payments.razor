@@ -33,8 +33,8 @@
         </div>
         <div class="payment-stat-card">
             <div class="payment-stat-top"><span>Chờ thanh toán</span><div class="payment-stat-icon orange">◷</div></div>
-            <strong>@Money(payments.Where(p => p.Status == "Pending").Sum(p => p.Amount))</strong>
-            <small>@payments.Count(p => p.Status == "Pending") giao dịch đang chờ</small>
+            <strong>@Money(payments.Where(p => (p.Status == "Pending" || p.Status == "Verified")).Sum(p => p.Amount))</strong>
+            <small>@payments.Count(p => p.Status == "Pending" || p.Status == "Verified") giao dịch đang chờ</small>
         </div>
         <div class="payment-stat-card">
             <div class="payment-stat-top"><span>Thất bại</span><div class="payment-stat-icon blue">!</div></div>
@@ -61,7 +61,7 @@
             <div class="payments-select-filter">
                 <span>Trạng thái</span>
                 <select @bind="selectedStatus">
-                    <option value="">Tất cả</option><option value="Success">Thành công</option><option value="Pending">Chờ xử lý</option><option value="Failed">Thất bại</option><option value="Refunded">Đã hoàn tiền</option>
+                    <option value="">Tất cả</option><option value="Success">Thành công</option><option value="Pending">Chờ xử lý</option><option value="Verified">VNPay chờ Admin</option><option value="Failed">Thất bại</option><option value="Refunded">Đã hoàn tiền</option>
                 </select>
             </div>
             <button class="payments-clear-btn" @onclick="ClearFilters">Xóa lọc</button>
@@ -117,8 +117,8 @@
                 <button disabled="@(SafePage <= 1)" @onclick="() => ChangePage(SafePage - 1)">‹</button>
                 @for (var i = 1; i <= TotalPages; i++)
                 {
-                    var page = i;
-                    <button class="@(SafePage == page ? "active" : "")" @onclick="() => ChangePage(page)">@(page)</button>
+                    var pg = i;
+                    <button class="@(SafePage == pg ? "active" : "")" @onclick="() => ChangePage(pg)">@(pg)</button>
                 }
                 <button disabled="@(SafePage >= TotalPages)" @onclick="() => ChangePage(SafePage + 1)">›</button>
             </div>
@@ -271,10 +271,10 @@
     private static string Money(decimal amount) => amount.ToString("N0") + " đ";
     private static string ShortCode(string value) => value.Length <= 12 ? value : value[..12].ToUpperInvariant() + "…";
     private static string MethodLabel(string method) => method switch { "Cash" => "Tiền mặt", "BankTransfer" => "Chuyển khoản", "VNPay" => "VNPay", _ => method };
-    private static string StatusLabel(string status) => status switch { "Success" => "Thành công", "Pending" => "Chờ xử lý", "Failed" => "Thất bại", "Refunded" => "Đã hoàn tiền", _ => status };
-    private static string GetStatusClass(string status) => status switch { "Success" => "success", "Pending" => "pending", "Failed" => "failed", "Refunded" => "refunded", _ => "" };
+    private static string StatusLabel(string status) => status switch { "Success" => "Thành công", "Pending" => "Chờ xử lý", "Verified" => "VNPay chờ Admin", "Failed" => "Thất bại", "Refunded" => "Đã hoàn tiền", _ => status };
+    private static string GetStatusClass(string status) => status switch { "Success" => "success", "Pending" or "Verified" => "pending", "Failed" => "failed", "Refunded" => "refunded", _ => "" };
     private static string GetMethodIcon(string method) => method switch { "Cash" => "▱", "BankTransfer" => "▤", "VNPay" => "▣", _ => "▤" };
-    private static bool CanConfirm(PaymentInfo p) => p.Status == "Pending" && p.Method is "Cash" or "BankTransfer";
+    private bool CanConfirm(PaymentInfo p) => IsOperationsAdmin ? ((p.Method == "BankTransfer" && p.Status == "Pending") || (p.Method == "VNPay" && p.Status == "Verified")) : p.Method == "Cash" && p.Status == "Pending";
     private void ClearFilters() { searchText = ""; selectedMethod = ""; selectedStatus = ""; fromDate = null; toDate = null; currentPage = 1; }
     private void ChangePage(int page) => currentPage = Math.Clamp(page, 1, TotalPages);
     private void AskConfirm(PaymentInfo payment) { successMessage = null; errorMessage = null; paymentToConfirm = payment; }

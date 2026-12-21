@@ -41,6 +41,8 @@
                 </div>
                 <div class="review-content">@review.Content</div>
                 @if (!string.IsNullOrEmpty(review.AdminReply)) { <div class="review-existing-reply"><strong>RENTO đã phản hồi:</strong><p>@review.AdminReply</p></div> }
+                @if (IsOperationsAdmin)
+                {
                 <div class="review-card-footer"><div class="review-actions">
                     <button class="review-action-button" @onclick="() => StartReply(review)">Phản hồi</button>
                     @if (review.Status == "Pending") { <button class="review-action-button approve-action" @onclick="() => ApproveAsync(review)">✓ Duyệt</button> }
@@ -59,7 +61,8 @@
                         }
                     }
                 </div></div>
-                @if (ReplyId == review.Id)
+                }
+                @if (IsOperationsAdmin && ReplyId == review.Id)
                 {
                     <div class="review-reply-box"><div class="reply-box-title"><strong>Phản hồi khách hàng</strong></div><textarea @bind="ReplyContent" rows="3"></textarea>
                         <div class="reply-box-footer"><div class="reply-box-buttons"><button class="reply-cancel-button" @onclick="() => ReplyId = null">Hủy</button><button class="reply-submit-button" @onclick="() => SendReplyAsync(review)">Gửi phản hồi</button></div></div>

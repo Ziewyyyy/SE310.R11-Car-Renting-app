@@ -113,7 +113,7 @@ public partial class BookingsController : ControllerBase
     }
 
     // Admin/nhân viên chỉ được chuyển Pending sang Confirmed hoặc Cancelled.
-    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
+    [Authorize(Roles = UserRoles.Staff)]
     [HttpPatch("{id:guid}/status")]
     public async Task<IActionResult> UpdateStatus(Guid id, BookingStatusDto dto)
     {
@@ -195,7 +195,7 @@ public partial class BookingsController : ControllerBase
     }
 
     // Admin/Staff ghi nhận trả xe. Thực hiện một lần, cập nhật đơn, hợp đồng và biên bản trong transaction.
-    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
+    [Authorize(Roles = UserRoles.Staff)]
     [HttpPost("{id:guid}/return")]
     public Task<IActionResult> ReturnCar(Guid id, ReturnCarDto dto) => CompleteReturnAsync(id, dto, []);
 

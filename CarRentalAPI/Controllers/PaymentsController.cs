@@ -120,20 +120,25 @@ public partial class PaymentsController : ControllerBase
     [HttpPatch("{id:guid}/confirm")]
     public async Task<IActionResult> Confirm(Guid id)
     {
+        await using var transaction = await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         var p = await _db.Payments.FindAsync(id);
         if (p == null) return NotFound(new { message = "Không tìm thấy giao dịch." });
-        if (p.Status != "Pending" || p.Method == "VNPay")
-            return BadRequest(new { message = "Chỉ xác nhận giao dịch tiền mặt/chuyển khoản đang chờ." });
+        if (p.Method == "Cash" ? !User.IsInRole(UserRoles.Staff) : !User.IsInRole(UserRoles.Admin))
+            return Forbid();
+        if (!((p.Method is "Cash" or "BankTransfer") && p.Status == "Pending") &&
+            !(p.Method == "VNPay" && p.Status == "Verified"))
+            return BadRequest(new { message = "Giao dịch không ở trạng thái có thể xác nhận." });
         var booking = await _db.Bookings.FindAsync(p.BookingId);
         if (booking == null || booking.Status == "Cancelled")
             return BadRequest(new { message = "Đơn thuê không hợp lệ." });
         if (await PaidAsync(p.BookingId) + p.Amount > booking.AmountDue)
             return BadRequest(new { message = "Số tiền vượt quá tổng đơn." });
         p.Status = "Success";
-        p.PaidAt = DateTime.UtcNow;
+        p.PaidAt ??= DateTime.UtcNow;
         _publisher.Add(booking.CustomerId, "payment", "Thanh toán thành công", $"Đã xác nhận giao dịch {p.Id} với số tiền {p.Amount:N0} VND.");
         await _db.SaveChangesAsync();
 
+        await transaction.CommitAsync();
         return Ok(new { p.Id, p.Status });
     }
 
@@ -156,8 +161,8 @@ public partial class PaymentsController : ControllerBase
         if (dto.Method == "VNPay" && (tmn == "" || secret == "" || baseUrl == "" || returnUrl == ""))
             return StatusCode(500, new { message = "Chưa cấu hình VNPay." });
         if (await _db.Payments.AnyAsync(x =>
-                x.BookingId == booking.Id && x.Status == "Pending" && x.Method != "VNPay"))
-            return Conflict(new { message = "Bạn đã có khoản thanh toán đang chờ nhân viên xác nhận." });
+                x.BookingId == booking.Id && (x.Status == "Verified" || (x.Status == "Pending" && x.Method != "VNPay"))))
+            return Conflict(new { message = "Bạn đã có khoản thanh toán đang chờ xác nhận." });
 
         var paid = await PaidAsync(booking.Id);
         var remaining = booking.AmountDue - paid;
@@ -175,6 +180,9 @@ public partial class PaymentsController : ControllerBase
         if (dto.Method == "VNPay")
             payment.VnPayCreatedDate = vnNow.ToString("yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture);
         _db.Payments.Add(payment);
+        if (dto.Method == "BankTransfer")
+            foreach (var adminId in await _publisher.AdminIdsAsync())
+                _publisher.Add(adminId, "payment", "Chuyển khoản chờ xác nhận", $"Giao dịch {payment.Id} cần đối soát.");
         await _db.SaveChangesAsync();
         if (dto.Method != "VNPay") return Ok(new { paymentId = payment.Id, paymentUrl = (string?)null });
 
@@ -238,7 +246,7 @@ public partial class PaymentsController : ControllerBase
 
         var txnRef = p.GetValueOrDefault("vnp_TxnRef", "");
         var payment = await _db.Payments.FirstOrDefaultAsync(x => x.TransactionCode == txnRef);
-        if (payment == null) return ("01", "Order not found");
+        if (payment == null || payment.Method != "VNPay") return ("01", "Order not found");
 
         long.TryParse(p.GetValueOrDefault("vnp_Amount", "0"), out var vnpAmount);
         if (vnpAmount != (long)(payment.Amount * 100)) return ("04", "Invalid amount");
@@ -246,7 +254,7 @@ public partial class PaymentsController : ControllerBase
 
         var ok = p.GetValueOrDefault("vnp_ResponseCode") == "00" &&
                  p.GetValueOrDefault("vnp_TransactionStatus") == "00";
-        payment.Status = ok ? "Success" : "Failed";
+        payment.Status = ok ? "Verified" : "Failed";
         if (ok)
         {
             payment.PaidAt = DateTime.UtcNow;
@@ -256,8 +264,10 @@ public partial class PaymentsController : ControllerBase
         }
         var customerId = await _db.Bookings.Where(b => b.Id == payment.BookingId).Select(b => b.CustomerId).FirstOrDefaultAsync();
         if (customerId != Guid.Empty)
-            _publisher.Add(customerId, "payment", ok ? "Thanh toán thành công" : "Thanh toán thất bại",
-                $"Giao dịch {payment.Id}: " + (ok ? "đã được xác nhận." : "không thành công, vui lòng thử lại."));
+            _publisher.Add(customerId, "payment", ok ? "VNPay đã nhận tiền" : "Thanh toán thất bại",
+                $"Giao dịch {payment.Id}: " + (ok ? "đang chờ quản trị viên xác nhận." : "không thành công, vui lòng thử lại."));
+        if (ok) foreach (var adminId in await _publisher.AdminIdsAsync())
+            _publisher.Add(adminId, "payment", "VNPay chờ xác nhận", $"Giao dịch {payment.Id} cần đối soát.");
         await _db.SaveChangesAsync();
 
         return ("00", ok ? "Confirm Success" : "Payment failed");

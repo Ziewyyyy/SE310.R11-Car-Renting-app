@@ -89,7 +89,7 @@ public class ContractsController : ControllerBase
     }
 
     // POST /contracts/confirm-booking: chỉ xác nhận đơn, hợp đồng tạo sau khi khách thanh toán.
-    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
+    [Authorize(Roles = UserRoles.Staff)]
     [HttpPost("confirm-booking")]
     public async Task<IActionResult> ConfirmBooking(ConfirmBookingContractDto dto)
     {
@@ -119,7 +119,7 @@ public class ContractsController : ControllerBase
     }
 
     // POST /contracts  (Staff, Admin) - chỉ tạo cho đơn đã Confirmed
-    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
+    [Authorize(Roles = UserRoles.Staff)]
     [HttpPost]
     public async Task<IActionResult> Create(ContractCreateDto dto)
     {
@@ -162,7 +162,7 @@ public class ContractsController : ControllerBase
     }
 
     // PATCH /contracts/{id}/status  (Staff, Admin) - cập nhật hợp đồng
-    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
+    [Authorize(Roles = UserRoles.Staff)]
     [HttpPatch("{id:guid}/status")]
     public async Task<IActionResult> UpdateStatus(Guid id, ContractStatusDto dto)
     {

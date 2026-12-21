@@ -24,7 +24,7 @@ public partial class BookingsController
         public IFormFile? Right { get; set; }
     }
 
-    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
+    [Authorize(Roles = UserRoles.Staff)]
     [HttpPost("{id:guid}/return-with-photos")]
     [RequestSizeLimit(MaxHandoverBytes)]
     [RequestFormLimits(MultipartBodyLengthLimit = MaxPhotoBytes)]
@@ -37,7 +37,7 @@ public partial class BookingsController
             null, form.CarStatus, form.LateFee, form.DamageFee), photos);
     }
 
-    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
+    [Authorize(Roles = UserRoles.Staff)]
     [HttpPost("{id:guid}/pickup-inspection")]
     [RequestSizeLimit(MaxHandoverBytes)]
     [RequestFormLimits(MultipartBodyLengthLimit = MaxPhotoBytes)]

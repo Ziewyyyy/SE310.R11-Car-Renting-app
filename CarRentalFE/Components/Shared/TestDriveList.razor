@@ -50,7 +50,7 @@ else
                         {
                             <td>@item.CustomerName</td>
                             <td>
-                                @if (item.Status == "Confirmed")
+                                @if (!IsOperationsAdmin && item.Status == "Confirmed")
                                 {
                                     @if (item.ScheduledAt <= DateTime.UtcNow)
                                     {
@@ -68,6 +68,7 @@ else
 }
 
 @code {
+    [CascadingParameter(Name = "IsOperationsAdmin")] private bool IsOperationsAdmin { get; set; }
     [Parameter] public bool Operations { get; set; }
     [Parameter] public Guid? CarId { get; set; }
     private sealed record Drive(Guid Id, string CarName, string CustomerName, DateTime ScheduledAt, string Status);

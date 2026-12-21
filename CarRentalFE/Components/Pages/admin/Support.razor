@@ -150,7 +150,7 @@
 
                     <div class="conversation-actions">
 
-                        @if (IsOperationsAdmin)
+                        @if (!IsOperationsAdmin)
                         {
                             <div class="conversation-select">
                                 <label>Gán cho</label>
@@ -380,7 +380,7 @@
     {
         if (!firstRender) return;
 
-        if (IsOperationsAdmin)
+        if (!IsOperationsAdmin)
         {
             var assigneesResult = await Api.GetAssigneesAsync();
             if (assigneesResult.Ok && assigneesResult.Data is not null)

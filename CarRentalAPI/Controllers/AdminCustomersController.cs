@@ -8,7 +8,7 @@ namespace CarRentalAPI.Controllers;
 
 [ApiController]
 [Route("admin/customers")]
-[Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
+[Authorize(Roles = UserRoles.Admin)]
 public class AdminCustomersController : ControllerBase
 {
     private readonly AppDbContext _db;

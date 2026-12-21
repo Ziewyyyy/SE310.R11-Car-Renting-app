@@ -4,6 +4,7 @@
 @using System.Net.Http.Json
 @using Microsoft.AspNetCore.Components.Forms
 @inject HttpClient Http
+@inject CarRentalFE.Services.AuthService Auth
 
 <PageTitle>Quản lý xe | RENTO</PageTitle>
 
@@ -520,12 +521,13 @@
         saving = true;
         try
         {
+            var client = await Auth.GetAuthorizedClientAsync();
             HttpResponseMessage resp;
             Guid carId;
 
             if (editingId == null)
             {
-                resp = await Http.PostAsJsonAsync("cars", form);
+                resp = await client.PostAsJsonAsync("cars", form);
                 if (!resp.IsSuccessStatusCode) { notice = await ReadError(resp); return; }
                 var created = await resp.Content.ReadFromJsonAsync<CreatedResult>();
                 carId = created!.Id;
@@ -533,7 +535,7 @@
             else
             {
                 carId = editingId.Value;
-                resp = await Http.PutAsJsonAsync($"cars/{carId}", form);
+                resp = await client.PutAsJsonAsync($"cars/{carId}", form);
                 if (!resp.IsSuccessStatusCode) { notice = await ReadError(resp); return; }
             }
 
@@ -554,7 +556,8 @@
         saving = true;
         try
         {
-            var resp = await Http.DeleteAsync($"cars/{carToDelete.Id}");
+            var client = await Auth.GetAuthorizedClientAsync();
+            var resp = await client.DeleteAsync($"cars/{carToDelete.Id}");
             notice = resp.IsSuccessStatusCode
                 ? $"Đã chuyển {carToDelete.Name} sang ngừng hoạt động."
                 : await ReadError(resp);   // vd: 409 xe đang có đơn thuê
@@ -610,13 +613,14 @@
         saving = true; catalogError = "";
         try
         {
+            var client = await Auth.GetAuthorizedClientAsync();
             object body = catalogKind == "brand"
                 ? new { name = catalogName.Trim(), country = catalogExtra.Trim() }
                 : new { name = catalogName.Trim(), description = catalogExtra.Trim() };
 
             var resp = catalogEditingId == null
-                ? await Http.PostAsJsonAsync(CatalogRoute, body)
-                : await Http.PutAsJsonAsync($"{CatalogRoute}/{catalogEditingId}", body);
+                ? await client.PostAsJsonAsync(CatalogRoute, body)
+                : await client.PutAsJsonAsync($"{CatalogRoute}/{catalogEditingId}", body);
 
             if (!resp.IsSuccessStatusCode) { catalogError = await ReadError(resp); return; }
 
@@ -638,8 +642,9 @@
         saving = true;
         try
         {
+            var client = await Auth.GetAuthorizedClientAsync();
             var route = kind == "brand" ? "car-brands" : "car-categories";
-            var resp = await Http.DeleteAsync($"{route}/{id}");
+            var resp = await client.DeleteAsync($"{route}/{id}");
             if (resp.IsSuccessStatusCode)
             {
                 notice = $"Đã xóa \"{name}\".";

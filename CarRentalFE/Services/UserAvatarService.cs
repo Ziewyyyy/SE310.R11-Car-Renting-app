@@ -56,10 +56,19 @@ public sealed class UserAvatarService(AuthService auth)
         return true;
     }
 
-    private async Task<string?> DownloadImageAsync()
+    public async Task<string?> GetAuthorizedImageAsync(string path)
+    {
+        try { return await DownloadImageAsync(path); }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException)
+        { return null; }
+    }
+
+    private Task<string?> DownloadImageAsync() => DownloadImageAsync("users/me/avatar");
+
+    private async Task<string?> DownloadImageAsync(string path)
     {
         var client = await auth.GetAuthorizedClientAsync();
-        using var response = await client.GetAsync("users/me/avatar");
+        using var response = await client.GetAsync(path);
         if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
             return null;
 

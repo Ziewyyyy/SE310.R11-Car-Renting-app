@@ -86,7 +86,13 @@
                             @foreach (var c in Cars)
                             {
                                 <tr>
-                                    <td><div class="veh-car-cell"><span class="veh-car-avatar">🚘</span><div class="veh-name"><strong>@c.Name</strong><span>@c.Color</span></div></div></td>
+                                    <td><div class="veh-car-cell"><span class="veh-car-avatar">
+                                        @if (!string.IsNullOrWhiteSpace(c.PrimaryImage))
+                                        {
+                                            <img src="@c.PrimaryImage" alt="@c.Name" class="rento-vehicle-thumbnail" loading="lazy" />
+                                        }
+                                        else { <span aria-hidden="true">🚘</span> }
+                                    </span><div class="veh-name"><strong>@c.Name</strong><span>@c.Color</span></div></div></td>
                                     <td><span class="order-id">@c.LicensePlate</span></td>
                                     <td><div class="veh-name"><strong>@c.BrandName</strong><span>@c.CategoryName</span></div></td>
                                     <td>@c.ManufactureYear</td>

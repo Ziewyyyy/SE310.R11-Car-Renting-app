@@ -66,7 +66,11 @@
 
                     <div class="return-car-info">
                         <div class="return-car-image">
-                            <span>RENTO</span>
+                            @if (!string.IsNullOrWhiteSpace(selectedBooking?.PrimaryImage))
+                            {
+                                <img src="@selectedBooking.PrimaryImage" alt="@selectedBooking.CarName" class="rento-vehicle-thumbnail" />
+                            }
+                            else { <span>RENTO</span> }
                         </div>
                         <div>
                             <strong>@(selectedContract?.CarName ?? "Chưa chọn xe")</strong>
@@ -150,10 +154,11 @@
                                 <span>＋</span>
                                 <strong>@photoName.Value</strong>
 
-                                <InputFile accept="image/png,image/jpeg" disabled="@returning" @key="(photoName.Key, inspectionVersion)" OnChange="e => AddPhoto(e, photoName.Key)" />
+                                <InputFile accept="image/png,image/jpeg" disabled="@(returning || readingPhotos > 0)" @key="(photoName.Key, inspectionVersion)" OnChange="e => AddPhoto(e, photoName.Key)" />
 
                                 @if (uploadedPhotos.ContainsKey(photoName.Key))
                                 {
+                                    <img src="@uploadedPhotos[photoName.Key].Source" alt="@photoName.Value" class="return-inspection-preview" />
                                     <small>@uploadedPhotos[photoName.Key].Name</small>
                                 }
                                 else
@@ -302,7 +307,7 @@
     private int currentKm;
     private Guid? selectedBookingId;
     private bool returning;
-    private bool CanSaveInspection => !IsOperationsAdmin && !returning && selectedBookingId.HasValue && (selectedBooking?.Status is "Active" or "InProgress" or "ReturnRequested");
+    private bool CanSaveInspection => !IsOperationsAdmin && !returning && readingPhotos == 0 && selectedBookingId.HasValue && (selectedBooking?.Status is "Active" or "InProgress" or "ReturnRequested");
     private List<AdminBookingItem> activeBookings = new();
     private ContractListItem? selectedContract => contracts.FirstOrDefault(c => c.BookingId == selectedBookingId);
     private AdminBookingItem? selectedBooking => activeBookings.FirstOrDefault(b => b.Id == selectedBookingId);
@@ -320,7 +325,12 @@
     private bool contractLoading;
     private string? contractError;
 
-    private Dictionary<string, IBrowserFile> uploadedPhotos = new();
+    private sealed record InspectionPhoto(string Name, string MediaType, byte[] Bytes)
+    {
+        public string Source => $"data:{MediaType};base64,{Convert.ToBase64String(Bytes)}";
+    }
+    private Dictionary<string, InspectionPhoto> uploadedPhotos = new();
+    private int readingPhotos;
 
     private List<InspectionItem> inspectionItems = new()
     {
@@ -408,7 +418,7 @@
         }
     }
 
-    private void AddPhoto(InputFileChangeEventArgs e, string photoName)
+    private async Task AddPhoto(InputFileChangeEventArgs e, string photoName)
     {
         var file = e.File;
 
@@ -418,13 +428,31 @@
             settlementMessage = "Chọn ảnh PNG hoặc JPEG có dung lượng tối đa 512 KB.";
             return;
         }
-        uploadedPhotos[photoName] = file;
-        settlementMessage = "";
+        var version = inspectionVersion;
+        readingPhotos++;
+        try
+        {
+            using var buffer = new MemoryStream();
+            await using var source = file.OpenReadStream(512 * 1024);
+            await source.CopyToAsync(buffer);
+            if (version != inspectionVersion) return;
+            uploadedPhotos[photoName] = new InspectionPhoto(file.Name, file.ContentType, buffer.ToArray());
+            settlementMessage = "";
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException)
+        {
+            if (version == inspectionVersion)
+            {
+                uploadedPhotos.Remove(photoName);
+                settlementMessage = "Không đọc được ảnh. Vui lòng chọn lại.";
+            }
+        }
+        finally { readingPhotos--; }
     }
 
     private async Task CompleteInspection()
     {
-        if (returning) return;
+        if (!CanSaveInspection) return;
         if (currentKm < 0)
         {
             settlementMessage = "Số km không hợp lệ.";
@@ -455,10 +483,9 @@
             form.Add(new StringContent(damageFee.ToString(CultureInfo.InvariantCulture)), "DamageFee");
             foreach (var (position, photo) in uploadedPhotos)
             {
-                await using var source = photo.OpenReadStream(512 * 1024);
-                using var buffer = new MemoryStream();
-                await source.CopyToAsync(buffer);
-                form.Add(new ByteArrayContent(buffer.ToArray()), position, "inspection-photo");
+                var content = new ByteArrayContent(photo.Bytes);
+                content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(photo.MediaType);
+                form.Add(content, position, photo.Name);
             }
             var bookingId = selectedBookingId.Value;
             var client = await Auth.GetAuthorizedClientAsync();

@@ -170,3 +170,22 @@ textarea { resize: vertical; display: block; }
     .help-banner { margin-bottom: 14px; }
     .support-field input, select, textarea { font-size: 16px; }
 }
+
+.support-close-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+.support-close-actions p { flex-basis: 100%; margin: 0; }
+.support-close-btn {
+    border: 1px solid #b94b48;
+    border-radius: 8px;
+    padding: 8px 14px;
+    background: transparent;
+    color: #a62c29;
+    font-weight: 600;
+}
+.support-close-btn:hover:not(:disabled) { background: #fff0ee; }
+.support-close-btn:disabled { opacity: .6; }

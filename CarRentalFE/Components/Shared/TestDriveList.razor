@@ -31,8 +31,8 @@ else if (items.Count == 0)
 }
 else
 {
-    <div class="table-responsive">
-        <table class="table @(Operations ? "table-dark" : "table-light") align-middle">
+    <div class="@(Operations ? "return-card return-table-wrapper" : "table-responsive")">
+        <table class="@(Operations ? "return-contract-table" : "table table-light align-middle")">
             <thead>
                 <tr>
                     <th>Xe</th><th>Giờ tại Việt Nam</th><th>Trạng thái</th>

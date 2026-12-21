@@ -1,0 +1,24 @@
+@implements IDisposable
+@inject CarRentalFE.Services.NotificationRefreshService Refresh
+
+<NavLink class="@NavCssClass" href="@Href">
+    @if (Admin) { <span class="nav-icon">♧</span><span class="nav-text">Thông báo</span> }
+    else { <span>♧ &nbsp; Thông báo</span> }
+    @if (Refresh.UnreadCount > 0) { <span class="notification-nav-count">@(Refresh.UnreadCount > 99 ? "99+" : Refresh.UnreadCount.ToString())</span> }
+</NavLink>
+
+<style>
+.notification-attention { background:rgba(245,158,11,.16) !important; color:#d97706 !important; box-shadow:inset 3px 0 #f59e0b,0 0 12px rgba(245,158,11,.3); animation:notification-glow 2s ease-in-out infinite; }
+.notification-nav-count { margin-left:6px; padding:1px 6px; border-radius:10px; background:#dc3545; color:white; font-size:11px; font-weight:700; }
+@@keyframes notification-glow { 50% { box-shadow:inset 3px 0 #f59e0b,0 0 20px rgba(245,158,11,.5); } }
+</style>
+
+@code {
+    private string NavCssClass => $"{(Admin ? "admin-nav-link" : "")} {(Refresh.UnreadCount > 0 ? "notification-attention" : "")}".Trim();
+    [Parameter] public string Href { get; set; } = "/user/notifications";
+    [Parameter] public bool Admin { get; set; }
+    protected override void OnInitialized() => Refresh.Changed += OnChanged;
+    protected override async Task OnAfterRenderAsync(bool firstRender) { if (firstRender) await Refresh.StartAsync(); }
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+    public void Dispose() => Refresh.Changed -= OnChanged;
+}

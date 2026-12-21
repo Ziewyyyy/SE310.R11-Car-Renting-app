@@ -6,10 +6,7 @@ using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddRazorComponents()
-    .AddInteractiveServerComponents(options =>
-    {
-        options.DetailedErrors = builder.Environment.IsDevelopment();
-    });
+    .AddInteractiveServerComponents();
 
 var apiBaseUrl = builder.Configuration["Api:BaseUrl"]
     ?? "http://localhost:5110/";
@@ -29,16 +26,19 @@ builder.Services.AddHttpClient<CarApiService>(client =>
     client.BaseAddress = new Uri(apiBaseUrl);
 });
 
-builder.Services.AddHttpClient<SupportApiService>(client =>
-{
-    client.BaseAddress = new Uri(apiBaseUrl);
-});
-
 builder.Services.AddHttpClient<NotificationApiService>(client =>
 {
     client.BaseAddress = new Uri(apiBaseUrl);
 });
 
+builder.Services.AddHttpClient<SupportApiService>(client =>
+{
+    client.BaseAddress = new Uri(apiBaseUrl);
+});
+
+builder.Services.AddScoped<ReviewApiService>();
+
+builder.Services.AddScoped<NotificationRefreshService>();
 builder.Services.AddScoped(sp => new HttpClient { BaseAddress = new Uri(apiBaseUrl) });
 
 var app = builder.Build();

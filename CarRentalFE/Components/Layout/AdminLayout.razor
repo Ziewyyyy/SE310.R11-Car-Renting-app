@@ -34,7 +34,7 @@
             <NavLink class="admin-nav-link" href="/admin/customers"><span class="nav-icon">♙</span><span class="nav-text">Hồ sơ khách hàng</span></NavLink>
             <NavLink class="admin-nav-link" href="/admin/support"><span class="nav-icon">♧</span><span class="nav-text">Hỗ trợ</span></NavLink>
             <NavLink class="admin-nav-link" href="/admin/reviews"><span class="nav-icon">☆</span><span class="nav-text">Đánh giá</span></NavLink>
-            <a class="admin-nav-link @(Nav.Uri.Contains("/admin/notifications", StringComparison.OrdinalIgnoreCase) ? "active" : "")" href="/admin/notifications" data-enhance-nav="false"><span class="nav-icon">♧</span><span class="nav-text">Thông báo</span></a>
+            <CarRentalFE.Components.Shared.NotificationNavLink Href="/admin/notifications" Admin="true" />
         </nav>
 
         <div class="admin-sidebar-bottom">
@@ -51,7 +51,7 @@
                     <input placeholder="Tìm kiếm đơn thuê, khách hàng..." />
                     <kbd>⌘ K</kbd>
                 </label>
-                <a class="top-icon-button" href="/admin/notifications" data-enhance-nav="false" title="Thông báo" aria-label="Mở thông báo">♧<i></i></a>
+                <CarRentalFE.Components.Shared.NotificationBell Href="/admin/notifications" />
                 <button class="admin-user-button" type="button">
                     <span class="admin-avatar">@userInitials</span>
                     <span class="admin-user-copy"><strong>@userName</strong><small>@userRole</small></span>

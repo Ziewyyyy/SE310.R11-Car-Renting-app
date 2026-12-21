@@ -1,5 +1,7 @@
 @using CarRentalFE.Services
 @inject NotificationApiService NotificationApi
+@inject CarRentalFE.Services.NotificationRefreshService Refresh
+@implements IDisposable
 
 @page "/admin/notifications"
 @layout AdminLayout
@@ -41,7 +43,7 @@
                     Tất cả
                 </button>
 
-                <button class="notification-tab @(activeTab == "unread" ? "active" : "")"
+                <button class="notification-tab @(activeTab == "unread" ? "active" : "") @(UnreadCount > 0 ? "notification-attention" : "")"
                         @onclick='() => ChangeTab("unread")'>
                     Chưa đọc
 
@@ -300,9 +302,12 @@
 
     private string loadError = "";
     private List<NotificationItem> notifications = new();
+    protected override void OnInitialized() => Refresh.Changed += OnRefreshChanged;
+    private void OnRefreshChanged() => _ = InvokeAsync(async () => await ReloadAsync());
+    public void Dispose() => Refresh.Changed -= OnRefreshChanged;
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender) await ReloadAsync();
+        if (firstRender) { await Refresh.StartAsync(); await ReloadAsync(); }
     }
     private async Task ReloadAsync()
     {
@@ -335,23 +340,23 @@
 
     private async Task MarkAsRead(NotificationItem item)
     {
-        try { await NotificationApi.MarkAsync(item.Id); item.IsRead = true; activeMenuId = null; }
+        try { await NotificationApi.MarkAsync(item.Id); item.IsRead = true; activeMenuId = null; await Refresh.RefreshAsync(); }
         catch (Exception) { loadError = "Không cập nhật được thông báo."; }
     }
     private async Task MarkAsUnread(NotificationItem item)
     {
-        try { await NotificationApi.MarkAsync(item.Id, false); item.IsRead = false; activeMenuId = null; }
+        try { await NotificationApi.MarkAsync(item.Id, false); item.IsRead = false; activeMenuId = null; await Refresh.RefreshAsync(); }
         catch (Exception) { loadError = "Không cập nhật được thông báo."; }
     }
     private async Task MarkAllAsRead()
     {
-        try { await NotificationApi.MarkAllAsync(); foreach (var item in notifications) item.IsRead = true; activeMenuId = null; }
+        try { await NotificationApi.MarkAllAsync(); foreach (var item in notifications) item.IsRead = true; activeMenuId = null; await Refresh.RefreshAsync(); }
         catch (Exception) { loadError = "Không cập nhật được thông báo."; }
     }
     private void ToggleMenu(Guid id) => activeMenuId = activeMenuId == id ? null : id;
     private async Task DeleteNotification(NotificationItem item)
     {
-        try { await NotificationApi.DeleteAsync(item.Id); notifications.Remove(item); activeMenuId = null; }
+        try { await NotificationApi.DeleteAsync(item.Id); notifications.Remove(item); activeMenuId = null; await Refresh.RefreshAsync(); }
         catch (Exception) { loadError = "Không xóa được thông báo."; }
     }
     private void OpenCreateModal() { newTitle = ""; newDescription = ""; newType = "booking"; formError = ""; showCreateModal = true; }
@@ -422,3 +427,8 @@
     }
 
 }
+
+<style>
+.notification-attention { background: rgba(245, 158, 11, .16) !important; color: #d97706 !important; box-shadow: inset 3px 0 #f59e0b, 0 0 12px rgba(245,158,11,.32); animation: notification-glow 2s ease-in-out infinite; }
+@@keyframes notification-glow { 50% { box-shadow: inset 3px 0 #f59e0b, 0 0 20px rgba(245,158,11,.55); } }
+</style>

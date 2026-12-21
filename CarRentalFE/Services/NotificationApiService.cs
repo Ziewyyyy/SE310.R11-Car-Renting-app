@@ -32,6 +32,13 @@ public class NotificationApiService
         res.EnsureSuccessStatusCode();
         return await res.Content.ReadFromJsonAsync<List<NotificationDto>>() ?? new();
     }
+    public async Task<int> GetUnreadCountAsync()
+    {
+        using var res = await Send(HttpMethod.Get, "notifications/unread-count");
+        res.EnsureSuccessStatusCode();
+        return (await res.Content.ReadFromJsonAsync<UnreadResult>())?.Count ?? 0;
+    }
+    private class UnreadResult { public int Count { get; set; } }
     public async Task MarkAsync(Guid id, bool read = true)
     {
         using var res = await Send(HttpMethod.Patch, $"notifications/{id}/read?isRead={read.ToString().ToLowerInvariant()}");

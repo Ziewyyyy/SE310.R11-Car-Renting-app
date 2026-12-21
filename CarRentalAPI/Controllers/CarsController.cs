@@ -1,5 +1,6 @@
 using CarRentalAPI.Data;
 using CarRentalAPI.Models;
+using CarRentalAPI.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authorization;
@@ -41,7 +42,8 @@ public class CarsController : ControllerBase
 {
     private static readonly string[] AllowedStatuses = { "Available", "Rented", "Maintenance", "Inactive" };
     private readonly AppDbContext _db;
-    public CarsController(AppDbContext db) => _db = db;
+    private readonly NotificationPublisher _publisher;
+    public CarsController(AppDbContext db, NotificationPublisher publisher) { _db = db; _publisher = publisher; }
 
     // GET /cars  (Public) - tìm / lọc xe
     [HttpGet]
@@ -176,7 +178,11 @@ public class CarsController : ControllerBase
         car.ManufactureYear = dto.ManufactureYear; car.PricePerDay = dto.PricePerDay;
         car.Color = dto.Color; car.Seats = dto.Seats; car.Mileage = dto.Mileage;
         car.BrandId = dto.BrandId; car.CategoryId = dto.CategoryId;
+        var enteredMaintenance = car.Status != "Maintenance" && dto.Status == "Maintenance";
         if (!string.IsNullOrWhiteSpace(dto.Status)) car.Status = dto.Status;
+        var maintenanceRecipients = enteredMaintenance ? await _publisher.AdminIdsAsync() : Array.Empty<Guid>();
+        foreach (var recipient in maintenanceRecipients)
+            _publisher.Add(recipient, "maintenance", "Xe cần bảo dưỡng", $"Xe {car.Name} ({car.LicensePlate}) đã chuyển sang trạng thái bảo dưỡng.");
         if (dto.Images != null)
         {
             var oldImages = await _db.CarImages.Where(i => i.CarId == id).ToListAsync();
@@ -184,6 +190,7 @@ public class CarsController : ControllerBase
             AddImages(id, dto.Images);
         }
         await _db.SaveChangesAsync();
+
         return NoContent();
     }
 
@@ -196,8 +203,13 @@ public class CarsController : ControllerBase
             return BadRequest(new { message = $"Trạng thái hợp lệ: {string.Join(", ", AllowedStatuses)}" });
         var car = await _db.Cars.FindAsync(id);
         if (car == null) return NotFound(new { message = "Không tìm thấy xe." });
+        var enteredMaintenance = car.Status != "Maintenance" && dto.Status == "Maintenance";
         car.Status = dto.Status;
+        var admins = enteredMaintenance ? await _publisher.AdminIdsAsync() : Array.Empty<Guid>();
+        foreach (var idToNotify in admins)
+            _publisher.Add(idToNotify, "maintenance", "Xe cần bảo dưỡng", $"Xe {car.Name} ({car.LicensePlate}) đã chuyển sang trạng thái bảo dưỡng.");
         await _db.SaveChangesAsync();
+
         return NoContent();
     }
 

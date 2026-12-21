@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using CarRentalAPI.Data;
 using CarRentalAPI.Models;
+using CarRentalAPI.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -16,7 +17,8 @@ public record ReturnCarDto(int Mileage, string? ConditionNotes, DateTime? Actual
 public class BookingsController : ControllerBase
 {
     private readonly AppDbContext _db;
-    public BookingsController(AppDbContext db) => _db = db;
+    private readonly NotificationPublisher _publisher;
+    public BookingsController(AppDbContext db, NotificationPublisher publisher) { _db = db; _publisher = publisher; }
 
     // Khách hàng tạo đơn; CustomerId luôn lấy từ JWT, không nhận từ client.
     [Authorize(Roles = UserRoles.Customer)]
@@ -55,6 +57,7 @@ public class BookingsController : ControllerBase
         _db.Notifications.Add(new Notification { UserId = booking.CustomerId, Type = "booking", Content = "Đã tiếp nhận đơn thuê\nĐơn thuê của bạn đã được ghi nhận và đang chờ xác nhận." });
         await _db.SaveChangesAsync();
         await tx.CommitAsync();
+
         return Created($"/bookings/{booking.Id}", new { booking.Id, booking.TotalAmount, booking.Status });
     }
 
@@ -123,6 +126,7 @@ public class BookingsController : ControllerBase
         booking.Status = dto.Status;
         _db.Notifications.Add(new Notification { UserId = booking.CustomerId, Type = "booking", Content = dto.Status == "Confirmed" ? "Đơn thuê đã được xác nhận\nĐơn thuê của bạn đã được xác nhận." : "Đơn thuê bị từ chối\nĐơn thuê của bạn đã bị từ chối." });
         await _db.SaveChangesAsync();
+
         return Ok(new { booking.Id, booking.Status, message = dto.Status == "Confirmed" ? "Đã xác nhận đơn thuê." : "Đã từ chối đơn thuê." });
     }
 
@@ -143,8 +147,12 @@ public class BookingsController : ControllerBase
         var contractActive = await _db.Contracts.AnyAsync(c => c.BookingId == id && c.Status == "Active");
         if (!contractActive) return Conflict(new { message = "Đơn thuê chưa có hợp đồng đang hiệu lực." });
         booking.Status = "ReturnRequested";
+        _publisher.Add(booking.CustomerId, "booking", "Đã gửi yêu cầu trả xe", $"Yêu cầu trả xe cho đơn {booking.Id} đang chờ xử lý.");
+        var admins = await _publisher.AdminIdsAsync();
+        foreach (var adminId in admins) _publisher.Add(adminId, "booking", "Có yêu cầu trả xe mới", $"Đơn thuê {booking.Id} đang chờ tiếp nhận xe.");
         await _db.SaveChangesAsync();
         await tx.CommitAsync();
+
         return Ok(new { booking.Id, booking.Status, message = "Đã gửi yêu cầu trả xe đến nhân viên." });
     }
 
@@ -186,8 +194,10 @@ public class BookingsController : ControllerBase
         var otherActive = await _db.Bookings.AnyAsync(b => b.Id != id && b.CarId == booking.CarId &&
             (b.Status == "Active" || b.Status == "InProgress" || b.Status == "ReturnRequested"));
         if (!otherActive) booking.Car.Status = "Available";
+        _publisher.Add(booking.CustomerId, "booking", "Đã hoàn tất trả xe", $"Đơn {booking.Id} và hợp đồng đã hoàn tất. Việc quyết toán phí/hoàn cọc được xử lý riêng.");
         await _db.SaveChangesAsync();
         await tx.CommitAsync();
+
         return Ok(new { booking.Id, booking.Status, booking.ActualReturnDate, booking.Car.Mileage,
             message = "Đã ghi nhận trả xe và hoàn thành hợp đồng." });
     }

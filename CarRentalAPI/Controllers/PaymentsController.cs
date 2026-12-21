@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using CarRentalAPI.Data;
 using CarRentalAPI.Models;
+using CarRentalAPI.Services;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -18,7 +19,8 @@ public class PaymentsController : ControllerBase
 {
     private readonly AppDbContext _db;
     private readonly IConfiguration _cfg;
-    public PaymentsController(AppDbContext db, IConfiguration cfg) { _db = db; _cfg = cfg; }
+    private readonly NotificationPublisher _publisher;
+    public PaymentsController(AppDbContext db, IConfiguration cfg, NotificationPublisher publisher) { _db = db; _cfg = cfg; _publisher = publisher; }
 
     // GET /payments?status=  (Staff, Admin) - kiểm tra giao dịch
     [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
@@ -71,7 +73,9 @@ public class PaymentsController : ControllerBase
             return BadRequest(new { message = "Số tiền vượt quá tổng đơn." });
         p.Status = "Success";
         p.PaidAt = DateTime.UtcNow;
+        _publisher.Add(booking.CustomerId, "payment", "Thanh toán thành công", $"Đã xác nhận giao dịch {p.Id} với số tiền {p.Amount:N0} VND.");
         await _db.SaveChangesAsync();
+
         return Ok(new { p.Id, p.Status });
     }
 
@@ -184,7 +188,12 @@ public class PaymentsController : ControllerBase
                  p.GetValueOrDefault("vnp_TransactionStatus") == "00";
         payment.Status = ok ? "Success" : "Failed";
         if (ok) payment.PaidAt = DateTime.UtcNow;
+        var customerId = await _db.Bookings.Where(b => b.Id == payment.BookingId).Select(b => b.CustomerId).FirstOrDefaultAsync();
+        if (customerId != Guid.Empty)
+            _publisher.Add(customerId, "payment", ok ? "Thanh toán thành công" : "Thanh toán thất bại",
+                $"Giao dịch {payment.Id}: " + (ok ? "đã được xác nhận." : "không thành công, vui lòng thử lại."));
         await _db.SaveChangesAsync();
+
         return ("00", ok ? "Confirm Success" : "Payment failed");
     }
 

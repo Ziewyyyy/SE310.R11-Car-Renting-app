@@ -18,6 +18,7 @@
             <a href="/user/support">Hỗ trợ</a>
         </nav>
 
+        <CarRentalFE.Components.Shared.NotificationBell Href="/user/notifications" />
         <div class="header-user">
             <span class="avatar">@Initials</span>
             <div>
@@ -44,7 +45,7 @@
                 <NavLink href="/user/payments">▣ &nbsp; Thanh toán</NavLink>
                 <NavLink href="/user/reviews">☆ &nbsp; Đánh giá của tôi</NavLink>
                 <NavLink href="/user/support">ⓘ &nbsp; Yêu cầu hỗ trợ</NavLink>
-                <a href="/user/notifications" data-enhance-nav="false" class="@(Navigation.Uri.Contains("/user/notifications", StringComparison.OrdinalIgnoreCase) ? "active" : "")">♧ &nbsp; Thông báo</a>
+                <CarRentalFE.Components.Shared.NotificationNavLink Href="/user/notifications" />
                 <NavLink href="/user/account-info">♙ &nbsp; Thông tin cá nhân</NavLink>
             </nav>
 

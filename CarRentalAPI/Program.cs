@@ -14,6 +14,7 @@ using System.IdentityModel.Tokens.Jwt;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
+builder.Services.AddScoped<NotificationPublisher>();
 
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(
@@ -45,10 +46,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             {
                 var jti = context.Principal?.FindFirst(JwtRegisteredClaimNames.Jti)?.Value;
                 var jwtBlacklist = context.HttpContext.RequestServices.GetRequiredService<IJwtBlacklistService>();
-                if (jti is not null && jwtBlacklist.Contains(jti))
-                {
-                    context.Fail("The access token has been revoked.");
-                }
+                if (jti is not null && jwtBlacklist.Contains(jti)) context.Fail("The access token has been revoked.");
                 return Task.CompletedTask;
             }
         };

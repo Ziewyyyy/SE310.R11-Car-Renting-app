@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using CarRentalAPI.Data;
 using CarRentalAPI.Models;
+using CarRentalAPI.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -83,6 +84,7 @@ public class NotificationsController : ControllerBase
         var now = DateTime.UtcNow;
         _db.Notifications.AddRange(ids.Select(id => new Notification { UserId = id, Type = type, Content = dto.Title.Trim() + "\n" + dto.Content.Trim(), CreatedAt = now }));
         await _db.SaveChangesAsync();
+
         return Ok(new { sent = ids.Count });
     }
 }

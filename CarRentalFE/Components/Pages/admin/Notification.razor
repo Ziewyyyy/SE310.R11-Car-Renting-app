@@ -44,7 +44,7 @@
                     Tất cả
                 </button>
 
-                <button class="notification-tab @(activeTab == "unread" ? "active" : "") @(UnreadCount > 0 ? "notification-attention" : "")"
+                <button class="notification-tab @(activeTab == "unread" ? "active" : "") @(Refresh.NewCount > 0 ? "notification-attention" : "")"
                         @onclick='() => ChangeTab("unread")'>
                     Chưa đọc
 
@@ -333,6 +333,7 @@
             var rows = await NotificationApi.GetMineAsync();
             notifications = rows.Select(x => new NotificationItem { Id = x.Id, Title = x.Title, Description = x.Description, Type = x.Type, IsRead = x.IsRead, TimeText = x.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm") }).ToList();
             loadError = "";
+            await Refresh.MarkSeenAsync(rows);
         }
         catch (Exception) { loadError = "Không tải được thông báo từ API."; }
         StateHasChanged();

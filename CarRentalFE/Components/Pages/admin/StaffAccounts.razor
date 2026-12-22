@@ -1,0 +1,86 @@
+@page "/admin/staff"
+@layout AdminLayout
+@using System.Net.Http.Json
+@using CarRentalFE.Models.Auth
+@using CarRentalFE.Services
+@inject AuthService Auth
+
+<PageTitle>Quản lý nhân viên | RENTO</PageTitle>
+<div class="account-page">
+    <div class="account-page-heading"><div><h1>Quản lý nhân viên</h1><p>Đặt lại mật khẩu nhân viên. Mật khẩu cũ không thể đọc lại.</p></div></div>
+    @if (!string.IsNullOrWhiteSpace(message))
+    {
+        <div class="account-feedback @(error ? "error" : "success")" role="status">@message</div>
+    }
+    @if (allowed)
+    {
+        <section class="account-settings-card">
+            <div class="account-form-content">
+                <label for="employee">Nhân viên</label>
+                <select id="employee" class="account-input" @bind="selectedId" disabled="@busy">
+                    <option value="">Chọn nhân viên</option>
+                    @foreach (var employee in employees)
+                    {
+                        <option value="@employee.Id">@employee.FullName — @employee.Email</option>
+                    }
+                </select>
+                <div class="account-fields-grid" style="margin-top:16px">
+                    <div class="account-field"><label for="staffPassword">Mật khẩu mới</label>
+                        <input id="staffPassword" class="account-input" type="password" autocomplete="new-password" @bind="password" disabled="@busy" />
+                    </div>
+                    <div class="account-field"><label for="staffConfirm">Nhập lại mật khẩu</label>
+                        <input id="staffConfirm" class="account-input" type="password" autocomplete="new-password" @bind="confirmation" disabled="@busy" />
+                    </div>
+                </div>
+                <p class="password-hint">Từ 8 đến 128 ký tự. Cung cấp mật khẩu mới cho nhân viên qua kênh riêng an toàn.</p>
+            </div>
+            <div class="account-form-footer"><button class="account-button primary" type="button" disabled="@busy" @onclick="ResetAsync">Đặt lại mật khẩu</button></div>
+        </section>
+    }
+</div>
+
+@code {
+    private List<ProfileResponse> employees = new();
+    private string selectedId = "";
+    private string password = "";
+    private string confirmation = "";
+    private string message = "";
+    private bool allowed, busy, error;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            allowed = (await Auth.GetCurrentUserAsync())?.Role == "Admin";
+            if (allowed)
+            {
+                var client = await Auth.GetAuthorizedClientAsync();
+                employees = await client.GetFromJsonAsync<List<ProfileResponse>>("users?role=Staff") ?? new();
+            }
+            else { error = true; message = "Bạn không có quyền truy cập."; }
+        }
+        catch { error = true; message = "Không tải được danh sách nhân viên."; }
+        StateHasChanged();
+    }
+
+    private async Task ResetAsync()
+    {
+        if (!allowed || busy) return;
+        error = true;
+        if (!Guid.TryParse(selectedId, out var id)) { message = "Vui lòng chọn nhân viên."; return; }
+        if (string.IsNullOrWhiteSpace(password) || password.Length < 8 || password.Length > 128 || password != confirmation)
+        { message = "Mật khẩu phải từ 8 đến 128 ký tự và trùng khớp."; return; }
+        busy = true;
+        try
+        {
+            var client = await Auth.GetAuthorizedClientAsync();
+            using var request = new HttpRequestMessage(HttpMethod.Patch, $"users/staff/{id}/password") { Content = JsonContent.Create(new { newPassword = password }) };
+            using var response = await client.SendAsync(request);
+            error = !response.IsSuccessStatusCode;
+            message = error ? $"Không đặt lại được mật khẩu (HTTP {(int)response.StatusCode})." : "Đã đặt lại mật khẩu nhân viên.";
+        }
+        catch { message = "Không thể kết nối API."; }
+        finally { busy = false; password = ""; confirmation = ""; }
+    }
+}

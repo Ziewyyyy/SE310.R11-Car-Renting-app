@@ -86,7 +86,7 @@ public class TestDrivesController(AppDbContext db, NotificationPublisher publish
 
     private sealed record DriveRow(Guid Id, string CarName, string CustomerName, DateTime ScheduledAt, string Status);
 
-    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
+    [Authorize(Roles = UserRoles.Staff)]
     [HttpPatch("{id:guid}")]
     public async Task<IActionResult> Review(Guid id, ReviewRequest input)
     {

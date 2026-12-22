@@ -28,8 +28,15 @@ else if (records.Count == 0)
         }
         @foreach (var photo in record.Photos)
         {
-            <button class="btn btn-sm btn-outline-info me-2" type="button" disabled="@downloading"
-                @onclick="() => DownloadAsync(photo)">@PositionLabel(photo.Position)</button>
+            <div class="handover-photo" @key="photo.Id">
+                <strong>@PositionLabel(photo.Position)</strong>
+                @if (photoSources.TryGetValue(photo.Id, out var source))
+                {
+                    <img src="@source" alt="@PositionLabel(photo.Position)" loading="lazy" />
+                }
+                <button class="btn btn-sm btn-outline-info" type="button" disabled="@downloading"
+                    @onclick="() => DownloadAsync(photo)">Tải ảnh</button>
+            </div>
         }
     </article>
 }
@@ -42,6 +49,7 @@ else if (records.Count == 0)
     private List<Record>? records;
     private string? message;
     private bool downloading;
+    private readonly Dictionary<Guid, string> photoSources = new();
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -50,6 +58,13 @@ else if (records.Count == 0)
         {
             var client = await Auth.GetAuthorizedClientAsync();
             records = await client.GetFromJsonAsync<List<Record>>($"bookings/{BookingId}/handovers");
+            foreach (var photo in (records ?? []).SelectMany(record => record.Photos))
+            {
+                using var response = await client.GetAsync($"bookings/{BookingId}/handover-photos/{photo.Id}");
+                var mediaType = response.Content.Headers.ContentType?.MediaType;
+                if (response.IsSuccessStatusCode && mediaType is ("image/png" or "image/jpeg"))
+                    photoSources[photo.Id] = $"data:{mediaType};base64,{Convert.ToBase64String(await response.Content.ReadAsByteArrayAsync())}";
+            }
         }
         catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException)
         { message = "Không tải được biên bản."; }
@@ -77,7 +92,7 @@ else if (records.Count == 0)
 
     private static string PositionLabel(string position) => position switch
     {
-        "Front" => "Tải ảnh phía trước", "Rear" => "Tải ảnh phía sau",
-        "Left" => "Tải ảnh bên trái", "Right" => "Tải ảnh bên phải", _ => "Tải ảnh"
+        "Front" => "Phía trước", "Rear" => "Phía sau",
+        "Left" => "Bên trái", "Right" => "Bên phải", _ => "Ảnh biên bản"
     };
 }

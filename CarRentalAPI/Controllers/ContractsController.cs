@@ -89,7 +89,7 @@ public class ContractsController : ControllerBase
     }
 
     // POST /contracts/confirm-booking: chỉ xác nhận đơn, hợp đồng tạo sau khi khách thanh toán.
-    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
+    [Authorize(Roles = UserRoles.Staff)]
     [HttpPost("confirm-booking")]
     public async Task<IActionResult> ConfirmBooking(ConfirmBookingContractDto dto)
     {
@@ -119,7 +119,7 @@ public class ContractsController : ControllerBase
     }
 
     // POST /contracts  (Staff, Admin) - chỉ tạo cho đơn đã Confirmed
-    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
+    [Authorize(Roles = UserRoles.Staff)]
     [HttpPost]
     public async Task<IActionResult> Create(ContractCreateDto dto)
     {
@@ -138,11 +138,10 @@ public class ContractsController : ControllerBase
 
         var payments = await _db.Payments.Where(p => p.BookingId == booking.Id).ToListAsync();
         var paid = payments.Where(p => p.Status == "Success").Sum(p => p.Amount);
-        var required = booking.DepositAmount.HasValue ? booking.AmountDue : deposit;
+        // Only confirmed Success transactions qualify; Pending/Verified alone never do.
+        var required = booking.AmountDue;
         if (paid <= 0 || paid < required)
-            return BadRequest(new { message = booking.DepositAmount.HasValue
-                ? "Khách chưa thanh toán đủ tiền thuê và tiền cọc."
-                : "Khách chưa thanh toán đủ tiền cọc." });
+            return Conflict(new { message = $"Chưa xác nhận đủ thanh toán. Còn thiếu {Math.Max(0, required - paid):N0} VND." });
 
         var contract = new Contract
         {
@@ -162,7 +161,7 @@ public class ContractsController : ControllerBase
     }
 
     // PATCH /contracts/{id}/status  (Staff, Admin) - cập nhật hợp đồng
-    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
+    [Authorize(Roles = UserRoles.Staff)]
     [HttpPatch("{id:guid}/status")]
     public async Task<IActionResult> UpdateStatus(Guid id, ContractStatusDto dto)
     {

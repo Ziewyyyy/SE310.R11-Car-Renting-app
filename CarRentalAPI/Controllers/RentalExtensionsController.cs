@@ -88,7 +88,7 @@ public class RentalExtensionsController : ControllerBase
         return Created($"/rental-extensions/{extension.Id}", new { extension.Id, extension.ExtraAmount, extension.Status });
     });
 
-    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
+    [Authorize(Roles = UserRoles.Staff)]
     [HttpPatch("{id:guid}/review")]
     public Task<IActionResult> Review(Guid id, ExtensionReviewDto dto) => InTransactionAsync(async () =>
     {

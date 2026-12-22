@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Microsoft.AspNetCore.Identity;
 using CarRentalAPI.Data;
 using CarRentalAPI.Models;
 using CarRentalAPI.Services;
@@ -94,6 +95,7 @@ public class UsersController : ControllerBase
         return count == 0 ? NotFound() : NoContent();
     }
 
+    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Customer)]
     [HttpPatch("me/password")]
     public async Task<IActionResult> ChangeMyPassword(ChangePasswordRequest request)
     {
@@ -113,6 +115,29 @@ public class UsersController : ControllerBase
         [FromQuery] string? keyword)
     {
         return ToActionResult(await _profileService.GetAllAsync(role, keyword));
+    }
+
+    public record ResetStaffPasswordRequest(string NewPassword);
+
+    [Authorize(Roles = UserRoles.Admin)]
+    [HttpPatch("staff/{id:guid}/password")]
+    public async Task<IActionResult> ResetStaffPassword(Guid id, ResetStaffPasswordRequest request,
+        [FromServices] AppDbContext db, [FromServices] IPasswordHasher<User> hasher)
+    {
+        if (GetCurrentUserId() is not Guid actor) return Unauthorized();
+        if (string.IsNullOrWhiteSpace(request.NewPassword) || request.NewPassword.Length < 8 || request.NewPassword.Length > 128)
+            return BadRequest(new { message = "Mật khẩu phải từ 8 đến 128 ký tự." });
+        var employee = await db.Users.FirstOrDefaultAsync(u => u.Id == id && u.Role == UserRoles.Staff);
+        if (employee is null) return NotFound(new { message = "Không tìm thấy nhân viên." });
+        employee.PasswordHash = hasher.HashPassword(employee, request.NewPassword);
+        employee.SessionVersion++;
+        employee.PasswordResetTokenHash = null;
+        employee.PasswordResetExpiresAt = null;
+        var tokens = await db.RefreshTokens.Where(t => t.UserId == id && t.RevokedAt == null).ToListAsync();
+        foreach (var token in tokens) token.RevokedAt = DateTime.UtcNow;
+        db.AuditLogs.Add(new AuditLog { ActorId = actor, Action = "ResetStaffPassword", EntityName = nameof(User), EntityId = id.ToString() });
+        await db.SaveChangesAsync();
+        return Ok(new { message = "Đã đặt lại mật khẩu nhân viên." });
     }
 
     private Guid? GetCurrentUserId()

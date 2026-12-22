@@ -35,12 +35,14 @@
         {
             <article class="review-card" @key="review.Id">
                 <div class="review-card-header">
-                    <div class="review-customer"><span class="review-avatar">@Initials(review.CustomerName)</span><div class="review-customer-info"><strong>@review.CustomerName</strong><small>@review.CarName · @review.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy")</small></div></div>
+                    <div class="review-customer"><UserAvatar CssClass="review-avatar" Initials="@Initials(review.CustomerName)" ImagePath="@($"reviews/{review.Id}/customer-avatar")" Alt="@review.CustomerName" /><div class="review-customer-info"><strong>@review.CustomerName</strong><small>@review.CarName · @review.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy")</small></div></div>
                     <div class="review-rating"><span class="review-stars">@(new string('★', review.Rating))@(new string('☆', 5 - review.Rating))</span></div>
                     <span class="review-status @StatusCss(review.Status)"><i></i>@StatusText(review.Status)</span>
                 </div>
                 <div class="review-content">@review.Content</div>
                 @if (!string.IsNullOrEmpty(review.AdminReply)) { <div class="review-existing-reply"><strong>RENTO đã phản hồi:</strong><p>@review.AdminReply</p></div> }
+                @if (IsOperationsAdmin)
+                {
                 <div class="review-card-footer"><div class="review-actions">
                     <button class="review-action-button" @onclick="() => StartReply(review)">Phản hồi</button>
                     @if (review.Status == "Pending") { <button class="review-action-button approve-action" @onclick="() => ApproveAsync(review)">✓ Duyệt</button> }
@@ -59,7 +61,8 @@
                         }
                     }
                 </div></div>
-                @if (ReplyId == review.Id)
+                }
+                @if (IsOperationsAdmin && ReplyId == review.Id)
                 {
                     <div class="review-reply-box"><div class="reply-box-title"><strong>Phản hồi khách hàng</strong></div><textarea @bind="ReplyContent" rows="3"></textarea>
                         <div class="reply-box-footer"><div class="reply-box-buttons"><button class="reply-cancel-button" @onclick="() => ReplyId = null">Hủy</button><button class="reply-submit-button" @onclick="() => SendReplyAsync(review)">Gửi phản hồi</button></div></div>

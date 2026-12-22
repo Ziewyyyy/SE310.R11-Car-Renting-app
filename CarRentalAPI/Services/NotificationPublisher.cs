@@ -19,6 +19,6 @@ public sealed class NotificationPublisher
         });
 
     public Task<Guid[]> AdminIdsAsync() => _db.Users.AsNoTracking()
-        .Where(x => x.Role == UserRoles.Admin || x.Role == UserRoles.Staff)
+        .Where(x => x.Role == UserRoles.Admin && !x.IsDisabled)
         .Select(x => x.Id).ToArrayAsync();
 }

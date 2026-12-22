@@ -2,7 +2,7 @@
 @inject UserAvatarService AvatarService
 @implements IDisposable
 
-<span class="@CssClass">
+<span class="@($"{CssClass} rento-avatar-frame")">
     @if (image is not null)
     {
         <img src="@image" alt="@Alt" class="account-avatar-image" />
@@ -17,15 +17,31 @@
     [Parameter, EditorRequired] public string Initials { get; set; } = "";
     [Parameter] public string CssClass { get; set; } = "avatar";
     [Parameter] public string Alt { get; set; } = "";
+    // Optional protected API endpoint for a customer visible in a review or support ticket.
+    [Parameter] public string? ImagePath { get; set; }
+    private string? requestedPath;
 
     private string? image;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender)
+        if (ImagePath is not null)
+        {
+            if (requestedPath == ImagePath) return;
+            requestedPath = ImagePath;
+            image = null;
+            var path = ImagePath;
+            var customerImage = await AvatarService.GetAuthorizedImageAsync(path);
+            if (ImagePath == path)
+            {
+                image = customerImage;
+                StateHasChanged();
+            }
             return;
+        }
 
-        AvatarService.Changed += OnAvatarChanged;
+        if (firstRender) AvatarService.Changed += OnAvatarChanged;
+        if (image is not null) return;
         var loadedImage = await AvatarService.GetImageAsync();
         if (image is null && loadedImage is not null)
         {

@@ -120,8 +120,23 @@ public class ReviewsController : ControllerBase
         return Ok(rows);
     }
 
-    [HttpPut("{id:guid}/reply")]
+    [HttpGet("{id:guid}/customer-avatar")]
     [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
+    [ResponseCache(NoStore = true)]
+    public async Task<IActionResult> CustomerAvatar(Guid id)
+    {
+        var avatar = await (from review in _db.Reviews.AsNoTracking()
+                            join customer in _db.Users.AsNoTracking() on review.CustomerId equals customer.Id
+                            where review.Id == id
+                            select new { customer.AvatarImage, customer.AvatarContentType }).SingleOrDefaultAsync();
+        if (avatar?.AvatarImage is null || avatar.AvatarContentType is not ("image/png" or "image/jpeg"))
+            return NotFound();
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        return File(avatar.AvatarImage, avatar.AvatarContentType);
+    }
+
+    [HttpPut("{id:guid}/reply")]
+    [Authorize(Roles = UserRoles.Admin)]
     public async Task<IActionResult> Reply(Guid id, ReplyReviewRequest input)
     {
         var content = input.Content?.Trim() ?? "";
@@ -135,7 +150,7 @@ public class ReviewsController : ControllerBase
     }
 
     [HttpPut("{id:guid}/status")]
-    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
+    [Authorize(Roles = UserRoles.Admin)]
     public async Task<IActionResult> ChangeStatus(Guid id, ReviewStatusRequest input)
     {
         if (input.Status is not ("Pending" or "Approved" or "Hidden"))

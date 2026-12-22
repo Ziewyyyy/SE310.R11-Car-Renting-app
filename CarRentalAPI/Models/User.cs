@@ -37,6 +37,8 @@ public class User
     public bool EmailConfirmed { get; set; }
     public string? EmailConfirmationTokenHash { get; set; }
     public DateTime? EmailConfirmationExpiresAt { get; set; }
+    // Legacy identifier retained for existing databases; never used for authentication.
+    [System.Text.Json.Serialization.JsonIgnore]
     public string? GoogleSubject { get; set; }
 
     public ICollection<Booking> Bookings { get; set; }

@@ -15,13 +15,18 @@
             <h1>Đội xe RENTO</h1>
             <p>Theo dõi và quản lý @total phương tiện trong hệ thống.</p>
         </div>
+@if (!IsOperationsAdmin)
+{
         <button class="cars-primary-button" type="button" @onclick="OpenAddModal">
             <span>＋</span> Thêm xe mới
         </button>
+}
     </div>
 
     <div class="cars-tabs">
         <button class="cars-tab @(activeTab == "list" ? "active" : "")" @onclick='() => activeTab = "list"'>Danh sách xe</button>
+        <button class="cars-tab @(activeTab == "types" ? "active" : "")" @onclick='() => activeTab = "types"'>Loại xe</button>
+        <button class="cars-tab @(activeTab == "brands" ? "active" : "")" @onclick='() => activeTab = "brands"'>Hãng xe</button>
     </div>
 
     @if (activeTab == "list")
@@ -109,8 +114,11 @@
                                         <span class="car-status @st.Css"><i></i>@st.Label</span>
                                     </td>
                                     <td class="car-more">
+@if (!IsOperationsAdmin)
+{
                                         <button type="button" title="Sửa" @onclick="() => OpenEditModal(car)">✎</button>
-                                        @if (IsOperationsAdmin && car.Status != "Inactive")
+}
+                                        @if (!IsOperationsAdmin && car.Status != "Inactive")
                                         {
                                             <button type="button" title="Ngừng hoạt động" @onclick="() => AskDelete(car)">🗑</button>
                                         }
@@ -149,9 +157,12 @@
                     <h2>Danh mục loại xe</h2>
                     <p>Phân loại phương tiện đang kinh doanh tại RENTO.</p>
                 </div>
+@if (!IsOperationsAdmin)
+{
                 <button class="cars-outline-button" type="button" @onclick='() => OpenCatalogModal("category", null)'>
                     ＋ Thêm loại xe
                 </button>
+}
             </div>
             <div class="cars-category-grid">
                 @foreach (var t in categories)
@@ -163,8 +174,11 @@
                             <small>@t.CarCount phương tiện@(string.IsNullOrWhiteSpace(t.Description) ? "" : " · " + t.Description)</small>
                         </div>
                         <span class="category-arrow">
+@if (!IsOperationsAdmin)
+{
                             <button type="button" title="Sửa" @onclick='() => OpenCatalogModal("category", t.Id)'>✎</button>
-                            @if (IsOperationsAdmin)
+}
+                            @if (!IsOperationsAdmin)
                             {
                                 <button type="button" title="Xóa" @onclick='() => AskDeleteCatalog("category", t.Id, t.Name)'>🗑</button>
                             }
@@ -186,9 +200,12 @@
                     <h2>Danh mục hãng xe</h2>
                     <p>Các thương hiệu xe có trong hệ thống.</p>
                 </div>
+@if (!IsOperationsAdmin)
+{
                 <button class="cars-outline-button" type="button" @onclick='() => OpenCatalogModal("brand", null)'>
                     ＋ Thêm hãng xe
                 </button>
+}
             </div>
             <div class="cars-brand-list">
                 @foreach (var b in brands)
@@ -198,8 +215,11 @@
                         <strong>@b.Name</strong>
                         <span>@(string.IsNullOrWhiteSpace(b.Country) ? "" : b.Country + " · ")@b.CarCount xe</span>
                         <button type="button" @onclick="() => ShowCarsOfBrand(b.Id)">Xem xe ›</button>
+@if (!IsOperationsAdmin)
+{
                         <button type="button" title="Sửa" @onclick='() => OpenCatalogModal("brand", b.Id)'>✎</button>
-                        @if (IsOperationsAdmin)
+}
+                        @if (!IsOperationsAdmin)
                         {
                             <button type="button" title="Xóa" @onclick='() => AskDeleteCatalog("brand", b.Id, b.Name)'>🗑</button>
                         }
@@ -223,7 +243,7 @@
 }
 
 @* ===== Modal thêm / sửa ===== *@
-@if (showModal)
+@if (!IsOperationsAdmin && showModal)
 {
     <div class="cars-modal-backdrop" @onclick="CloseModal">
         <div class="cars-modal" @onclick:stopPropagation="true">
@@ -326,7 +346,7 @@
 }
 
 @* ===== Modal xác nhận xóa ===== *@
-@if (carToDelete != null)
+@if (!IsOperationsAdmin && carToDelete != null)
 {
     <div class="cars-modal-backdrop" @onclick="() => carToDelete = null">
         <div class="cars-modal" @onclick:stopPropagation="true">
@@ -345,7 +365,7 @@
 }
 
 @* ===== Modal thêm / sửa hãng xe, loại xe ===== *@
-@if (showCatalogModal)
+@if (!IsOperationsAdmin && showCatalogModal)
 {
     <div class="cars-modal-backdrop" @onclick="() => showCatalogModal = false">
         <div class="cars-modal" @onclick:stopPropagation="true">
@@ -382,7 +402,7 @@
     </div>
 }
 
-@if (catalogToDelete != null)
+@if (!IsOperationsAdmin && catalogToDelete != null)
 {
     <div class="cars-modal-backdrop" @onclick="() => catalogToDelete = null">
         <div class="cars-modal" @onclick:stopPropagation="true">

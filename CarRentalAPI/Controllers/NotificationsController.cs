@@ -12,7 +12,7 @@ public record CreateNotificationDto(string Title, string Content, string Type, G
 
 [ApiController]
 [Route("notifications")]
-[Authorize]
+[Authorize(Roles = UserRoles.Admin + "," + UserRoles.Customer)]
 public class NotificationsController : ControllerBase
 {
     private readonly AppDbContext _db;
@@ -30,11 +30,19 @@ public class NotificationsController : ControllerBase
     }
 
     [HttpGet("unread-count")]
-    public async Task<IActionResult> UnreadCount()
+    public async Task<IActionResult> UnreadCount([FromQuery] DateTimeOffset? after = null)
     {
         var id = CurrentUserId();
         if (id is null) return Unauthorized();
-        return Ok(new { count = await _db.Notifications.CountAsync(x => x.UserId == id.Value && !x.IsRead) });
+        var asOf = DateTime.UtcNow;
+        var unread = _db.Notifications.AsNoTracking().Where(x => x.UserId == id.Value && !x.IsRead);
+        var cutoff = after?.UtcDateTime ?? asOf;
+        var counts = await unread.GroupBy(_ => 1).Select(group => new
+        {
+            Count = group.Count(),
+            NewCount = group.Count(x => x.CreatedAt > cutoff)
+        }).FirstOrDefaultAsync();
+        return Ok(new { count = counts?.Count ?? 0, newCount = counts?.NewCount ?? 0, asOf });
     }
 
     [HttpPatch("{id:guid}/read")]
@@ -71,7 +79,7 @@ public class NotificationsController : ControllerBase
     }
 
     // Admin sends to one user, or broadcasts to all customers when UserId is null.
-    [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]
+    [Authorize(Roles = UserRoles.Admin)]
     [HttpPost]
     public async Task<IActionResult> Create(CreateNotificationDto dto)
     {
@@ -79,13 +87,9 @@ public class NotificationsController : ControllerBase
         if (dto.Title.Length > 160 || dto.Content.Length > 4000) return BadRequest(new { message = "Nội dung quá dài." });
         var type = dto.Type?.Trim().ToLowerInvariant() ?? "general";
         if (type is not ("booking" or "payment" or "warning" or "maintenance" or "support" or "general")) return BadRequest(new { message = "Loại thông báo không hợp lệ." });
-        var isAdmin = User.IsInRole(UserRoles.Admin);
-        if (!isAdmin && dto.UserId is null)
-            return Forbid();
-
         var ids = await _db.Users
             .Where(user => dto.UserId.HasValue
-                ? user.Id == dto.UserId.Value && (isAdmin || user.Role == UserRoles.Customer)
+                ? user.Id == dto.UserId.Value && user.Role != UserRoles.Staff
                 : user.Role == UserRoles.Customer)
             .Select(user => user.Id)
             .ToListAsync();

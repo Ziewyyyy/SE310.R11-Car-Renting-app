@@ -21,8 +21,8 @@ else if (items.Count == 0)
 }
 else
 {
-    <div class="table-responsive">
-        <table class="table table-dark table-striped align-middle">
+    <div class="return-card return-table-wrapper">
+        <table class="return-contract-table">
             <thead>
                 <tr><th>Khách hàng</th><th>Xe</th><th>Ngày trả mới</th><th>Chi phí</th><th>Trạng thái</th><th>Thao tác</th></tr>
             </thead>
@@ -36,7 +36,7 @@ else
                         <td>@BookingFormat.Money(item.ExtraAmount)</td>
                         <td>@item.StatusLabel</td>
                         <td>
-                            @if (item.Status == "Pending")
+                            @if (!IsOperationsAdmin && item.Status == "Pending")
                             {
                                 <button class="btn btn-sm btn-info" disabled="@busy" @onclick="() => ReviewAsync(item.Id, true)">Duyệt</button>
                                 <button class="btn btn-sm btn-outline-light" disabled="@busy" @onclick="() => ReviewAsync(item.Id, false)">Từ chối</button>
@@ -50,6 +50,7 @@ else
 }
 
 @code {
+    [CascadingParameter(Name = "IsOperationsAdmin")] private bool IsOperationsAdmin { get; set; }
     private List<RentalExtensionItem> items = [];
     private string? message;
     private bool loading = true;
@@ -72,7 +73,7 @@ else
 
     private async Task ReviewAsync(Guid id, bool approve)
     {
-        if (busy) return;
+        if (IsOperationsAdmin || busy) return;
         busy = true;
         try
         {

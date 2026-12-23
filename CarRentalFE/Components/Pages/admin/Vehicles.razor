@@ -189,12 +189,13 @@
 @if (!IsOperationsAdmin && ShowVehicleModal)
 {
     <div class="cars-modal-backdrop" @onclick="CloseVehicleModal">
-        <div class="cars-modal" @onclick:stopPropagation="true">
+        <div class="cars-modal vehicle-editor" @onclick:stopPropagation="true">
             <div class="cars-modal-header">
                 <div><h2>@(EditingCarId == null ? "Thêm xe mới" : "Cập nhật xe")</h2><p>Nhập thông tin phương tiện vào hệ thống.</p></div>
                 <button type="button" @onclick="CloseVehicleModal">×</button>
             </div>
-            <EditForm Model="Form" OnSubmit="SaveVehicle">
+            <EditForm Model="Form" OnSubmit="SaveVehicle" class="vehicle-editor-form">
+                <div class="vehicle-editor-body">
                 <div class="cars-modal-grid">
                     <div class="cars-modal-field"><label>Tên xe *</label><InputText class="cars-modal-input" @bind-Value="Form.Name" placeholder="Ví dụ: Honda City RS" /></div>
                     <div class="cars-modal-field"><label>Biển số *</label><InputText class="cars-modal-input" @bind-Value="Form.LicensePlate" placeholder="51A-123.45" /></div>
@@ -216,19 +217,22 @@
                         <label>Ảnh phương tiện</label>
                         <InputFile class="cars-file-input" accept="image/jpeg,image/png,image/webp" multiple OnChange="OnVehicleImagesSelected" disabled="@Saving" />
                         <small>Tối đa 10 ảnh, mỗi ảnh tối đa 1MB.</small>
-                        <div style="display:flex;flex-wrap:wrap;gap:12px">
+                        <div class="vehicle-image-grid">
                             @foreach (var image in Form.Images ?? new List<CarImageItem>())
                             {
-                                <div @key="image" style="width:140px">
-                                    <img src="@image.Url" alt="Ảnh xe" style="width:140px;height:90px;object-fit:cover" />
-                                    <button type="button" disabled="@Saving" @onclick="() => SetPrimary(image)">@(image.IsPrimary ? "Ảnh đại diện" : "Chọn đại diện")</button>
-                                    <button type="button" disabled="@Saving" @onclick="() => RemoveImage(image)">Xóa</button>
+                                <div @key="image" class="vehicle-image-card">
+                                    <img src="@image.Url" alt="Ảnh xe" class="vehicle-image-thumb" />
+                                    <div class="vehicle-image-actions">
+                                    <button class="vehicle-image-button" type="button" disabled="@(Saving || image.IsPrimary)" @onclick="() => SetPrimary(image)">@(image.IsPrimary ? "Ảnh đại diện" : "Chọn đại diện")</button>
+                                    <button class="vehicle-image-button" type="button" disabled="@Saving" @onclick="() => RemoveImage(image)">Xóa</button>
+                                    </div>
                                 </div>
                             }
                         </div>
                     </div>
                 </div>
                 @if (!string.IsNullOrWhiteSpace(FormError)) { <div class="cars-form-error" role="alert">@FormError</div> }
+                </div>
                 <div class="cars-modal-footer">
                     <button type="button" class="cars-cancel-button" @onclick="CloseVehicleModal" disabled="@Saving">Hủy</button>
                     <button type="submit" class="cars-primary-button" disabled="@Saving">@(Saving ? "Đang lưu..." : EditingCarId == null ? "Thêm xe" : "Lưu thay đổi")</button>

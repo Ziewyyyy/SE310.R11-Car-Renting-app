@@ -839,3 +839,77 @@
     object-fit: cover;
 }
 
+
+/* Vehicle editor: keep header and actions visible while the form scrolls. */
+.cars-modal-backdrop:has(.vehicle-editor) {
+    box-sizing: border-box;
+    padding: 16px;
+    grid-template-rows: minmax(0, 1fr);
+    overflow: hidden;
+}
+.cars-modal.vehicle-editor {
+    width: min(680px, 100%);
+    max-height: calc(100vh - 32px);
+    max-height: calc(100dvh - 32px);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+.vehicle-editor .cars-modal-header,
+.vehicle-editor .cars-modal-footer { flex: 0 0 auto; }
+.vehicle-editor-form {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    flex: 1 1 auto;
+    margin: 0;
+}
+.vehicle-editor-body {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-color: #456174 #142430;
+}
+.vehicle-editor .cars-modal-footer { background: #182936; }
+.vehicle-editor .cars-file-input { box-sizing: border-box; }
+.vehicle-editor .cars-image-field small { color: #9cb2c0; font-size: 11px; }
+.vehicle-image-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
+    gap: 10px;
+}
+.vehicle-image-card {
+    min-width: 0;
+    padding: 6px;
+    border: 1px solid #344b5b;
+    border-radius: 7px;
+    background: #142430;
+}
+.vehicle-image-thumb {
+    display: block;
+    width: 100%;
+    height: 95px;
+    object-fit: cover;
+    border-radius: 4px;
+}
+.vehicle-image-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 6px;
+}
+.vehicle-image-button {
+    flex: 1 1 auto;
+    padding: 7px 8px;
+    border: 0;
+    border-radius: 4px;
+    background: #08c9e8;
+    color: #06232c;
+    font: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.vehicle-image-button:hover:not(:disabled) { background: #48d9ef; }
+.vehicle-image-button:disabled { opacity: .65; cursor: default; }
+.vehicle-editor .cars-form-error { padding: 0 19px 12px; color: #f07886; }

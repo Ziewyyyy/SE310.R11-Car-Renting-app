@@ -41,7 +41,6 @@ else
             <NavLink class="admin-nav-link" href="/admin/account-info"><span class="nav-icon">♙</span><span class="nav-text">Tài khoản</span></NavLink>
             @if (isAdmin)
             {
-                <NavLink class="admin-nav-link" href="/admin/accounts"><span class="nav-icon">♙</span><span class="nav-text">Quản lý quyền tài khoản</span></NavLink>
                 <NavLink class="admin-nav-link" href="/admin/staff"><span class="nav-icon">♙</span><span class="nav-text">Mật khẩu nhân viên</span></NavLink>
             }
             <NavLink class="admin-nav-link" href="/admin/cars"><span class="nav-icon">▣</span><span class="nav-text">Quản lý xe</span></NavLink>
@@ -107,7 +106,7 @@ else
     private bool CanOpenPage => new Uri(Nav.Uri).AbsolutePath.TrimEnd('/').ToLowerInvariant() switch
     {
         "/admin/support" => !isAdmin,
-        "/admin/notifications" or "/admin/customers" or "/admin/staff" or "/admin/accounts" => isAdmin,
+        "/admin/notifications" or "/admin/customers" or "/admin/staff" => isAdmin,
         _ => true
     };
     private bool accessChecked;
@@ -201,7 +200,6 @@ else
                 "/admin/dashboard" => "Bảng điều khiển",
                 "/admin/reports" => "Báo cáo",
                 "/admin/account-info" => "Tài khoản",
-                "/admin/accounts" => "Quản lý quyền tài khoản",
                 "/admin/staff" => "Mật khẩu nhân viên",
                 "/admin/cars" => "Quản lý xe",
                 "/admin/vehicles" => "Loại xe & hãng xe",

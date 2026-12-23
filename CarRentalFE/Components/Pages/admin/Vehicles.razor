@@ -4,6 +4,7 @@
 @using System.Globalization
 @using CarRentalFE.Models
 @using CarRentalFE.Services
+@using Microsoft.AspNetCore.Components.Forms
 @inject CarApiService Api
 
 <PageTitle>RENTO - Quản lý xe</PageTitle>
@@ -184,68 +185,56 @@
     }
 </div>
 
-@* ===== Modal thêm / sửa xe ===== *@
+@* ===== Modal thêm / sửa xe: dùng chung thiết kế với trang Cars cũ ===== *@
 @if (!IsOperationsAdmin && ShowVehicleModal)
 {
-    <div class="veh-backdrop veh">
-        <section class="veh-modal">
-            <div class="veh-modal-head">
-                <div>
-                    <span>QUẢN LÝ ĐỘI XE</span>
-                    <strong>@(EditingCarId == null ? "Thêm xe mới" : "Chỉnh sửa thông tin xe")</strong>
-                </div>
-                <button @onclick="CloseVehicleModal">×</button>
+    <div class="cars-modal-backdrop" @onclick="CloseVehicleModal">
+        <div class="cars-modal" @onclick:stopPropagation="true">
+            <div class="cars-modal-header">
+                <div><h2>@(EditingCarId == null ? "Thêm xe mới" : "Cập nhật xe")</h2><p>Nhập thông tin phương tiện vào hệ thống.</p></div>
+                <button type="button" @onclick="CloseVehicleModal">×</button>
             </div>
-            <div class="veh-modal-body">
-                @if (FormError != null) { <div class="veh-alert">@FormError</div> }
-                <div class="veh-form">
-                    <label>Tên xe *<input @bind="Form.Name" placeholder="VD: Toyota Vios 2023" /></label>
-                    <label>Biển số xe *<input @bind="Form.LicensePlate" placeholder="VD: 51A-123.45" /></label>
-                    <label>Hãng xe *
-                        <select @bind="Form.BrandId">
-                            @foreach (var b in Brands) { <option value="@b.Id">@b.Name</option> }
-                        </select>
-                    </label>
-                    <label>Loại xe *
-                        <select @bind="Form.CategoryId">
-                            @foreach (var c in Categories) { <option value="@c.Id">@c.Name</option> }
-                        </select>
-                    </label>
-                    <label>Năm sản xuất *<input type="number" @bind="Form.ManufactureYear" /></label>
-                    <label>Số chỗ *<input type="number" @bind="Form.Seats" /></label>
-                    <label>Màu xe<input @bind="Form.Color" placeholder="VD: Trắng" /></label>
-                    <label>Số km đã đi<input type="number" @bind="Form.Mileage" /></label>
-                    <label><input type="checkbox" @bind="Form.AllowsTestDrive" /> Cho phép đặt lịch lái thử</label>
-                    <label>Giá thuê mỗi ngày (₫) *<input type="number" step="10000" @bind="Form.PricePerDay" /></label>
-                    <label>Tình trạng
-                        <select @bind="Form.Status">
-                            <option value="Available">Sẵn sàng</option>
-                            <option value="Rented">Đang thuê</option>
-                            <option value="Maintenance">Bảo trì</option>
-                    <option value="Damaged">Hư hỏng</option>
-                            <option value="Inactive">Ngừng hoạt động</option>
-                        </select>
-                    </label>
-                    <div class="wide">
-                        <label>Thêm ảnh xe bằng đường dẫn</label>
-                        <input @bind="ImageUrl" placeholder="https://..." />
-                        <button type="button" disabled="@Saving" @onclick="AddImage">Thêm ảnh</button>
-                        @foreach (var image in Form.Images!)
-                        {
-                            <div @key="image" style="display:flex;align-items:center;gap:8px;margin:8px 0">
-                                <img src="@image.Url" alt="Ảnh xe" style="width:100px;height:65px;object-fit:cover" />
-                                <button type="button" disabled="@Saving" @onclick="() => SetPrimary(image)">@(image.IsPrimary ? "Ảnh đại diện" : "Chọn đại diện")</button>
-                                <button type="button" disabled="@Saving" @onclick="() => RemoveImage(image)">Xóa</button>
-                            </div>
-                        }
+            <EditForm Model="Form" OnSubmit="SaveVehicle">
+                <div class="cars-modal-grid">
+                    <div class="cars-modal-field"><label>Tên xe *</label><InputText class="cars-modal-input" @bind-Value="Form.Name" placeholder="Ví dụ: Honda City RS" /></div>
+                    <div class="cars-modal-field"><label>Biển số *</label><InputText class="cars-modal-input" @bind-Value="Form.LicensePlate" placeholder="51A-123.45" /></div>
+                    <div class="cars-modal-field"><label>Hãng xe *</label><InputSelect class="cars-modal-input" @bind-Value="Form.BrandId"><option value="@Guid.Empty">-- Chọn hãng --</option>@foreach (var b in Brands) { <option value="@b.Id">@b.Name</option> }</InputSelect></div>
+                    <div class="cars-modal-field"><label>Loại xe *</label><InputSelect class="cars-modal-input" @bind-Value="Form.CategoryId"><option value="@Guid.Empty">-- Chọn loại --</option>@foreach (var c in Categories) { <option value="@c.Id">@c.Name</option> }</InputSelect></div>
+                    <div class="cars-modal-field"><label>Năm sản xuất *</label><InputNumber class="cars-modal-input" @bind-Value="Form.ManufactureYear" /></div>
+                    <div class="cars-modal-field"><label>Màu sắc</label><InputText class="cars-modal-input" @bind-Value="Form.Color" /></div>
+                    <div class="cars-modal-field"><label>Số chỗ *</label><InputNumber class="cars-modal-input" @bind-Value="Form.Seats" /></div>
+                    <div class="cars-modal-field"><label>Số km</label><InputNumber class="cars-modal-input" @bind-Value="Form.Mileage" /></div>
+                    <div class="cars-modal-field"><label>Giá thuê / ngày (₫) *</label><InputNumber class="cars-modal-input" @bind-Value="Form.PricePerDay" /></div>
+                    <div class="cars-modal-field">
+                        <label>Trạng thái</label>
+                        <InputSelect class="cars-modal-input" @bind-Value="Form.Status">
+                            <option value="Available">Sẵn sàng</option><option value="Rented">Đang thuê</option><option value="Maintenance">Bảo trì</option><option value="Damaged">Hư hỏng</option><option value="Inactive">Ngừng hoạt động</option>
+                        </InputSelect>
+                    </div>
+                    <label><InputCheckbox @bind-Value="Form.AllowsTestDrive" /> Cho phép đặt lịch lái thử</label>
+                    <div class="cars-modal-field cars-image-field">
+                        <label>Ảnh phương tiện</label>
+                        <InputFile class="cars-file-input" accept="image/jpeg,image/png,image/webp" multiple OnChange="OnVehicleImagesSelected" disabled="@Saving" />
+                        <small>Tối đa 10 ảnh, mỗi ảnh tối đa 1MB.</small>
+                        <div style="display:flex;flex-wrap:wrap;gap:12px">
+                            @foreach (var image in Form.Images ?? new List<CarImageItem>())
+                            {
+                                <div @key="image" style="width:140px">
+                                    <img src="@image.Url" alt="Ảnh xe" style="width:140px;height:90px;object-fit:cover" />
+                                    <button type="button" disabled="@Saving" @onclick="() => SetPrimary(image)">@(image.IsPrimary ? "Ảnh đại diện" : "Chọn đại diện")</button>
+                                    <button type="button" disabled="@Saving" @onclick="() => RemoveImage(image)">Xóa</button>
+                                </div>
+                            }
+                        </div>
                     </div>
                 </div>
-            </div>
-            <div class="veh-modal-foot">
-                <button class="veh-btn" @onclick="CloseVehicleModal">Hủy</button>
-                <button class="veh-btn primary" disabled="@Saving" @onclick="SaveVehicle">@(Saving ? "Đang lưu..." : "Lưu xe")</button>
-            </div>
-        </section>
+                @if (!string.IsNullOrWhiteSpace(FormError)) { <div class="cars-form-error" role="alert">@FormError</div> }
+                <div class="cars-modal-footer">
+                    <button type="button" class="cars-cancel-button" @onclick="CloseVehicleModal" disabled="@Saving">Hủy</button>
+                    <button type="submit" class="cars-primary-button" disabled="@Saving">@(Saving ? "Đang lưu..." : EditingCarId == null ? "Thêm xe" : "Lưu thay đổi")</button>
+                </div>
+            </EditForm>
+        </div>
     </div>
 }
 
@@ -318,7 +307,6 @@
     private bool ShowVehicleModal;
     private Guid? EditingCarId;
     private CarSaveRequest Form = new();
-    private string ImageUrl = "";
     private string? FormError;
     private bool Saving;
     private CarListItem? ConfirmCar;
@@ -392,7 +380,6 @@
             CategoryId = Categories.FirstOrDefault()?.Id ?? Guid.Empty
         };
         Form.Images = new();
-        ImageUrl = "";
         FormError = null;
         ShowVehicleModal = true;
     }
@@ -412,59 +399,100 @@
         };
         Form.Images = d.Images;
         NormalizeImages();
-        ImageUrl = "";
         FormError = null;
         ShowVehicleModal = true;
     }
 
-    private void AddImage() => AddImageCore();
-    private bool AddImageCore()
-    {
-        if (Form.Images!.Count >= 10) { FormError = "Tối đa 10 ảnh."; return false; }
-        if (!Uri.TryCreate(ImageUrl.Trim(), UriKind.Absolute, out var uri) || (uri.Scheme != "http" && uri.Scheme != "https"))
-        { FormError = "Đường dẫn ảnh phải là HTTP hoặc HTTPS."; return false; }
-        Form.Images.Add(new CarImageItem { Url = ImageUrl.Trim() });
-        ImageUrl = ""; FormError = null; NormalizeImages(); return true;
-    }
-    private void NormalizeImages() { if (Form.Images!.Count > 0) SetPrimary(Form.Images.FirstOrDefault(i => i.IsPrimary) ?? Form.Images[0]); }
-    private void SetPrimary(CarImageItem image) { foreach (var i in Form.Images!) i.IsPrimary = i == image; }
-    private void RemoveImage(CarImageItem image) { Form.Images!.Remove(image); NormalizeImages(); }
-
-    private void CloseVehicleModal() => ShowVehicleModal = false;
-
     private async Task SaveVehicle()
     {
+        FormError = null;
+        Form.Images ??= new();
         if (string.IsNullOrWhiteSpace(Form.Name) || string.IsNullOrWhiteSpace(Form.LicensePlate))
         { FormError = "Vui lòng nhập tên xe và biển số."; return; }
         if (Form.BrandId == Guid.Empty || Form.CategoryId == Guid.Empty)
         { FormError = "Vui lòng chọn hãng xe và loại xe."; return; }
+        if (Form.ManufactureYear < 1990 || Form.ManufactureYear > DateTime.Now.Year + 1)
+        { FormError = "Năm sản xuất không hợp lệ."; return; }
+        if (Form.Seats < 1 || Form.Seats > 60 || Form.Mileage < 0 || Form.PricePerDay <= 0)
+        { FormError = "Số chỗ, số km hoặc giá thuê không hợp lệ."; return; }
 
-        if (!string.IsNullOrWhiteSpace(ImageUrl) && !AddImageCore()) return;
         Saving = true;
-        FormError = null;
         try
         {
-            Guid? carId = EditingCarId;
-            if (EditingCarId == null)
-            {
-                var (ok, err, id) = await Api.CreateCarAsync(Form);
-                if (!ok) { FormError = err; Saving = false; return; }
-                carId = id;
-            }
+            (bool Ok, string? Error) result;
+            if (EditingCarId is Guid id)
+                result = await Api.UpdateCarAsync(id, Form);
             else
             {
-                var (ok, err) = await Api.UpdateCarAsync(EditingCarId.Value, Form);
-                if (!ok) { FormError = err; Saving = false; return; }
+                var created = await Api.CreateCarAsync(Form);
+                result = (created.Ok, created.Error);
             }
-
-
+            if (!result.Ok) { FormError = result.Error ?? "Không thể lưu thông tin xe."; return; }
 
             ShowVehicleModal = false;
-            Flash(EditingCarId == null ? "Đã thêm xe mới." : "Đã lưu thông tin xe.");
+            Flash(EditingCarId is null ? "Đã thêm xe mới." : "Đã cập nhật xe.");
             await LoadCars();
         }
-        catch (HttpRequestException) { FormError = "Không kết nối được máy chủ API."; }
-        Saving = false;
+        catch (Exception ex)
+        {
+            FormError = "Không thể lưu xe: " + ex.Message;
+        }
+        finally { Saving = false; }
+    }
+
+    private async Task OnVehicleImagesSelected(InputFileChangeEventArgs e)
+    {
+        FormError = null;
+        Form.Images ??= new();
+        IReadOnlyList<IBrowserFile> selected;
+        try { selected = e.GetMultipleFiles(10); }
+        catch (InvalidOperationException) { FormError = "Tối đa 10 ảnh cho mỗi lần chọn."; return; }
+        if (Form.Images.Count + selected.Count > 10)
+        { FormError = "Tối đa 10 ảnh cho mỗi xe."; return; }
+
+        foreach (var file in selected)
+        {
+            if (file.Size is <= 0 or > 1024 * 1024 || file.ContentType is not ("image/jpeg" or "image/png" or "image/webp"))
+            { FormError = "Chỉ nhận JPG, PNG hoặc WEBP, tối đa 1MB mỗi ảnh."; continue; }
+            try
+            {
+                await using var stream = file.OpenReadStream(1024 * 1024);
+                using var buffer = new MemoryStream();
+                await stream.CopyToAsync(buffer);
+                Form.Images.Add(new CarImageItem
+                {
+                    Url = $"data:{file.ContentType};base64,{Convert.ToBase64String(buffer.ToArray())}",
+                    IsPrimary = Form.Images.Count == 0
+                });
+            }
+            catch (IOException) { FormError = $"Không đọc được ảnh {file.Name}. Vui lòng chọn lại."; }
+        }
+        NormalizeImages();
+    }
+
+    private void NormalizeImages()
+    {
+        Form.Images ??= new();
+        if (Form.Images.Count > 0) SetPrimary(Form.Images.FirstOrDefault(i => i.IsPrimary) ?? Form.Images[0]);
+    }
+
+    private void SetPrimary(CarImageItem image)
+    {
+        Form.Images ??= new();
+        foreach (var item in Form.Images) item.IsPrimary = ReferenceEquals(item, image);
+    }
+
+    private void RemoveImage(CarImageItem image)
+    {
+        Form.Images?.Remove(image);
+        NormalizeImages();
+    }
+
+    private void CloseVehicleModal()
+    {
+        if (Saving) return;
+        ShowVehicleModal = false;
+        FormError = null;
     }
 
     private async Task ChangeStatus(CarListItem c, string? status)

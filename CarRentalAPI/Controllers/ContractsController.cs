@@ -146,6 +146,11 @@ public class ContractsController : ControllerBase
         if (paid <= 0 || paid < required)
             return Conflict(new { message = $"Chưa xác nhận đủ thanh toán. Còn thiếu {Math.Max(0, required - paid):N0} VND." });
 
+        var car = await _db.Cars.FindAsync(booking.CarId);
+        if (car == null) return NotFound(new { message = "Không tìm thấy xe." });
+        if (car.Status != "Available" || await _db.Bookings.AnyAsync(b => b.Id != booking.Id && b.CarId == booking.CarId && (b.Status == "Active" || b.Status == "InProgress" || b.Status == "ReturnRequested")))
+            return Conflict(new { message = "Xe hiện không sẵn sàng bàn giao." });
+        car.Status = "Rented";
         var contract = new Contract
         {
             BookingId = booking.Id,

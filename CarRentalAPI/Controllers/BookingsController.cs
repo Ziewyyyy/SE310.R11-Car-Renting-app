@@ -88,6 +88,10 @@ public partial class BookingsController : ControllerBase
                 CarId = b.CarId, CarName = b.Car.Name, LicensePlate = b.Car.LicensePlate,
                 CustomerName = b.Customer.FullName, CustomerPhone = b.Customer.Phone,
                 CustomerEmail = b.Customer.Email,
+                PickupMileage = _db.CarHandoverRecords.Where(r => r.BookingId == b.Id && r.RecordType == "Pickup")
+                    .OrderBy(r => r.RecordedAt).ThenBy(r => r.Id).Select(r => (int?)r.Mileage).FirstOrDefault(),
+                ReturnMileage = _db.CarHandoverRecords.Where(r => r.BookingId == b.Id && r.RecordType == "Return")
+                    .OrderByDescending(r => r.RecordedAt).ThenBy(r => r.Id).Select(r => (int?)r.Mileage).FirstOrDefault(),
                 PrimaryImage = _db.CarImages.Where(i => i.CarId == b.CarId)
                     .OrderByDescending(i => i.IsPrimary).Select(i => i.Url).FirstOrDefault()
             }).ToListAsync();
@@ -231,6 +235,11 @@ public partial class BookingsController : ControllerBase
                 : "Chưa đến giờ nhận xe dự kiến. Nếu đã giao xe sớm, hãy lưu biên bản nhận xe trước khi hoàn tất trả xe.";
             return BadRequest(new { message });
         }
+        var pickupMileage = await _db.CarHandoverRecords
+            .Where(r => r.BookingId == id && r.RecordType == "Pickup")
+            .MaxAsync(r => (int?)r.Mileage);
+        if (pickupMileage.HasValue && dto.Mileage < pickupMileage.Value)
+            return BadRequest(new { message = "Số km khi trả không được nhỏ hơn số km trong biên bản nhận xe." });
         if (dto.Mileage < booking.Car.Mileage)
             return BadRequest(new { message = "Số km khi trả không được nhỏ hơn số km hiện tại của xe." });
         if (await _db.CarHandoverRecords.AnyAsync(r => r.BookingId == id && r.RecordType == "Return"))

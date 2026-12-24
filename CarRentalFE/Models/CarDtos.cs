@@ -37,6 +37,7 @@ public class CarDetailResponse
 
 public class CarDetail
 {
+    public string? Description { get; set; }
     public Guid Id { get; set; }
     public string Name { get; set; } = "";
     public string LicensePlate { get; set; } = "";
@@ -102,6 +103,7 @@ public class CarQuery
 
 public class CarSaveRequest
 {
+    public string Description { get; set; } = "";
     public string Name { get; set; } = "";
     public string LicensePlate { get; set; } = "";
     public int ManufactureYear { get; set; } = DateTime.Now.Year;

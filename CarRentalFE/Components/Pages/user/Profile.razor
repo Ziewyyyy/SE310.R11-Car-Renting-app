@@ -120,7 +120,11 @@
                     </span>
                     <div>
                         <small>Tổng hành trình</small>
-                        <strong>2.840 km</strong>
+                        <strong>@(loading || !journeyLoaded ? "—" : $"{TotalJourneyKm:N0} km")</strong>
+                        @if (journeyLoaded && MissingJourneyCount > 0)
+                        {
+                            <small title="Đơn hoàn thành chưa có đủ số km hợp lệ ở hai biên bản">@MissingJourneyCount đơn thiếu số km</small>
+                        }
                     </div>
                 </div>
             </div>
@@ -343,6 +347,9 @@
     [SupplyParameterFromQuery(Name = "payment")] public Guid? PaymentBookingId { get; set; }
 
     private List<BookingItem> Bookings = new();
+    private bool journeyLoaded;
+    private long TotalJourneyKm => Bookings.Sum(b => b.JourneyKm ?? 0L);
+    private int MissingJourneyCount => Bookings.Count(b => b.RawStatus == "Completed" && !b.JourneyKm.HasValue);
 
     private readonly string[] StatusTabs =
     {
@@ -386,6 +393,8 @@
                 {
                     BookingId = b.Id,
                     RawStatus = b.Status,
+                    JourneyKm = b.Status == "Completed" && b.PickupMileage is int pickup && b.ReturnMileage is int returned && pickup >= 0 && returned >= pickup
+                        ? (long)returned - pickup : null,
                     Id = "#" + b.Id.ToString("N")[..8].ToUpper(),
                     CarId = b.CarId.ToString(),
                     CarName = b.CarName,
@@ -399,6 +408,7 @@
                     Image = ImageUrl(b.PrimaryImage)
                 };
             }).ToList();
+            journeyLoaded = true;
             payments = await Api.GetPaymentsAsync(true);
         }
         catch (Exception ex)
@@ -478,6 +488,7 @@
     private class BookingItem
     {
         public Guid BookingId { get; set; }
+        public long? JourneyKm { get; set; }
         public string RawStatus { get; set; } = "";
         public string Id { get; set; } = "";
         public string CarName { get; set; } = "";

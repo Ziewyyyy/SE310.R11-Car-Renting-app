@@ -1,5 +1,5 @@
-@page "/admin/support"
-@layout AdminLayout
+@page "/staff/support"
+@layout StaffLayout
 @using CarRentalFE.Services
 @implements IDisposable
 @inject SupportApiService Api
@@ -150,7 +150,7 @@
 
                     <div class="conversation-actions">
 
-                        @if (!IsOperationsAdmin)
+                        @if (IsOperationsStaff)
                         {
                             <div class="conversation-select">
                                 <label>Gán cho</label>
@@ -296,7 +296,7 @@
                     <h4>Đơn thuê gần nhất</h4>
                     @if (detail.LatestBooking is { } booking)
                     {
-                        <a href="/admin/orders">@booking.Code ›</a>
+                        <a href="/staff/rentals">@booking.Code ›</a>
                         <span>@booking.CarName</span>
                         <span>@ToLocal(booking.PickupDate).ToString("dd/MM") – @ToLocal(booking.ReturnDate).ToString("dd/MM/yyyy")</span>
                     }
@@ -336,7 +336,8 @@
 </div>
 
 @code {
-    [CascadingParameter(Name = "IsOperationsAdmin")] private bool IsOperationsAdmin { get; set; }
+    [CascadingParameter(Name = "OperationsRole")] private string? OperationsRole { get; set; }
+    private bool IsOperationsStaff => OperationsRole == "Staff";
     private static readonly string[] StatusOptions = { "Open", "InProgress", "Waiting", "Resolved", "Closed" };
     private static readonly TimeZoneInfo VnTimeZone = ResolveVnTimeZone();
 
@@ -383,7 +384,7 @@
     {
         if (!firstRender) return;
 
-        if (!IsOperationsAdmin)
+        if (IsOperationsStaff)
         {
             var assigneesResult = await Api.GetAssigneesAsync();
             if (assigneesResult.Ok && assigneesResult.Data is not null)
@@ -450,6 +451,7 @@
 
     private async Task OnStatusChanged(ChangeEventArgs e)
     {
+        if (!IsOperationsStaff) return;
         if (detail is null) return;
         var status = e.Value?.ToString();
         if (string.IsNullOrEmpty(status) || status == detail.Status) return;
@@ -459,6 +461,7 @@
 
     private async Task OnAssigneeChanged(ChangeEventArgs e)
     {
+        if (!IsOperationsStaff) return;
         if (detail is null) return;
         Guid? staffId = Guid.TryParse(e.Value?.ToString(), out var parsed) ? parsed : null;
         if (staffId == detail.StaffId) return;
@@ -487,6 +490,7 @@
 
     private async Task SendReplyAsync()
     {
+        if (!IsOperationsStaff) return;
         if (detail is null) return;
 
         if (string.IsNullOrWhiteSpace(replyContent))

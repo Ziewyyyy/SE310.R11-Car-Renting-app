@@ -21,6 +21,10 @@ public class UsersController : ControllerBase
         _profileService = profileService;
     }
 
+    [Authorize(Roles = UserRoles.Customer)]
+    [HttpGet("customer-session")]
+    public IActionResult CustomerSession() => Ok(new { role = UserRoles.Customer });
+
     [HttpGet("me")]
     public async Task<IActionResult> GetMyProfile()
     {

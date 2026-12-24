@@ -31,7 +31,7 @@ public class PasswordRecoveryController(AppDbContext db, IPasswordHasher<User> h
 
         var email = request.Email.Trim().ToLowerInvariant();
         var user = await db.Users.FirstOrDefaultAsync(u => u.Email == email && !u.IsDisabled
-            && (u.Role == UserRoles.Customer || u.EmailConfirmed));
+            && (u.Role == UserRoles.Customer || (u.Role == UserRoles.Admin && u.EmailConfirmed)));
         if (user is not null)
         {
             var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
@@ -65,7 +65,8 @@ public class PasswordRecoveryController(AppDbContext db, IPasswordHasher<User> h
         var hash = HashToken(request.Token);
         var now = DateTime.UtcNow;
         var activeToken = db.Users.Where(u => !u.IsDisabled && u.PasswordResetTokenHash == hash &&
-            u.PasswordResetExpiresAt > now);
+            u.PasswordResetExpiresAt > now &&
+            (u.Role == UserRoles.Customer || (u.Role == UserRoles.Admin && u.EmailConfirmed)));
         var user = await activeToken.SingleOrDefaultAsync();
         if (user is null) return InvalidLink();
 

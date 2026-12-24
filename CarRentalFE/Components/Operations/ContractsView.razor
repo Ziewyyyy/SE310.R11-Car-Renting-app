@@ -40,7 +40,7 @@
                     <div class="return-order-left">
                         <span class="return-muted-label">ĐƠN THUÊ</span>
                         <strong class="return-order-code">@(selectedContract == null ? (selectedBooking is null ? "Chưa chọn đơn" : "DH-" + selectedBooking.Id.ToString("N")[..8].ToUpperInvariant()) : ContractCode(selectedContract.Id))</strong>
-                        <span class="return-status">@(selectedBooking?.Status ?? "Chưa chọn đơn đang thuê")</span>
+                        <span class="return-status">@(selectedBooking?.Status switch { "ReturnRequested" => "Yêu cầu trả xe", "Confirmed" => "Đã xác nhận", "Active" or "InProgress" => "Đang thuê", null => "Chưa chọn đơn đang thuê", _ => selectedBooking.Status })</span>
                     </div>
 
                     <div class="return-order-right">
@@ -78,11 +78,7 @@
                         </div>
                     </div>
 
-                    <div class="return-input-grid three-columns">
-                        <div class="return-field">
-                            <label>Số km trước thuê</label>
-                            <input value="@(selectedBooking == null ? "---" : "Xem số km trên hồ sơ xe")" readonly />
-                        </div>
+                    <div class="return-input-grid" style="grid-template-columns: repeat(2, minmax(0, 1fr));">
 
                         <div class="return-field">
                             <label>Số km lúc @(isPickup ? "nhận" : "trả") xe <span class="required">*</span></label>
@@ -465,7 +461,7 @@
         inspectionVersion++;
         lateFee = damageFee = 0;
         foreach (var item in inspectionItems) item.Checked = false;
-        currentKm = 0;
+        currentKm = selectedBooking?.CarMileage ?? 0;
         damageNote = "";
         returnedCarStatus = "Available";
         settlementMessage = "";

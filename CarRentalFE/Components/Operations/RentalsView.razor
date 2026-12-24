@@ -36,6 +36,7 @@
                     <option value="Confirmed">Đã xác nhận</option>
                     <option value="Active">Đang thuê</option>
                     <option value="InProgress">Đang thuê (InProgress)</option>
+                    <option value="ReturnRequested">Yêu cầu trả xe</option>
                     <option value="Completed">Hoàn thành</option>
                     <option value="Cancelled">Đã hủy</option>
                 </select>
@@ -224,8 +225,8 @@
     private List<AdminBookingItem> pagedRentals => filteredRentals.Skip((currentPage - 1) * pageSize).Take(pageSize).ToList();
     private int totalPages => Math.Max(1, (int)Math.Ceiling(filteredRentals.Count() / (double)pageSize));
     private static string ShortCode(Guid id) => "DH-" + id.ToString("N")[..8].ToUpperInvariant();
-    private static string StatusText(string status) => status switch { "Pending" => "Chờ xác nhận", "Confirmed" => "Đã xác nhận", "Active" or "InProgress" => "Đang thuê", "Completed" => "Hoàn thành", "Cancelled" => "Đã hủy", _ => status };
-    private static string GetStatusClass(string status) => status switch { "Pending" => "status-pending", "Confirmed" => "status-pending", "Active" or "InProgress" => "status-renting", "Completed" => "status-completed", "Cancelled" => "status-cancelled", _ => "" };
+    private static string StatusText(string status) => status switch { "Pending" => "Chờ xác nhận", "Confirmed" => "Đã xác nhận", "Active" or "InProgress" => "Đang thuê", "ReturnRequested" => "Yêu cầu trả xe", "Completed" => "Hoàn thành", "Cancelled" => "Đã hủy", _ => status };
+    private static string GetStatusClass(string status) => status switch { "Pending" => "status-pending", "Confirmed" => "status-pending", "Active" or "InProgress" => "status-renting", "ReturnRequested" => "status-pending", "Completed" => "status-completed", "Cancelled" => "status-cancelled", _ => "" };
     private void ClearFilters() { searchText = ""; selectedStatus = ""; fromDate = null; toDate = null; currentPage = 1; }
     private void ChangePage(int page) => currentPage = page;
     private void PreviousPage() { if (currentPage > 1) currentPage--; }

@@ -94,14 +94,31 @@ public class CarsController : ControllerBase
         var total = await q.CountAsync();
 
         var items = await q.Skip((page - 1) * size).Take(size)
-            .Select(c => new CarListItemDto(
-                c.Id, c.Name, c.LicensePlate, c.ManufactureYear, c.PricePerDay,
-                c.Color, c.Seats, c.Mileage, Status = c.Bookings.Any(b => (b.Status == "Active" || b.Status == "InProgress" || b.Status == "ReturnRequested")) ? "Rented" : c.Status,
-                c.BrandId, c.Brand.Name, c.CategoryId, c.Category.Name,
-                _db.CarImages.Where(i => i.CarId == c.Id)
-                    .OrderByDescending(i => i.IsPrimary).Select(i => i.Url).FirstOrDefault(),
-                _db.Reviews.Where(r => r.CarId == c.Id).Average(r => (double?)r.Rating), c.AllowsTestDrive))
-            .ToListAsync();
+    .Select(c => new CarListItemDto(
+        c.Id,
+        c.Name,
+        c.LicensePlate,
+        c.ManufactureYear,
+        c.PricePerDay,
+        c.Color,
+        c.Seats,
+        c.Mileage,
+        c.Bookings.Any(b =>
+            b.Status == "Active" ||
+            b.Status == "InProgress" ||
+            b.Status == "ReturnRequested")
+            ? "Rented" : c.Status,
+        c.BrandId,
+        c.Brand.Name,
+        c.CategoryId,
+        c.Category.Name,
+        _db.CarImages.Where(i => i.CarId == c.Id)
+            .OrderByDescending(i => i.IsPrimary)
+            .Select(i => i.Url).FirstOrDefault(),
+        _db.Reviews.Where(r => r.CarId == c.Id)
+            .Average(r => (double?)r.Rating),
+        c.AllowsTestDrive))
+    .ToListAsync();
 
         return Ok(new { items, total, page, pageSize = size });
     }

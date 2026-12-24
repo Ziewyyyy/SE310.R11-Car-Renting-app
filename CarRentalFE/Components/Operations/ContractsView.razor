@@ -88,11 +88,11 @@
                         <div class="return-field">
                             <label>Mức nhiên liệu / pin</label>
                             <select @bind="batteryLevel">
-                                <option value="100%">100% pin</option>
-                                <option value="75%">75% pin</option>
-                                <option value="50%">50% pin</option>
-                                <option value="25%">25% pin</option>
-                                <option value="0%">0% pin</option>
+                                <option value="100%">100%</option>
+                                <option value="75%">75%</option>
+                                <option value="50%">50%</option>
+                                <option value="25%">25%</option>
+                                <option value="0%">0%</option>
                             </select>
                         </div>
                     </div>
@@ -114,7 +114,7 @@
                                 <span class="return-custom-check"></span>
                                 <span class="return-check-text">
                                     <strong>@item.Name</strong>
-                                    <small>@(item.Checked ? "Tình trạng tốt" : "Chưa kiểm tra")</small>
+                                    <small>@(item.Checked ? "Đã kiểm tra" : "Chưa kiểm tra")</small>
                                 </span>
                             </label>
                         }

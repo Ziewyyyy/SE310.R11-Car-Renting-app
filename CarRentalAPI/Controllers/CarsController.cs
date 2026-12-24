@@ -31,7 +31,7 @@ public record CarListItemDto(
 
 public record CarUpsertDto(
     string Name, string LicensePlate, int ManufactureYear, decimal PricePerDay,
-    string Color, int Seats, int Mileage, string? Status, Guid BrandId, Guid CategoryId, List<CarImageDto>? Images = null, bool? AllowsTestDrive = null);
+    string Color, int Seats, int Mileage, string? Status, Guid BrandId, Guid CategoryId, List<CarImageDto>? Images = null, bool? AllowsTestDrive = null, string? Description = null);
 
 public record CarStatusDto(string Status);
 public record CarImageDto(string Url, bool IsPrimary);
@@ -116,6 +116,7 @@ public class CarsController : ControllerBase
             {
                 c.Id,
                 c.Name,
+                c.Description,
                 c.LicensePlate,
                 c.ManufactureYear,
                 c.PricePerDay,
@@ -153,6 +154,7 @@ public class CarsController : ControllerBase
         var car = new Car
         {
             Name = dto.Name.Trim(),
+            Description = string.IsNullOrWhiteSpace(dto.Description) ? null : dto.Description.Trim(),
             LicensePlate = dto.LicensePlate.Trim(),
             ManufactureYear = dto.ManufactureYear,
             PricePerDay = dto.PricePerDay,
@@ -181,6 +183,8 @@ public class CarsController : ControllerBase
         var err = await Validate(dto, id);
         if (err != null) return BadRequest(new { message = err });
 
+        if (dto.Description is not null)
+            car.Description = string.IsNullOrWhiteSpace(dto.Description) ? null : dto.Description.Trim();
         car.Name = dto.Name.Trim(); car.LicensePlate = dto.LicensePlate.Trim();
         car.ManufactureYear = dto.ManufactureYear; car.PricePerDay = dto.PricePerDay;
         car.Color = dto.Color; car.Seats = dto.Seats; car.Mileage = dto.Mileage;
@@ -299,6 +303,7 @@ public class CarsController : ControllerBase
     {
         if (d.Images != null && (d.Images.Count > 10 || d.Images.Any(i => i == null || string.IsNullOrWhiteSpace(i.Url))))
             return "Tối đa 10 ảnh và đường dẫn ảnh không được trống.";
+        if (d.Description?.Length > 2000) return "Mô tả xe tối đa 2000 ký tự.";
         if (string.IsNullOrWhiteSpace(d.Name)) return "Tên xe không được trống.";
         if (string.IsNullOrWhiteSpace(d.LicensePlate)) return "Biển số không được trống.";
         if (d.PricePerDay <= 0) return "Giá thuê/ngày phải lớn hơn 0.";

@@ -191,6 +191,10 @@ else
 
                             <h3>Đặc điểm nổi bật</h3>
 
+                            @if (!string.IsNullOrWhiteSpace(car.Description))
+                            {
+                                <p style="white-space:pre-wrap;overflow-wrap:anywhere">@car.Description</p>
+                            }
                             @if (response.Features.Count > 0)
                             {
                                 <div class="features-grid">
@@ -219,7 +223,7 @@ else
 
                                 </div>
                             }
-                            else
+                            else if (string.IsNullOrWhiteSpace(car.Description))
                             {
                                 <p class="empty-features">
                                     Chưa có thông tin tiện ích cho xe này.

@@ -10,6 +10,7 @@ namespace CarRentalAPI.Controllers;
 
 public record BookingCreateDto(Guid CarId, DateTime PickupDate, DateTime ReturnDate);
 public record BookingStatusDto(string Status);
+public record ReturnRequestDto(DateTimeOffset AppointmentAt);
 public record ReturnCarDto(int Mileage, string? ConditionNotes, DateTime? ActualReturnDate, string CarStatus = "Available", decimal LateFee = 0, decimal DamageFee = 0);
 
 [ApiController]
@@ -84,7 +85,7 @@ public partial class BookingsController : ControllerBase
             .OrderByDescending(b => b.CreatedAt)
             .Select(b => new
             {
-                b.Id, b.PickupDate, b.ReturnDate, b.TotalAmount, b.DepositAmount, AmountDue = b.TotalAmount + (b.DepositAmount ?? 0), b.Status, b.CreatedAt,
+                b.Id, b.PickupDate, b.ReturnDate, b.ReturnAppointmentAt, b.TotalAmount, b.DepositAmount, AmountDue = b.TotalAmount + (b.DepositAmount ?? 0), b.Status, b.CreatedAt,
                 CarId = b.CarId, CarName = b.Car.Name, LicensePlate = b.Car.LicensePlate,
                 CustomerName = b.Customer.FullName, CustomerPhone = b.Customer.Phone,
                 CustomerEmail = b.Customer.Email,
@@ -108,12 +109,13 @@ public partial class BookingsController : ControllerBase
         var list = await query.OrderByDescending(b => b.CreatedAt)
             .Select(b => new
             {
-                b.Id, b.PickupDate, b.ReturnDate, b.TotalAmount, b.DepositAmount, AmountDue = b.TotalAmount + (b.DepositAmount ?? 0), b.Status, b.CreatedAt,
+                b.Id, b.PickupDate, b.ReturnDate, b.ReturnAppointmentAt, b.TotalAmount, b.DepositAmount, AmountDue = b.TotalAmount + (b.DepositAmount ?? 0), b.Status, b.CreatedAt,
                 CustomerId = b.CustomerId, CustomerName = b.Customer.FullName,
                 Phone = b.Customer.Phone, Email = b.Customer.Email,
                 CarId = b.CarId, CarName = b.Car.Name, PlateNumber = b.Car.LicensePlate,
                 PrimaryImage = _db.CarImages.Where(i => i.CarId == b.CarId)
                     .OrderByDescending(i => i.IsPrimary).Select(i => i.Url).FirstOrDefault(),
+                HasPaidInFull = (_db.Payments.Where(p => p.BookingId == b.Id && p.Status == "Success").Sum(p => (decimal?)p.Amount) ?? 0m) >= b.TotalAmount + (b.DepositAmount ?? 0m),
                 HasPickupRecord = _db.CarHandoverRecords.Any(r => r.BookingId == b.Id && r.RecordType == "Pickup"),
                 HasReturnRecord = _db.CarHandoverRecords.Any(r => r.BookingId == b.Id && r.RecordType == "Return")
             }).ToListAsync();
@@ -179,7 +181,7 @@ public partial class BookingsController : ControllerBase
     // Khách hàng gửi yêu cầu trả xe; chỉ thay đổi trạng thái, không tự hoàn tất hợp đồng.
     [Authorize(Roles = UserRoles.Customer)]
     [HttpPost("{id:guid}/return-request")]
-    public async Task<IActionResult> RequestReturn(Guid id)
+    public async Task<IActionResult> RequestReturn(Guid id, ReturnRequestDto dto)
     {
         var userId = GetCurrentUserId();
         if (!userId.HasValue) return Unauthorized();
@@ -190,16 +192,22 @@ public partial class BookingsController : ControllerBase
             return Conflict(new { message = "Bạn đã gửi yêu cầu trả xe. Vui lòng chờ nhân viên." });
         if (booking.Status is not ("Active" or "InProgress"))
             return Conflict(new { message = "Chỉ đơn đang thuê mới được yêu cầu trả xe." });
+        var appointment = dto.AppointmentAt.UtcDateTime;
+        var local = appointment.AddHours(7);
+        if (appointment <= DateTime.UtcNow || local.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ||
+            local.TimeOfDay < TimeSpan.FromHours(8) || local.TimeOfDay > TimeSpan.FromHours(17))
+            return BadRequest(new { message = "Chọn thời điểm trong tương lai, từ 08:00 đến 17:00 thứ Hai–thứ Sáu (giờ Việt Nam)." });
         var contractActive = await _db.Contracts.AnyAsync(c => c.BookingId == id && c.Status == "Active");
         if (!contractActive) return Conflict(new { message = "Đơn thuê chưa có hợp đồng đang hiệu lực." });
+        booking.ReturnAppointmentAt = appointment;
         booking.Status = "ReturnRequested";
-        _publisher.Add(booking.CustomerId, "booking", "Đã gửi yêu cầu trả xe", $"Yêu cầu trả xe cho đơn {booking.Id} đang chờ xử lý.");
+        _publisher.Add(booking.CustomerId, "booking", "Đã gửi yêu cầu trả xe", $"Yêu cầu trả xe cho đơn {booking.Id}: {local:dd/MM/yyyy HH:mm} (giờ Việt Nam).");
         var admins = await _publisher.AdminIdsAsync();
-        foreach (var adminId in admins) _publisher.Add(adminId, "booking", "Có yêu cầu trả xe mới", $"Đơn thuê {booking.Id} đang chờ tiếp nhận xe.");
+        foreach (var adminId in admins) _publisher.Add(adminId, "booking", "Có yêu cầu trả xe mới", $"Đơn thuê {booking.Id} hẹn trả lúc {local:dd/MM/yyyy HH:mm} (giờ Việt Nam).");
         await _db.SaveChangesAsync();
         await tx.CommitAsync();
 
-        return Ok(new { booking.Id, booking.Status, message = "Đã gửi yêu cầu trả xe đến nhân viên." });
+        return Ok(new { booking.Id, booking.Status, booking.ReturnAppointmentAt, message = "Đã gửi yêu cầu trả xe đến nhân viên." });
     }
 
     // Admin/Staff ghi nhận trả xe. Thực hiện một lần, cập nhật đơn, hợp đồng và biên bản trong transaction.
@@ -260,6 +268,10 @@ public partial class BookingsController : ControllerBase
             LateFee = dto.LateFee, DamageFee = dto.DamageFee
         };
         AddHandover(record, photos);
+        // Create durable refund requests inside the same transaction as the completed return.
+        // Only separately collected deposit can be refunded automatically.
+        var refundable = Math.Max(0m, (booking.DepositAmount ?? 0m) - dto.LateFee - dto.DamageFee);
+        var queued = await VnPayAutoRefund.QueueAsync(_db, booking, refundable);
         booking.ActualReturnDate = returnedAt;
         booking.Status = "Completed";
         contract.Status = "Completed";
@@ -280,7 +292,7 @@ public partial class BookingsController : ControllerBase
         }
 
         return Ok(new { booking.Id, booking.Status, booking.ActualReturnDate, booking.Car.Mileage,
-            message = "Đã ghi nhận trả xe và hoàn thành hợp đồng." });
+            autoRefundAmount = queued, message = "Đã ghi nhận trả xe và hoàn thành hợp đồng." });
     }
 
     private Guid? GetCurrentUserId()

@@ -246,19 +246,28 @@
                 var chosen = payments.FirstOrDefault(p => p.BookingId == SelectedBooking.BookingId &&
                     (p.Status == "Verified" || (p.Status == "Pending" && p.Method != "VNPay")));
                 var remaining = Math.Max(0, SelectedBooking.Price - paid);
+                var activeVnPay = payments.FirstOrDefault(p => p.BookingId == SelectedBooking.BookingId &&
+                    p.Method == "VNPay" && p.Status == "Pending" && p.VnPayExpiresAt > DateTime.UtcNow);
                 <p><b>Còn phải thanh toán:</b> @remaining.ToString("N0") ₫</p>
                 @if (chosen is not null)
                 {
                     <p>Đã chọn phương thức thanh toán. Chờ @(chosen.Method == "Cash" ? "nhân viên" : "quản trị viên") xác nhận đã nhận tiền.</p>
+                    <button disabled="@paying" @onclick="RefreshPaymentsAsync">Cập nhật trạng thái</button>
                 }
-                @if (chosen is null && remaining > 0)
+                @if (activeVnPay is not null && chosen is null && remaining > 0)
+                {
+                    <p>Giao dịch VNPay đang chờ. Hết hạn lúc @(activeVnPay.VnPayExpiresAt?.AddHours(7).ToString("HH:mm:ss")) (GMT+7).</p>
+                    <button disabled="@paying" @onclick='() => PayAsync("VNPay")'>Tiếp tục VNPay</button>
+                    <button disabled="@paying" @onclick="RefreshPaymentsAsync">Cập nhật trạng thái</button>
+                }
+                else if (chosen is null && remaining > 0)
                 {
                     <div class="pm-grid">
                         @foreach (var m in PayMethods)
                         {
                             <label class="pm-card @(payMethod == m.Value ? "selected" : "")">
                                 <input type="radio" name="paymethod" checked="@(payMethod == m.Value)" @onchange="() => payMethod = m.Value" />
-                                <span class="pm-icon @(m.Value == "MoMo" ? "momo" : "")">@m.Icon</span>
+                                <span class="pm-icon">@m.Icon</span>
                                 <span><b>@m.Title</b><small>@m.Note</small></span>
                             </label>
                         }
@@ -267,7 +276,7 @@
                 }
                 @if (SelectedBooking.RawStatus == "Confirmed")
                 {
-                    <p>Sau khi thanh toán, hãy đến nhận xe. Nhân viên sẽ xác nhận và lập hợp đồng.</p>
+                    <p>Sau khi thanh toán, hãy đến nhận xe. Nhân viên sẽ kiểm tra nhận xe trước khi giao xe và lập hợp đồng.</p>
                 }
             }
             <p>@payMessage</p>
@@ -275,11 +284,14 @@
                 <button type="button" class="profile-close-button" @onclick="CloseBooking">Đóng</button>
                 @if (SelectedBooking.RawStatus is "Active" or "InProgress")
                 {
-                    <button type="button" class="profile-return-button" @onclick="() => showReturnDialog = true">🚗 Trả xe</button>
+                    <button type="button" class="profile-return-button" @onclick="OpenReturnDialog">🚗 Trả xe</button>
                 }
                 else if (SelectedBooking.RawStatus == "ReturnRequested")
                 {
-                    <span class="profile-return-pending">Đang chờ nhân viên nhận xe</span>
+                    <span class="profile-return-pending">Đang chờ nhân viên nhận xe
+                        @if (SelectedBooking.ReturnAppointmentAt is DateTime appointment)
+                        { <span> · Hẹn trả @appointment.AddHours(7).ToString("dd/MM/yyyy HH:mm") (GMT+7)</span> }
+                    </span>
                 }
             </div>
         </div>
@@ -292,6 +304,18 @@
         <div class="rento-modal profile-return-confirm" role="dialog" aria-modal="true" aria-label="Xác nhận yêu cầu trả xe">
             <h2>Xác nhận yêu cầu trả xe</h2>
             <p>Bạn muốn gửi yêu cầu trả xe <strong>@SelectedBooking.CarName</strong>?</p>
+            <p>Chọn ngày và giờ trả xe trong giờ hành chính (thứ Hai–thứ Sáu, 08:00–17:00, giờ Việt Nam).</p>
+            <label for="return-day">Ngày trả xe</label>
+            <input id="return-day" class="form-control" type="date" min="@DateTime.UtcNow.AddHours(7).ToString("yyyy-MM-dd")" @bind="returnDay" />
+            <label for="return-time" class="mt-2">Giờ trả xe (GMT+7)</label>
+            <select id="return-time" class="form-select" @bind="returnTime">
+                <option value="">Chọn giờ</option>
+                @foreach (var slot in Enumerable.Range(0, 19).Select(i => TimeSpan.FromHours(8).Add(TimeSpan.FromMinutes(30 * i))))
+                {
+                    var slotText = DateTime.Today.Add(slot).ToString("HH:mm");
+                    <option value="@slotText">@slotText</option>
+                }
+            </select>
             <p>Nhân viên sẽ kiểm tra xe và hoàn tất hợp đồng. Gửi yêu cầu không đồng nghĩa với việc xe đã được trả.</p>
             @if (!string.IsNullOrWhiteSpace(returnError)) { <p class="profile-return-error">@returnError</p> }
             <div class="profile-return-actions">
@@ -323,15 +347,32 @@
     private bool showReturnDialog;
     private bool sendingReturn;
     private string? returnError;
+    private DateTime? returnDay;
+    private string returnTime = "";
+
+    private void OpenReturnDialog()
+    {
+        returnDay = null;
+        returnTime = "";
+        returnError = null;
+        showReturnDialog = true;
+    }
 
     private async Task SendReturnRequestAsync()
     {
         if (SelectedBooking is null || sendingReturn) return;
+        if (!returnDay.HasValue || !TimeSpan.TryParseExact(returnTime, @"hh\:mm", System.Globalization.CultureInfo.InvariantCulture, out var time))
+        { returnError = "Vui lòng chọn ngày và giờ trả xe."; return; }
+        var local = DateTime.SpecifyKind(returnDay.Value.Date + time, DateTimeKind.Unspecified);
+        var appointment = new DateTimeOffset(local, TimeSpan.FromHours(7));
+        if (appointment <= DateTimeOffset.UtcNow || local.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ||
+            time < TimeSpan.FromHours(8) || time > TimeSpan.FromHours(17))
+        { returnError = "Chọn giờ trong tương lai từ 08:00–17:00, thứ Hai–thứ Sáu."; return; }
         sendingReturn = true;
         returnError = null;
         try
         {
-            var result = await Api.RequestReturnCarAsync(SelectedBooking.BookingId);
+            var result = await Api.RequestReturnCarAsync(SelectedBooking.BookingId, appointment);
             if (!result.Ok) { returnError = result.Error ?? "Không thể gửi yêu cầu."; return; }
             showReturnDialog = false;
             SelectedBooking = null;
@@ -400,6 +441,7 @@
                     CarName = b.CarName,
                     DateText = $"{b.PickupDate:dd/MM/yyyy} – {b.ReturnDate:dd/MM/yyyy}",
                     StartDate = b.PickupDate,
+                    ReturnAppointmentAt = b.ReturnAppointmentAt,
                     Price = b.AmountDue ?? b.TotalAmount,
                     RentalAmount = b.TotalAmount,
                     DepositAmount = b.DepositAmount,
@@ -459,15 +501,19 @@
     private string payMethod = "VNPay";
     private static readonly (string Value, string Icon, string Title, string Note)[] PayMethods =
     {
-        ("VNPay", "💳", "Thẻ ngân hàng", "Visa, Mastercard, JCB"),
-        ("MoMo", "M", "Ví MoMo", "Thanh toán an toàn qua MoMo"),
+        ("VNPay", "💳", "VNPay", "Thanh toán trực tuyến qua VNPay · hiệu lực 2 phút"),
         ("Cash", "💵", "Trả tại chỗ", "Thanh toán khi nhận xe")
     };
+
+    private async Task RefreshPaymentsAsync()
+    {
+        try { payments = await Api.GetPaymentsAsync(true); }
+        catch (Exception) { payMessage = "Không tải được trạng thái thanh toán."; }
+    }
 
     private async Task PayAsync(string method)
     {
         if (SelectedBooking is null || paying) return;
-        if (method == "MoMo") { payMessage = "MoMo chưa được kết nối. Vui lòng chọn cách khác."; return; }
         paying = true;
         try
         {
@@ -495,6 +541,7 @@
         public string CarId { get; set; } = "";
         public string DateText { get; set; } = "";
         public DateTime StartDate { get; set; }
+        public DateTime? ReturnAppointmentAt { get; set; }
         public decimal Price { get; set; }
         public decimal RentalAmount { get; set; }
         public decimal? DepositAmount { get; set; }

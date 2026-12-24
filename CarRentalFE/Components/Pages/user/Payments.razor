@@ -115,6 +115,8 @@
                                         <span class="payment-status @(payment.Status == "Success" ? "paid" : "")">
                                             @StatusLabel(payment.Status)
                                         </span>
+                                        @if (payment.QueuedGatewayRefund || payment.PendingGatewayRefundId.HasValue)
+                                        { <small class="d-block">Hoàn tiền VNPay đang xử lý/đối soát</small> }
                                         @if (payment.RefundedAmount > 0)
                                         {
                                             <small class="d-block">Đã hoàn @payment.RefundedAmount.ToString("N0") ₫</small>
@@ -171,7 +173,7 @@
     private static string StatusLabel(string status) => status switch
     {
         "Success" => "Đã thanh toán", "Pending" => "Chờ thanh toán",
-        "Failed" => "Thất bại", "Refunded" => "Đã hoàn tiền", _ => status
+        "Failed" => "Thất bại", "Expired" => "Hết hạn", "Verified" => "VNPay chờ Admin", "Refunded" => "Đã hoàn tiền", _ => status
     };
 
     private async Task Logout()

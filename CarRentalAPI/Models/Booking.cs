@@ -13,6 +13,7 @@ public class Booking
     public DateTime PickupDate { get; set; }
     public DateTime ReturnDate { get; set; }
     public DateTime? ActualReturnDate { get; set; }
+    public DateTime? ReturnAppointmentAt { get; set; }
 
     public decimal TotalAmount { get; set; }
 

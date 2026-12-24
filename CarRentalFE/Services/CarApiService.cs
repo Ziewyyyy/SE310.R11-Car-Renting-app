@@ -45,8 +45,8 @@ public class CarApiService
     public Task<(bool Ok, string? Error)> ConfirmPaymentAsync(Guid id) =>
         AuthSendAsync(HttpMethod.Patch, $"payments/{id}/confirm", null);
 
-    public Task<(bool Ok, string? Error)> RequestReturnCarAsync(Guid bookingId) =>
-        AuthSendAsync(HttpMethod.Post, $"bookings/{bookingId}/return-request", null);
+    public Task<(bool Ok, string? Error)> RequestReturnCarAsync(Guid bookingId, DateTimeOffset appointmentAt) =>
+        AuthSendAsync(HttpMethod.Post, $"bookings/{bookingId}/return-request", new { appointmentAt });
 
     public Task<(bool Ok, string? Error)> RecordRefundAsync(Guid id, decimal amount, string reference, string reason) =>
         AuthSendAsync(HttpMethod.Post, $"payments/{id}/refunds", new { amount, reference, reason });
@@ -148,12 +148,12 @@ public class CarApiService
 
 public record BookingCreateRequest(Guid CarId, DateTime PickupDate, DateTime ReturnDate);
 public record BookingCreated(Guid Id, decimal TotalAmount, string Status);
-public record MyBookingItem(Guid Id, DateTime PickupDate, DateTime ReturnDate, decimal TotalAmount, string Status, DateTime CreatedAt, Guid CarId, string CarName, string? LicensePlate, string? PrimaryImage, decimal? DepositAmount = null, decimal? AmountDue = null, int? PickupMileage = null, int? ReturnMileage = null);
-public record AdminBookingItem(Guid Id, DateTime PickupDate, DateTime ReturnDate, decimal TotalAmount, string Status, DateTime CreatedAt, Guid CustomerId, string CustomerName, string? Phone, string? Email, Guid CarId, string CarName, string PlateNumber, decimal? AmountDue = null, string? PrimaryImage = null, bool HasPickupRecord = false, bool HasReturnRecord = false);
+public record MyBookingItem(Guid Id, DateTime PickupDate, DateTime ReturnDate, decimal TotalAmount, string Status, DateTime CreatedAt, Guid CarId, string CarName, string? LicensePlate, string? PrimaryImage, decimal? DepositAmount = null, decimal? AmountDue = null, int? PickupMileage = null, int? ReturnMileage = null, DateTime? ReturnAppointmentAt = null);
+public record AdminBookingItem(Guid Id, DateTime PickupDate, DateTime ReturnDate, decimal TotalAmount, string Status, DateTime CreatedAt, Guid CustomerId, string CustomerName, string? Phone, string? Email, Guid CarId, string CarName, string PlateNumber, decimal? AmountDue = null, string? PrimaryImage = null, bool HasPickupRecord = false, bool HasReturnRecord = false, bool HasPaidInFull = false, DateTime? ReturnAppointmentAt = null);
 
 public record PaymentInfo(Guid Id, Guid BookingId, decimal Amount, string Method, string Status, DateTime? PaidAt = null, string? TransactionCode = null, string? CustomerName = null, Guid? ContractId = null,
     decimal RefundedAmount = 0, string? BookingStatus = null, bool CanRefundViaVnPay = false,
-    Guid? PendingGatewayRefundId = null, decimal? PendingGatewayRefundAmount = null, string? PendingGatewayRefundReference = null);
+    Guid? PendingGatewayRefundId = null, decimal? PendingGatewayRefundAmount = null, string? PendingGatewayRefundReference = null, DateTime? VnPayExpiresAt = null, bool QueuedGatewayRefund = false, bool CanRefundOverpayment = false);
 public record PaymentCreated(Guid PaymentId, string? PaymentUrl);
 public record ContractListItem(Guid Id, Guid BookingId, DateTime SignedAt, DateTime StartDate, DateTime EndDate, decimal DepositAmount, string Status, string CustomerName, string CarName, decimal TotalAmount);
 

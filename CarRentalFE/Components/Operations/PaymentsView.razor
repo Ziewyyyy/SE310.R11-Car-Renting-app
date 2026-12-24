@@ -59,7 +59,7 @@
             <div class="payments-select-filter">
                 <span>Trạng thái</span>
                 <select @bind="selectedStatus">
-                    <option value="">Tất cả</option><option value="Success">Thành công</option><option value="Pending">Chờ xử lý</option><option value="Verified">VNPay chờ Admin</option><option value="Failed">Thất bại</option><option value="Refunded">Đã hoàn tiền</option>
+                    <option value="">Tất cả</option><option value="Success">Thành công</option><option value="Pending">Chờ xử lý</option><option value="Verified">VNPay chờ Admin</option><option value="Failed">Thất bại</option><option value="Expired">Hết hạn</option><option value="Refunded">Đã hoàn tiền</option>
                 </select>
             </div>
             <button class="payments-clear-btn" @onclick="ClearFilters">Xóa lọc</button>
@@ -154,7 +154,11 @@
                 <div><span>Thời gian thanh toán</span><strong>@(selectedPayment.PaidAt?.ToLocalTime().ToString("dd/MM/yyyy HH:mm") ?? "Chưa thanh toán")</strong></div>
                 <div><span>Trạng thái</span><strong>@StatusLabel(selectedPayment.Status)</strong></div>
             </div>
-            @if (selectedPayment.PendingGatewayRefundId is Guid)
+            @if (selectedPayment.QueuedGatewayRefund)
+            {
+                <p class="p-3">Đang chờ hệ thống tự gửi yêu cầu hoàn tiền VNPay.</p>
+            }
+            else if (selectedPayment.PendingGatewayRefundId is Guid)
             {
                 <section class="p-3">
                     <h3 class="h6">Hoàn tiền VNPay chờ đối soát</h3>
@@ -177,10 +181,10 @@
                     <h3 class="h6">@(sendViaVnPay ? "Hoàn tiền qua VNPay" : "Ghi nhận khoản tiền đã hoàn")</h3>
                     <p>@(sendViaVnPay ? "VNPay sẽ xử lý khoản hoàn về phương thức thanh toán ban đầu." : "Chỉ lưu sau khi đã hoàn tiền và đối soát chứng từ.")
                         Tối đa @Money(selectedPayment.Amount - selectedPayment.RefundedAmount).</p>
-                    <label class="d-block mb-2">Số tiền <input class="form-control" type="number" min="1" step="1" required @bind="refundAmount" /></label>
+                    <label class="d-block mb-2">Số tiền <input class="form-control" type="number" min="1" step="1" required readonly="@selectedPayment.CanRefundOverpayment" @bind="refundAmount" /></label>
                     <label class="d-block mb-2">Mã chứng từ <input class="form-control" required="@(!sendViaVnPay)" disabled="@sendViaVnPay" maxlength="100" @bind="refundReference" /></label>
                     <label class="d-block mb-2">Lý do <input class="form-control" required maxlength="500" @bind="refundReason" /></label>
-                    @if (IsOperationsAdmin && selectedPayment.CanRefundViaVnPay)
+                    @if (IsOperationsAdmin && selectedPayment.CanRefundViaVnPay && !selectedPayment.CanRefundOverpayment)
                     {
                         <label class="d-block mb-2"><input type="checkbox" @bind="sendViaVnPay" /> Gửi yêu cầu chuyển tiền qua VNPay</label>
                         <p>Khi chọn VNPay, hệ thống tự tạo mã yêu cầu. Mã chứng từ chỉ cần khi ghi nhận khoản đã hoàn bên ngoài.</p>
@@ -270,14 +274,14 @@
     private static string Money(decimal amount) => amount.ToString("N0") + " đ";
     private static string ShortCode(string value) => value.Length <= 12 ? value : value[..12].ToUpperInvariant() + "…";
     private static string MethodLabel(string method) => method switch { "Cash" => "Tiền mặt", "BankTransfer" => "Chuyển khoản", "VNPay" => "VNPay", _ => method };
-    private static string StatusLabel(string status) => status switch { "Success" => "Thành công", "Pending" => "Chờ xử lý", "Verified" => "VNPay chờ Admin", "Failed" => "Thất bại", "Refunded" => "Đã hoàn tiền", _ => status };
-    private static string GetStatusClass(string status) => status switch { "Success" => "success", "Pending" or "Verified" => "pending", "Failed" => "failed", "Refunded" => "refunded", _ => "" };
+    private static string StatusLabel(string status) => status switch { "Success" => "Thành công", "Pending" => "Chờ xử lý", "Verified" => "VNPay chờ Admin", "Failed" => "Thất bại", "Expired" => "Hết hạn", "Refunded" => "Đã hoàn tiền", _ => status };
+    private static string GetStatusClass(string status) => status switch { "Success" => "success", "Pending" or "Verified" => "pending", "Failed" or "Expired" => "failed", "Refunded" => "refunded", _ => "" };
     private static string GetMethodIcon(string method) => method switch { "Cash" => "▱", "BankTransfer" => "▤", "VNPay" => "▣", _ => "▤" };
-    private bool CanConfirm(PaymentInfo p) => IsOperationsAdmin ? ((p.Method == "BankTransfer" && p.Status == "Pending") || (p.Method == "VNPay" && p.Status == "Verified")) : IsOperationsStaff && p.Method == "Cash" && p.Status == "Pending";
+    private bool CanConfirm(PaymentInfo p) => !p.CanRefundOverpayment && !p.QueuedGatewayRefund && p.PendingGatewayRefundId is null && (IsOperationsAdmin ? ((p.Method == "BankTransfer" && p.Status == "Pending") || (p.Method == "VNPay" && p.Status == "Verified")) : IsOperationsStaff && p.Method == "Cash" && p.Status == "Pending");
     private bool CanRecordRefund(PaymentInfo p) =>
         (p.Method == "Cash" ? IsOperationsStaff : IsOperationsAdmin)
-        && p.Status == "Success" && (p.BookingStatus is "Completed" or "Cancelled")
-        && p.RefundedAmount < p.Amount && p.PendingGatewayRefundId is null;
+        && (IsOperationsAdmin && p.CanRefundOverpayment || p.Status == "Success" && (p.BookingStatus is "Completed" or "Cancelled"))
+        && p.RefundedAmount < p.Amount && p.PendingGatewayRefundId is null && !p.QueuedGatewayRefund;
     private void ClearFilters() { searchText = ""; selectedMethod = ""; selectedStatus = ""; fromDate = null; toDate = null; currentPage = 1; }
     private void ChangePage(int page) => currentPage = Math.Clamp(page, 1, TotalPages);
     private void AskConfirm(PaymentInfo payment) { successMessage = null; errorMessage = null; paymentToConfirm = payment; }
@@ -285,11 +289,12 @@
     private void ViewPayment(PaymentInfo payment)
     {
         selectedPayment = payment;
-        sendViaVnPay = false;
+        sendViaVnPay = payment.CanRefundOverpayment;
         refundRequestId = Guid.NewGuid();
         refundEvidence = "";
-        refundAmount = 0;
-        refundReference = refundReason = "";
+        refundAmount = payment.CanRefundOverpayment ? payment.Amount : 0;
+        refundReference = "";
+        refundReason = payment.CanRefundOverpayment ? "Hoàn giao dịch VNPay dư hoặc đơn đã hủy" : "";
         refundError = null;
     }
 
@@ -328,7 +333,7 @@
 
     private async Task RecordRefundAsync()
     {
-        if (recordingRefund || selectedPayment is null || !CanRecordRefund(selectedPayment) || (sendViaVnPay && !IsOperationsAdmin)) return;
+        if (recordingRefund || selectedPayment is null || !CanRecordRefund(selectedPayment) || (sendViaVnPay && !IsOperationsAdmin) || (selectedPayment.CanRefundOverpayment && !sendViaVnPay)) return;
         recordingRefund = true;
         refundError = null;
         try

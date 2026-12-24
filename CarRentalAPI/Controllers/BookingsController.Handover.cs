@@ -55,11 +55,20 @@ public partial class BookingsController
         {
             var booking = await _db.Bookings.Include(b => b.Car).SingleOrDefaultAsync(b => b.Id == id, token);
             if (booking is null) return NotFound();
-            if (booking.Status is not ("Active" or "InProgress" or "ReturnRequested") ||
-                !await _db.Contracts.AnyAsync(c => c.BookingId == id && c.Status == "Active", token) ||
-                await _db.CarHandoverRecords.AnyAsync(r => r.BookingId == id &&
+            // New workflow: check the car after confirmed payment, before signing the contract.
+            // Previously delivered rentals can still record their missing legacy inspection.
+            var hasContract = await _db.Contracts.AnyAsync(c => c.BookingId == id, token);
+            var legacy = booking.Status is ("Active" or "InProgress" or "ReturnRequested") &&
+                await _db.Contracts.AnyAsync(c => c.BookingId == id && c.Status == "Active", token);
+            if (!(booking.Status == "Confirmed" && !hasContract) && !legacy)
+                return Conflict(new { message = "Chỉ kiểm tra nhận xe cho đơn đã xác nhận và chưa giao xe." });
+            if (await _db.CarHandoverRecords.AnyAsync(r => r.BookingId == id &&
                     (r.RecordType == "Pickup" || r.RecordType == "Return"), token))
-                return Conflict(new { message = "Chỉ kiểm tra nhận xe sau khi đã giao xe và tạo hợp đồng hiệu lực; mỗi đơn chỉ có một biên bản nhận." });
+                return Conflict(new { message = "Đơn đã có biên bản kiểm tra." });
+            var paid = await _db.Payments.Where(p => p.BookingId == id && p.Status == "Success")
+                .SumAsync(p => (decimal?)p.Amount, token) ?? 0m;
+            if (paid < booking.AmountDue)
+                return Conflict(new { message = "Phải xác nhận đủ thanh toán trước khi kiểm tra nhận xe." });
             if (form.Mileage < booking.Car.Mileage)
                 return BadRequest(new { message = "Số km mới không thể thấp hơn số đang lưu của xe." });
 

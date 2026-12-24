@@ -131,6 +131,9 @@ public class ContractsController : ControllerBase
         if (await _db.Contracts.AnyAsync(c => c.BookingId == dto.BookingId))
             return Conflict(new { message = "Đơn này đã có hợp đồng." });
 
+        if (!await _db.CarHandoverRecords.AnyAsync(r => r.BookingId == booking.Id && r.RecordType == "Pickup"))
+            return Conflict(new { message = "Phải lưu biên bản kiểm tra nhận xe trước khi giao xe và tạo hợp đồng." });
+
         // Mặc định cọc 20% tổng tiền, làm tròn đến nghìn đồng
         var deposit = booking.DepositAmount ?? dto.DepositAmount ?? Booking.CalculateDeposit(booking.TotalAmount);
         if (deposit < 0 || (!booking.DepositAmount.HasValue && deposit > booking.TotalAmount))

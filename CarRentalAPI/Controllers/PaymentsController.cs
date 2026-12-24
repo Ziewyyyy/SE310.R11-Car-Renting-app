@@ -28,15 +28,20 @@ public partial class PaymentsController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> GetAll([FromQuery] string? status)
     {
+        var now = DateTime.UtcNow;
         var q = from p in _db.Payments.AsNoTracking()
                 join b in _db.Bookings on p.BookingId equals b.Id
-                where status == null || p.Status == status
+                where status == null || (status == "Expired" ? (p.Status == "Expired" || (p.Status == "Pending" && p.Method == "VNPay" && p.VnPayExpiresAt <= now)) : p.Status == status && !(status == "Pending" && p.Method == "VNPay" && p.VnPayExpiresAt <= now))
                 orderby p.PaidAt descending
                 select new
                 {
-                    p.Id, p.ContractId, p.BookingId, p.Amount, p.PaidAt, p.Method, p.Status, p.TransactionCode,
+                    p.Id, p.ContractId, p.BookingId, p.Amount, p.PaidAt, p.Method, Status = p.Status == "Pending" && p.Method == "VNPay" && p.VnPayExpiresAt <= now ? "Expired" : p.Status, p.TransactionCode, p.VnPayExpiresAt,
                     CustomerName = b.Customer.FullName, BookingStatus = b.Status,
                     CanRefundViaVnPay = p.Method == "VNPay" && p.VnPayCreatedDate != null,
+                    CanRefundOverpayment = p.Method == "VNPay" && p.Status == "Verified" &&
+                        (b.Status == "Cancelled" || (_db.Payments.Where(x => x.BookingId == b.Id && x.Status == "Success")
+                            .Sum(x => (decimal?)x.Amount) ?? 0m) + p.Amount > b.TotalAmount + (b.DepositAmount ?? 0m)),
+                    QueuedGatewayRefund = _db.Refunds.Any(r => r.PaymentId == p.Id && r.Status == "QueuedGateway"),
                     PendingGatewayRefundId = _db.Refunds.Where(r => r.PaymentId == p.Id && r.Status == "PendingGateway")
                         .Select(r => (Guid?)r.Id).FirstOrDefault(),
                     PendingGatewayRefundReference = _db.Refunds.Where(r => r.PaymentId == p.Id && r.Status == "PendingGateway")
@@ -55,14 +60,17 @@ public partial class PaymentsController : ControllerBase
     {
         var currentUserId = GetCurrentUserId();
         if (currentUserId is null) return Unauthorized();
+        var now = DateTime.UtcNow;
         var q = from p in _db.Payments.AsNoTracking()
                 join b in _db.Bookings on p.BookingId equals b.Id
                 where b.CustomerId == currentUserId.Value
                 orderby p.PaidAt descending
                 select new
                 {
-                    p.Id, p.ContractId, p.BookingId, p.Amount, p.PaidAt, p.Method, p.Status, p.TransactionCode,
+                    p.Id, p.ContractId, p.BookingId, p.Amount, p.PaidAt, p.Method, Status = p.Status == "Pending" && p.Method == "VNPay" && p.VnPayExpiresAt <= now ? "Expired" : p.Status, p.TransactionCode, p.VnPayExpiresAt,
                     CarName = b.Car.Name,
+                    QueuedGatewayRefund = _db.Refunds.Any(r => r.PaymentId == p.Id && r.Status == "QueuedGateway"),
+                    PendingGatewayRefundId = _db.Refunds.Where(r => r.PaymentId == p.Id && r.Status == "PendingGateway").Select(r => (Guid?)r.Id).FirstOrDefault(),
                     RefundedAmount = _db.Refunds.Where(r => r.PaymentId == p.Id && r.Status == "Success")
                         .Sum(r => (decimal?)r.Amount) ?? 0m
                 };
@@ -91,11 +99,11 @@ public partial class PaymentsController : ControllerBase
             if (payment.Status != "Success" || booking?.Status is not ("Completed" or "Cancelled"))
                 return Conflict(new { message = "Chỉ ghi hoàn tiền cho giao dịch đã thu của đơn đã kết thúc." });
 
-            if (await _db.Refunds.AnyAsync(r => r.PaymentId == id && r.Status == "PendingGateway"))
+            if (await _db.Refunds.AnyAsync(r => r.PaymentId == id && (r.Status == "PendingGateway" || r.Status == "QueuedGateway")))
                 return Conflict(new { message = "Yêu cầu VNPay đang chờ đối soát." });
             var refunded = await _db.Refunds.Where(r => r.PaymentId == id && r.Status == "Success")
                 .SumAsync(r => (decimal?)r.Amount) ?? 0m;
-            if (input.Amount > payment.Amount - refunded)
+            if (input.Amount > payment.Amount - refunded || input.Amount > await VnPayAutoRefund.RemainingSettlementAsync(_db, booking))
                 return Conflict(new { message = "Số tiền hoàn vượt phần tiền đã thu còn lại." });
 
             var refund = new Refund
@@ -133,6 +141,8 @@ public partial class PaymentsController : ControllerBase
         var booking = await _db.Bookings.FindAsync(p.BookingId);
         if (booking == null || booking.Status == "Cancelled")
             return BadRequest(new { message = "Đơn thuê không hợp lệ." });
+        if (await _db.Refunds.AnyAsync(r => r.PaymentId == p.Id && (r.Status == "PendingGateway" || r.Status == "QueuedGateway" || r.Status == "Success")))
+            return Conflict(new { message = "Giao dịch đã có yêu cầu hoàn tiền." });
         if (await PaidAsync(p.BookingId) + p.Amount > booking.AmountDue)
             return BadRequest(new { message = "Số tiền vượt quá tổng đơn." });
         p.Status = "Success";
@@ -149,8 +159,11 @@ public partial class PaymentsController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Create(PaymentCreateDto dto)
     {
-        if (dto.Method is not ("VNPay" or "Cash" or "BankTransfer"))
+        if (dto.Method is not ("VNPay" or "Cash"))
             return BadRequest(new { message = "Phương thức không hợp lệ." });
+        await using var tx = await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        try
+        {
         var booking = await _db.Bookings.FindAsync(dto.BookingId);
         var currentUserId = GetCurrentUserId();
         if (booking == null || currentUserId is null || booking.CustomerId != currentUserId.Value)
@@ -162,9 +175,23 @@ public partial class PaymentsController : ControllerBase
         var baseUrl = _cfg["VNPay:BaseUrl"] ?? ""; var returnUrl = _cfg["VNPay:ReturnUrl"] ?? "";
         if (dto.Method == "VNPay" && (tmn == "" || secret == "" || baseUrl == "" || returnUrl == ""))
             return StatusCode(500, new { message = "Chưa cấu hình VNPay." });
-        if (await _db.Payments.AnyAsync(x =>
-                x.BookingId == booking.Id && (x.Status == "Verified" || (x.Status == "Pending" && x.Method != "VNPay"))))
+        var now = DateTime.UtcNow;
+        var vnNow = now.AddHours(7);
+        // Existing pre-upgrade attempts had a 15 minute expiry, so honor that window.
+        var legacyCutoff = vnNow.AddMinutes(-15).ToString("yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture);
+        var attempts = await _db.Payments.Where(x => x.BookingId == booking.Id && x.Status == "Pending").ToListAsync();
+        var live = attempts.FirstOrDefault(x => x.Method == "VNPay" &&
+            (x.VnPayExpiresAt.HasValue ? x.VnPayExpiresAt.Value > now :
+                string.CompareOrdinal(x.VnPayCreatedDate, legacyCutoff) > 0));
+        if (await _db.Payments.AnyAsync(x => x.BookingId == booking.Id && x.Status == "Verified") ||
+            attempts.Any(x => x.Method != "VNPay"))
             return Conflict(new { message = "Bạn đã có khoản thanh toán đang chờ xác nhận." });
+        if (live is not null)
+        {
+            if (dto.Method != "VNPay" || live.VnPayExpiresAt is null)
+                return Conflict(new { message = "Đang có giao dịch VNPay chưa hết hạn. Vui lòng chờ hoặc tiếp tục thanh toán." });
+            return Ok(new { paymentId = live.Id, paymentUrl = PaymentUrl(live, booking.Id, tmn, secret, baseUrl, returnUrl), expiresAt = live.VnPayExpiresAt });
+        }
 
         var paid = await PaidAsync(booking.Id);
         var remaining = booking.AmountDue - paid;
@@ -178,16 +205,27 @@ public partial class PaymentsController : ControllerBase
             BookingId = booking.Id, ContractId = contract?.Id, Amount = amount, Method = dto.Method
         };
         payment.TransactionCode = payment.Id.ToString("N");
-        var vnNow = DateTime.UtcNow.AddHours(7);
         if (dto.Method == "VNPay")
+        {
+            if (decimal.Truncate(amount) != amount || amount <= 0 || amount > 999999999m)
+                return BadRequest(new { message = "Số tiền VNPay không hợp lệ." });
             payment.VnPayCreatedDate = vnNow.ToString("yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture);
+            payment.VnPayExpiresAt = now.AddMinutes(2);
+        }
         _db.Payments.Add(payment);
-        if (dto.Method == "BankTransfer")
-            foreach (var adminId in await _publisher.AdminIdsAsync())
-                _publisher.Add(adminId, "payment", "Chuyển khoản chờ xác nhận", $"Giao dịch {payment.Id} cần đối soát.");
         await _db.SaveChangesAsync();
+        await tx.CommitAsync();
         if (dto.Method != "VNPay") return Ok(new { paymentId = payment.Id, paymentUrl = (string?)null });
+        return Ok(new { paymentId = payment.Id, paymentUrl = PaymentUrl(payment, booking.Id, tmn, secret, baseUrl, returnUrl), expiresAt = payment.VnPayExpiresAt });
+        }
+        catch (Exception ex) when (BookingSchedule.IsSerializationFailure(ex))
+        {
+            return Conflict(new { message = "Giao dịch vừa thay đổi. Hãy tải lại và thử tiếp." });
+        }
+    }
 
+    private string PaymentUrl(Payment payment, Guid bookingId, string tmn, string secret, string baseUrl, string returnUrl)
+    {
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
         if (ip.Contains(':')) ip = "127.0.0.1";
 
@@ -196,31 +234,31 @@ public partial class PaymentsController : ControllerBase
             ["vnp_Version"] = "2.1.0",
             ["vnp_Command"] = "pay",
             ["vnp_TmnCode"] = tmn,
-            ["vnp_Amount"] = ((long)(amount * 100)).ToString(),
+            ["vnp_Amount"] = ((long)(payment.Amount * 100)).ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["vnp_CreateDate"] = payment.VnPayCreatedDate!,
-            ["vnp_ExpireDate"] = vnNow.AddMinutes(15).ToString("yyyyMMddHHmmss"),
+            ["vnp_ExpireDate"] = payment.VnPayExpiresAt!.Value.AddHours(7).ToString("yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture),
             ["vnp_CurrCode"] = "VND",
             ["vnp_IpAddr"] = ip,
             ["vnp_Locale"] = "vn",
-            ["vnp_OrderInfo"] = $"Thanh toan don thue {booking.Id:N}",
+            ["vnp_OrderInfo"] = $"Thanh toan don thue {bookingId:N}",
             ["vnp_OrderType"] = "other",
             ["vnp_ReturnUrl"] = returnUrl,
             ["vnp_TxnRef"] = payment.TransactionCode
         };
         var query = BuildQuery(p);
         var url = $"{baseUrl}?{query}&vnp_SecureHash={HmacSha512(secret, query)}";
-        return Ok(new { paymentId = payment.Id, paymentUrl = url });
+        return url;
     }
 
-    // GET /payments/vnpay/return  (Public, verify signature) - trình duyệt quay lại
+    // GET /payments/vnpay/return - browser navigation only; IPN verifies and records the payment.
     [HttpGet("vnpay/return")]
     [AllowAnonymous]
-    public async Task<IActionResult> VnPayReturn()
+    public IActionResult VnPayReturn()
     {
-        var r = await Process();
+        // A browser return is not the source of truth for payment status.
         var front = _cfg["VNPay:FrontendReturnUrl"];
         if (!string.IsNullOrEmpty(front)) return Redirect(front);
-        return Ok(new { success = r.Code == "00", message = r.Message, code = r.Code });
+        return Ok(new { message = "Đang chờ thông báo IPN từ VNPay. Kiểm tra lịch sử thanh toán." });
     }
 
     // GET /payments/vnpay/ipn  (VNPay gọi server-to-server)
@@ -243,26 +281,35 @@ public partial class PaymentsController : ControllerBase
                 p[kv.Key] = kv.Value.ToString();
 
         var receivedHash = Request.Query["vnp_SecureHash"].ToString();
-        if (!string.Equals(HmacSha512(secret, BuildQuery(p)), receivedHash, StringComparison.OrdinalIgnoreCase))
+        if (receivedHash.Length != 128 || !receivedHash.All(Uri.IsHexDigit) ||
+            !CryptographicOperations.FixedTimeEquals(Convert.FromHexString(HmacSha512(secret, BuildQuery(p))), Convert.FromHexString(receivedHash)))
             return ("97", "Invalid signature");
 
+        if (p.GetValueOrDefault("vnp_TmnCode") != _cfg["VNPay:TmnCode"]) return ("97", "Invalid merchant");
+        await using var tx = await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        try
+        {
         var txnRef = p.GetValueOrDefault("vnp_TxnRef", "");
         var payment = await _db.Payments.FirstOrDefaultAsync(x => x.TransactionCode == txnRef);
         if (payment == null || payment.Method != "VNPay") return ("01", "Order not found");
 
         long.TryParse(p.GetValueOrDefault("vnp_Amount", "0"), out var vnpAmount);
         if (vnpAmount != (long)(payment.Amount * 100)) return ("04", "Invalid amount");
-        if (payment.Status != "Pending") return ("02", "Order already confirmed");
+        if (payment.Status is not ("Pending" or "Expired")) return ("02", "Order already confirmed");
 
         var ok = p.GetValueOrDefault("vnp_ResponseCode") == "00" &&
                  p.GetValueOrDefault("vnp_TransactionStatus") == "00";
-        payment.Status = ok ? "Verified" : "Failed";
+        // A delayed signed success must not be discarded: funds may already be received.
+        // Admin confirmation still enforces the booking total. Expiry is a checkout deadline, not proof of no funds.
+        var transactionNo = p.GetValueOrDefault("vnp_TransactionNo");
+        if (ok && !(transactionNo is { Length: > 0 and <= 15 } && transactionNo.All(char.IsAsciiDigit)))
+            return ("99", "Invalid transaction number");
+        if (!ok && payment.Status == "Expired") return ("02", "Order already confirmed");
+        payment.Status = ok ? "Verified" : p.GetValueOrDefault("vnp_ResponseCode") == "11" ? "Expired" : "Failed";
         if (ok)
         {
             payment.PaidAt = DateTime.UtcNow;
-            var transactionNo = p.GetValueOrDefault("vnp_TransactionNo");
-            if (transactionNo is { Length: > 0 and <= 15 } && transactionNo.All(char.IsAsciiDigit))
-                payment.VnPayTransactionNo = transactionNo;
+            payment.VnPayTransactionNo = transactionNo;
         }
         var customerId = await _db.Bookings.Where(b => b.Id == payment.BookingId).Select(b => b.CustomerId).FirstOrDefaultAsync();
         if (customerId != Guid.Empty)
@@ -272,7 +319,13 @@ public partial class PaymentsController : ControllerBase
             _publisher.Add(adminId, "payment", "VNPay chờ xác nhận", $"Giao dịch {payment.Id} cần đối soát.");
         await _db.SaveChangesAsync();
 
+        await tx.CommitAsync();
         return ("00", ok ? "Confirm Success" : "Payment failed");
+        }
+        catch (Exception ex) when (BookingSchedule.IsSerializationFailure(ex))
+        {
+            return ("99", "Concurrent update; retry IPN");
+        }
     }
 
     private Guid? GetCurrentUserId()

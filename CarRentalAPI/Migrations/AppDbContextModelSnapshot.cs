@@ -146,6 +146,10 @@ namespace CarRentalAPI.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("Description")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
                     b.Property<string>("LicensePlate")
                         .IsRequired()
                         .HasColumnType("text");

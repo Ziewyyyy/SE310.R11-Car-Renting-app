@@ -5,6 +5,8 @@ public class Car
     public Guid Id { get; set; } = Guid.NewGuid();
 
     public string Name { get; set; } = "";
+    [System.ComponentModel.DataAnnotations.MaxLength(2000)]
+    public string? Description { get; set; }
     public string LicensePlate { get; set; } = "";
     public int ManufactureYear { get; set; }
     public decimal PricePerDay { get; set; }

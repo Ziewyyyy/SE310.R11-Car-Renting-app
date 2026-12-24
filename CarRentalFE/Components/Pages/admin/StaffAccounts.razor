@@ -7,15 +7,40 @@
 
 <PageTitle>Quản lý nhân viên | RENTO</PageTitle>
 <div class="account-page">
-    <div class="account-page-heading"><div><h1>Quản lý nhân viên</h1><p>Đặt lại mật khẩu nhân viên. Mật khẩu cũ không thể đọc lại.</p></div></div>
+    <div class="account-page-heading"><div><h1>Quản lý nhân viên</h1><p>Tạo tài khoản và đặt lại mật khẩu nhân viên. Mật khẩu cũ không thể đọc lại.</p></div></div>
     @if (!string.IsNullOrWhiteSpace(message))
     {
         <div class="account-feedback @(error ? "error" : "success")" role="status">@message</div>
     }
     @if (allowed)
     {
+        <section class="account-settings-card" style="margin-bottom:20px">
+            <div class="account-form-content">
+                <h2 class="h5">Tạo tài khoản nhân viên</h2>
+                <div class="account-fields-grid">
+                    <div class="account-field"><label for="staffName">Họ và tên *</label>
+                        <input id="staffName" class="account-input" maxlength="150" @bind="newName" disabled="@busy" />
+                    </div>
+                    <div class="account-field"><label for="staffEmail">Email *</label>
+                        <input id="staffEmail" class="account-input" type="email" maxlength="254" @bind="newEmail" disabled="@busy" />
+                    </div>
+                    <div class="account-field"><label for="staffPhone">Số điện thoại</label>
+                        <input id="staffPhone" class="account-input" type="tel" maxlength="30" @bind="newPhone" disabled="@busy" />
+                    </div>
+                    <div class="account-field"><label for="newStaffPassword">Mật khẩu *</label>
+                        <input id="newStaffPassword" class="account-input" type="password" maxlength="128" autocomplete="new-password" @bind="newPassword" disabled="@busy" />
+                    </div>
+                    <div class="account-field"><label for="newStaffConfirm">Nhập lại mật khẩu *</label>
+                        <input id="newStaffConfirm" class="account-input" type="password" maxlength="128" autocomplete="new-password" @bind="newConfirmation" disabled="@busy" />
+                    </div>
+                </div>
+                <p class="password-hint">Tài khoản được cấp quyền Nhân viên. Mật khẩu từ 8 đến 128 ký tự.</p>
+            </div>
+            <div class="account-form-footer"><button class="account-button primary" type="button" disabled="@busy" @onclick="CreateAsync">Tạo tài khoản</button></div>
+        </section>
         <section class="account-settings-card">
             <div class="account-form-content">
+                <h2 class="h5">Đặt lại mật khẩu nhân viên</h2>
                 <label for="employee">Nhân viên</label>
                 <select id="employee" class="account-input" @bind="selectedId" disabled="@busy">
                     <option value="">Chọn nhân viên</option>
@@ -42,6 +67,7 @@
 @code {
     private List<ProfileResponse> employees = new();
     private string selectedId = "";
+    private string newName = "", newEmail = "", newPhone = "", newPassword = "", newConfirmation = "";
     private string password = "";
     private string confirmation = "";
     private string message = "";
@@ -63,6 +89,42 @@
         catch { error = true; message = "Không tải được danh sách nhân viên."; }
         StateHasChanged();
     }
+
+    private async Task CreateAsync()
+    {
+        if (!allowed || busy) return;
+        error = true;
+        if (string.IsNullOrWhiteSpace(newName) || string.IsNullOrWhiteSpace(newEmail))
+        { message = "Vui lòng nhập họ tên và email."; return; }
+        if (string.IsNullOrWhiteSpace(newPassword) || newPassword.Length is < 8 or > 128 || newPassword != newConfirmation)
+        { message = "Mật khẩu phải từ 8 đến 128 ký tự và trùng khớp."; return; }
+        busy = true;
+        message = "";
+        try
+        {
+            var client = await Auth.GetAuthorizedClientAsync();
+            using var response = await client.PostAsJsonAsync("users/staff", new
+            { fullName = newName, email = newEmail, phone = newPhone, password = newPassword });
+            if (!response.IsSuccessStatusCode)
+            {
+                var detail = await response.Content.ReadFromJsonAsync<ApiMessage>();
+                message = detail?.Message ?? $"Không tạo được nhân viên (HTTP {(int)response.StatusCode}).";
+                return;
+            }
+            newName = newEmail = newPhone = "";
+            error = false;
+            message = "Đã tạo tài khoản nhân viên.";
+            try
+            {
+                employees = await client.GetFromJsonAsync<List<ProfileResponse>>("users?role=Staff") ?? new();
+            }
+            catch { message += " Chưa tải lại được danh sách; vui lòng tải lại trang."; }
+        }
+        catch { message = "Không thể tạo tài khoản. Vui lòng kiểm tra API và danh sách nhân viên trước khi thử lại."; }
+        finally { busy = false; newPassword = ""; newConfirmation = ""; }
+    }
+
+    public sealed class ApiMessage { public string? Message { get; set; } }
 
     private async Task ResetAsync()
     {

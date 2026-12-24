@@ -213,6 +213,11 @@
                         </InputSelect>
                     </div>
                     <label><InputCheckbox @bind-Value="Form.AllowsTestDrive" /> Cho phép đặt lịch lái thử</label>
+                    <div class="cars-modal-field" style="grid-column:1 / -1">
+                        <label for="vehicle-description">Mô tả xe / Đặc điểm nổi bật</label>
+                        <InputTextArea id="vehicle-description" class="cars-modal-input" @bind-Value="Form.Description" rows="4" maxlength="2000" style="height:auto;resize:vertical" placeholder="Ví dụ: Nội thất da, camera 360, tiết kiệm nhiên liệu..." />
+                        <small>Tối đa 2000 ký tự. Khách hàng sẽ thấy nội dung này tại trang chi tiết xe.</small>
+                    </div>
                     <div class="cars-modal-field cars-image-field">
                         <label>Ảnh phương tiện</label>
                         <InputFile class="cars-file-input" accept="image/jpeg,image/png,image/webp" multiple OnChange="OnVehicleImagesSelected" disabled="@Saving" />
@@ -397,6 +402,7 @@
         EditingCarId = c.Id;
         Form = new CarSaveRequest
         {
+            Description = d.Car.Description ?? "",
             Name = d.Car.Name, LicensePlate = d.Car.LicensePlate, ManufactureYear = d.Car.ManufactureYear,
             AllowsTestDrive = d.Car.AllowsTestDrive, PricePerDay = d.Car.PricePerDay, Color = d.Car.Color, Seats = d.Car.Seats, Mileage = d.Car.Mileage,
             Status = d.Car.Status, BrandId = d.Car.Brand.Id, CategoryId = d.Car.Category.Id
@@ -413,6 +419,8 @@
         Form.Images ??= new();
         if (string.IsNullOrWhiteSpace(Form.Name) || string.IsNullOrWhiteSpace(Form.LicensePlate))
         { FormError = "Vui lòng nhập tên xe và biển số."; return; }
+        if (Form.Description.Length > 2000)
+        { FormError = "Mô tả xe tối đa 2000 ký tự."; return; }
         if (Form.BrandId == Guid.Empty || Form.CategoryId == Guid.Empty)
         { FormError = "Vui lòng chọn hãng xe và loại xe."; return; }
         if (Form.ManufactureYear < 1990 || Form.ManufactureYear > DateTime.Now.Year + 1)

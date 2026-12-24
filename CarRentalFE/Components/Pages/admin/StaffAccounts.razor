@@ -65,6 +65,7 @@
 </div>
 
 @code {
+    [CascadingParameter(Name = "OperationsRole")] private string? OperationsRole { get; set; }
     private List<ProfileResponse> employees = new();
     private string selectedId = "";
     private string newName = "", newEmail = "", newPhone = "", newPassword = "", newConfirmation = "";
@@ -78,7 +79,7 @@
         if (!firstRender) return;
         try
         {
-            allowed = (await Auth.GetCurrentUserAsync())?.Role == "Admin";
+            allowed = OperationsRole == "Admin";
             if (allowed)
             {
                 var client = await Auth.GetAuthorizedClientAsync();
@@ -86,7 +87,7 @@
             }
             else { error = true; message = "Bạn không có quyền truy cập."; }
         }
-        catch { error = true; message = "Không tải được danh sách nhân viên."; }
+        catch { allowed = false; error = true; message = "Không tải được danh sách nhân viên."; }
         StateHasChanged();
     }
 

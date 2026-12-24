@@ -1,0 +1,137 @@
+@using CarRentalFE.Services
+@implements IDisposable
+@inject AuthService Auth
+@inject NavigationManager Nav
+
+    <div class="admin-shell">
+        <aside class="admin-sidebar @(sidebarCollapsed ? "is-collapsed" : "")">
+            <div class="admin-brand">
+                <div class="admin-brand-mark">R</div>
+                <div class="admin-brand-copy">
+                    <strong>RENTO</strong>
+                    <span>@(IsAdminArea ? "QUẢN TRỊ VIÊN" : "NHÂN VIÊN")</span>
+                </div>
+                <button class="sidebar-toggle" type="button" title="Thu gọn menu" @onclick="ToggleSidebar"><span>☰</span></button>
+            </div>
+
+            <nav class="admin-nav" aria-label="@(IsAdminArea ? "Điều hướng quản trị" : "Điều hướng nhân viên")">
+                <div class="nav-caption">TỔNG QUAN</div>
+                <NavLink class="admin-nav-link" href="@(Url("dashboard"))"><span class="nav-icon">▦</span><span class="nav-text">Bảng điều khiển</span></NavLink>
+                <NavLink class="admin-nav-link" href="@(Url("reports"))"><span class="nav-icon">▤</span><span class="nav-text">Báo cáo</span></NavLink>
+                <div class="nav-caption">QUẢN LÝ</div>
+                <NavLink class="admin-nav-link" href="@(Url("account-info"))"><span class="nav-icon">♙</span><span class="nav-text">Tài khoản</span></NavLink>
+                @if (IsAdminArea)
+                {
+                    <NavLink class="admin-nav-link" href="/admin/staff"><span class="nav-icon">♙</span><span class="nav-text">Quản lý nhân viên</span></NavLink>
+                }
+                <NavLink class="admin-nav-link" href="@(Url("vehicles"))"><span class="nav-icon">▣</span><span class="nav-text">@(IsAdminArea ? "Danh sách xe" : "Quản lý xe")</span></NavLink>
+                <NavLink class="admin-nav-link" href="@(Url("rentals"))"><span class="nav-icon">▤</span><span class="nav-text">Đơn thuê xe</span></NavLink>
+                <NavLink class="admin-nav-link" href="@(Url("rental-extensions"))"><span class="nav-icon">↻</span><span class="nav-text">Gia hạn thuê</span></NavLink>
+                <NavLink class="admin-nav-link" href="@(Url("test-drives"))"><span class="nav-icon">▣</span><span class="nav-text">Lịch lái thử</span></NavLink>
+                <NavLink class="admin-nav-link" href="@(Url("contracts"))"><span class="nav-icon">▧</span><span class="nav-text">@(IsAdminArea ? "Hợp đồng thuê" : "Trả xe & Hợp đồng")</span></NavLink>
+                <NavLink class="admin-nav-link" href="@(Url("payments"))"><span class="nav-icon">▱</span><span class="nav-text">Thanh toán</span></NavLink>
+                <div class="nav-caption">KHÁCH HÀNG</div>
+                @if (IsAdminArea)
+                {
+                    <NavLink class="admin-nav-link" href="/admin/customers"><span class="nav-icon">♙</span><span class="nav-text">Hồ sơ khách hàng</span></NavLink>
+                }
+                else
+                {
+                    <NavLink class="admin-nav-link" href="/staff/support"><span class="nav-icon">♧</span><span class="nav-text">Hỗ trợ</span></NavLink>
+                }
+                <NavLink class="admin-nav-link" href="@(Url("reviews"))"><span class="nav-icon">☆</span><span class="nav-text">Đánh giá</span></NavLink>
+                @if (IsAdminArea)
+                {
+                    <NotificationNavLink Href="/admin/notifications" Admin="true" />
+                }
+            </nav>
+            <div class="admin-sidebar-bottom">
+                <a href="javascript:void(0)" class="sidebar-logout" @onclick="Logout"><span class="nav-icon">⇥</span><span class="nav-text">Đăng xuất</span></a>
+            </div>
+        </aside>
+        <main class="admin-main">
+            <header class="admin-topbar">
+                <div class="admin-breadcrumb"><span>@(IsAdminArea ? "Quản trị" : "Nhân viên")</span><b>›</b><strong>@PageTitleText</strong></div>
+                <div class="admin-top-actions">
+                    <div class="admin-user-button">
+                        <span class="admin-avatar">@userInitials</span>
+                        <span class="admin-user-copy"><strong>@userName</strong><small>@(IsAdminArea ? "Quản trị viên" : "Nhân viên")</small></span>
+                    </div>
+                </div>
+            </header>
+            <section class="admin-page-content">
+                @ChildContent
+            </section>
+        </main>
+    </div>
+
+@code {
+    [Parameter, EditorRequired] public string RequiredRole { get; set; } = "";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private bool IsAdminArea => RequiredRole == "Admin";
+    private string Prefix => IsAdminArea ? "/admin" : "/staff";
+    private string Url(string page) => $"{Prefix}/{page}";
+    private bool disposed;
+    private bool sidebarCollapsed;
+    private string userName = "";
+    private string userInitials = "?";
+
+    protected override void OnInitialized() => AuthService.SessionChanged += OnSessionChanged;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        await LoadUserAsync();
+        if (!disposed) StateHasChanged();
+    }
+
+    private void OnSessionChanged() => _ = InvokeAsync(async () =>
+    {
+        if (disposed) return;
+        await LoadUserAsync();
+        if (!disposed) StateHasChanged();
+    });
+
+    private async Task LoadUserAsync()
+    {
+        var user = await Auth.GetCurrentUserAsync();
+        userName = user?.FullName ?? "";
+        var parts = userName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        userInitials = parts.Length == 0 ? "?"
+            : parts.Length == 1 ? parts[0][..1].ToUpperInvariant()
+            : (parts[0][..1] + parts[^1][..1]).ToUpperInvariant();
+    }
+
+    private string PageTitleText => new Uri(Nav.Uri).AbsolutePath.TrimEnd('/').Split('/').Last() switch
+    {
+        "reports" => "Báo cáo",
+        "account-info" => "Tài khoản",
+        "staff" when IsAdminArea => "Quản lý nhân viên",
+        "vehicles" => IsAdminArea ? "Danh sách xe" : "Quản lý xe",
+        "rentals" => "Đơn thuê xe",
+        "rental-extensions" => "Gia hạn thuê",
+        "test-drives" => "Lịch lái thử",
+        "contracts" => IsAdminArea ? "Hợp đồng thuê" : "Trả xe & Hợp đồng",
+        "payments" => "Thanh toán",
+        "customers" => "Hồ sơ khách hàng",
+        "support" => "Hỗ trợ",
+        "reviews" => "Đánh giá",
+        "notifications" => "Thông báo",
+        _ => "Bảng điều khiển"
+    };
+
+    private async Task Logout()
+    {
+        await Auth.LogoutAsync();
+        Nav.NavigateTo("/login", forceLoad: true);
+    }
+
+    private void ToggleSidebar() => sidebarCollapsed = !sidebarCollapsed;
+
+    public void Dispose()
+    {
+        disposed = true;
+        AuthService.SessionChanged -= OnSessionChanged;
+    }
+}

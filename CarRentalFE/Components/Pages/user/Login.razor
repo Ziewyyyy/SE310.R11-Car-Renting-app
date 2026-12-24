@@ -126,11 +126,12 @@
     private string errorMessage = string.Empty;
 
 
-    private static string GetTarget(string role) =>
-    string.Equals(role, "Admin", StringComparison.OrdinalIgnoreCase) ||
-    string.Equals(role, "Staff", StringComparison.OrdinalIgnoreCase)
-    ? "/admin/dashboard"
-    : "/user/profile";
+    private static string GetTarget(string role) => role switch
+    {
+        "Admin" => "/admin/dashboard",
+        "Staff" => "/staff/dashboard",
+        _ => "/user/profile"
+    };
 
 
     private void TogglePassword()

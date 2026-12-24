@@ -50,7 +50,7 @@ else
                         {
                             <td>@item.CustomerName</td>
                             <td>
-                                @if (!IsOperationsAdmin && item.Status == "Confirmed")
+                                @if (IsOperationsStaff && item.Status == "Confirmed")
                                 {
                                     @if (item.ScheduledAt <= DateTime.UtcNow)
                                     {
@@ -68,7 +68,8 @@ else
 }
 
 @code {
-    [CascadingParameter(Name = "IsOperationsAdmin")] private bool IsOperationsAdmin { get; set; }
+    [CascadingParameter(Name = "OperationsRole")] private string? OperationsRole { get; set; }
+    private bool IsOperationsStaff => OperationsRole == "Staff";
     [Parameter] public bool Operations { get; set; }
     [Parameter] public Guid? CarId { get; set; }
     private sealed record Drive(Guid Id, string CarName, string CustomerName, DateTime ScheduledAt, string Status);
@@ -107,12 +108,12 @@ else
         if (response.IsSuccessStatusCode) await LoadAsync(client);
     });
 
-    private Task ReviewAsync(Guid id, string status) => RunAsync(async client =>
+    private Task ReviewAsync(Guid id, string status) => Operations && IsOperationsStaff ? RunAsync(async client =>
     {
         using var response = await client.PatchAsJsonAsync($"test-drives/{id}", new { status });
         message = await ReadMessageAsync(response, "Đã cập nhật lịch lái thử.");
         await LoadAsync(client);
-    });
+    }) : Task.CompletedTask;
 
     private static async Task<string> ReadMessageAsync(HttpResponseMessage response, string success) =>
         response.IsSuccessStatusCode ? success

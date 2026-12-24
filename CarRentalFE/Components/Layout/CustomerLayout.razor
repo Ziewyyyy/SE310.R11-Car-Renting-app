@@ -1,0 +1,6 @@
+@inherits LayoutComponentBase
+@inject NavigationManager Nav
+
+<AreaAccessGate @key="Nav.Uri" RequiredRole="Customer">
+    @Body
+</AreaAccessGate>

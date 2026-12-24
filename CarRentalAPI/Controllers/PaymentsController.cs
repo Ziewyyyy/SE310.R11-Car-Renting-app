@@ -85,6 +85,8 @@ public partial class PaymentsController : ControllerBase
         {
             var payment = await _db.Payments.AsNoTracking().SingleOrDefaultAsync(p => p.Id == id);
             if (payment is null) return NotFound();
+            if (payment.Method == "Cash" ? !User.IsInRole(UserRoles.Staff) : !User.IsInRole(UserRoles.Admin))
+                return Forbid();
             var booking = await _db.Bookings.AsNoTracking().SingleOrDefaultAsync(b => b.Id == payment.BookingId);
             if (payment.Status != "Success" || booking?.Status is not ("Completed" or "Cancelled"))
                 return Conflict(new { message = "Chỉ ghi hoàn tiền cho giao dịch đã thu của đơn đã kết thúc." });

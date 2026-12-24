@@ -1,0 +1,290 @@
+@using CarRentalFE.Services
+@using Microsoft.AspNetCore.Components
+@inject CarApiService Api
+@inject AuthService Auth
+@inject NavigationManager Nav
+
+<PageTitle>Quản lý đơn thuê | RENTO</PageTitle>
+
+<div class="rentals-page">
+    <div class="rentals-heading">
+        <div>
+            <div class="rentals-eyebrow">VẬN HÀNH ĐƠN THUÊ</div>
+            <h1>Quản lý đơn thuê</h1>
+            <p>Theo dõi và xử lý toàn bộ đơn thuê xe trong hệ thống.</p>
+        </div>
+        <button class="rentals-clear-btn" @onclick="LoadRentalsAsync" disabled="isLoading">↻ Làm mới</button>
+    </div>
+
+    <div class="rentals-card">
+        <div class="rentals-filters">
+            <div class="rentals-search">
+                <span>⌕</span>
+                <input type="text" placeholder="Mã đơn, khách hàng, biển số..." @bind="searchText" @bind:event="oninput" />
+            </div>
+            <div class="rentals-date-filter">
+                <span>▣</span>
+                <input type="date" @bind="fromDate" />
+                <span class="date-separator">đến</span>
+                <input type="date" @bind="toDate" />
+            </div>
+            <div class="rentals-status-filter">
+                <span>Trạng thái</span>
+                <select @bind="selectedStatus">
+                    <option value="">Tất cả trạng thái</option>
+                    <option value="Pending">Chờ xác nhận</option>
+                    <option value="Confirmed">Đã xác nhận</option>
+                    <option value="Active">Đang thuê</option>
+                    <option value="InProgress">Đang thuê (InProgress)</option>
+                    <option value="Completed">Hoàn thành</option>
+                    <option value="Cancelled">Đã hủy</option>
+                </select>
+            </div>
+            <button class="rentals-clear-btn" @onclick="ClearFilters">Xóa bộ lọc</button>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(pageError))
+        {
+            <div class="rentals-form-error">@pageError</div>
+        }
+        @if (!string.IsNullOrWhiteSpace(message))
+        {
+            <div class="rentals-success-message">@message</div>
+        }
+
+        <div class="rentals-count">@filteredRentals.Count() đơn thuê</div>
+        <div class="rentals-table-wrapper">
+            <table class="rentals-table">
+                <thead>
+                    <tr>
+                        <th>MÃ ĐƠN</th><th>KHÁCH HÀNG</th><th>XE / BIỂN SỐ</th>
+                        <th>NGÀY NHẬN</th><th>NGÀY TRẢ</th><th>TỔNG TIỀN</th><th>TRẠNG THÁI</th><th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (isLoading)
+                    {
+                        <tr><td colspan="8" class="rentals-empty">Đang tải dữ liệu...</td></tr>
+                    }
+                    else if (pagedRentals.Any())
+                    {
+                        @foreach (var rental in pagedRentals)
+                        {
+                            <tr>
+                                <td><span class="rental-code">@ShortCode(rental.Id)</span></td>
+                                <td><div class="rental-customer">@rental.CustomerName</div><div class="rental-subtext">@rental.Phone</div></td>
+                                <td><div class="rental-car">@rental.CarName</div><div class="rental-subtext">@rental.PlateNumber</div></td>
+                                <td>@rental.PickupDate.ToLocalTime().ToString("dd/MM/yyyy")</td>
+                                <td>@rental.ReturnDate.ToLocalTime().ToString("dd/MM/yyyy")</td>
+                                <td class="rental-total">@((rental.AmountDue ?? rental.TotalAmount).ToString("N0")) đ</td>
+                                <td><span class="rental-status @GetStatusClass(rental.Status)"><span class="status-dot"></span>@StatusText(rental.Status)</span></td>
+                                <td><button class="rental-more-btn" title="Xem thông tin" @onclick="() => ViewRental(rental)">···</button></td>
+                            </tr>
+                        }
+                    }
+                    else
+                    {
+                        <tr><td colspan="8" class="rentals-empty">Không có đơn thuê phù hợp.</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="rentals-pagination">
+            <div class="rentals-pagination-info">
+                @if (filteredRentals.Any()) { <span>Hiển thị @((currentPage - 1) * pageSize + 1)-@Math.Min(currentPage * pageSize, filteredRentals.Count()) trong @filteredRentals.Count() đơn thuê</span> }
+                else { <span>Không có đơn thuê</span> }
+            </div>
+            <div class="rentals-page-buttons">
+                <button disabled="@(currentPage == 1)" @onclick="PreviousPage">‹</button>
+                @for (int i = 1; i <= totalPages; i++) { var p = i; <button class="@(currentPage == p ? "active" : "")" @onclick="() => ChangePage(p)">@p</button> }
+                <button disabled="@(currentPage >= totalPages)" @onclick="NextPage">›</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (selectedRental != null)
+{
+    <div class="rentals-modal-overlay" @onclick="CloseDetails">
+        <div class="rentals-modal rentals-detail-modal" @onclick:stopPropagation="true">
+            <div class="rentals-modal-header">
+                <div><h2>Chi tiết đơn thuê</h2><p>@ShortCode(selectedRental.Id)</p></div>
+                <button class="rentals-modal-close" @onclick="CloseDetails">×</button>
+            </div>
+            <div class="rentals-detail-content">
+                <div><span>Khách hàng</span><strong>@selectedRental.CustomerName</strong></div>
+                <div><span>Email</span><strong>@selectedRental.Email</strong></div>
+                <div><span>Số điện thoại</span><strong>@selectedRental.Phone</strong></div>
+                <div><span>Xe thuê</span><strong>@selectedRental.CarName</strong></div>
+                <div><span>Biển số</span><strong>@selectedRental.PlateNumber</strong></div>
+                <div><span>Ngày nhận</span><strong>@selectedRental.PickupDate.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</strong></div>
+                <div><span>Ngày trả</span><strong>@selectedRental.ReturnDate.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</strong></div>
+                <div><span>Tổng phải thu</span><strong>@((selectedRental.AmountDue ?? selectedRental.TotalAmount).ToString("N0")) đ</strong></div>
+                <div><span>Trạng thái</span><strong>@StatusText(selectedRental.Status)</strong></div>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(pageError))
+            {
+                <div class="rentals-form-error">@pageError</div>
+            }
+            @if (selectedRental.Status is "Confirmed" or "Active")
+            {
+                <div class="rentals-detail-content">
+                    <div><span>Đã thanh toán</span><strong>@Paid.ToString("N0") đ</strong></div>
+                    @foreach (var p in payments.Where(x => CanConfirm(x)))
+                    {
+                        <div>
+                            <span>@(p.Method == "Cash" ? "Tiền mặt" : p.Method == "VNPay" ? "VNPay" : "Chuyển khoản"): @p.Amount.ToString("N0") đ</span>
+                            <button class="rentals-submit-btn" disabled="@isProcessing" @onclick='() => ConfirmPaymentAsync(p)'>Xác nhận đã nhận tiền</button>
+                        </div>
+                    }
+                </div>
+            }
+            <div class="rentals-modal-footer">
+                @if (IsOperationsStaff && selectedRental.Status == "Confirmed")
+                {
+                    @if (CanCreateContract)
+                    {
+                        <button class="rentals-submit-btn" disabled="@isProcessing" @onclick="CreateContractAsync">Giao xe & tạo hợp đồng</button>
+                    }
+                    else
+                    {
+                        <span>Chờ xác nhận đủ thanh toán.</span>
+                        <button type="button" class="rentals-cancel-btn" disabled="@isProcessing" @onclick="ReloadPaymentsAsync">Cập nhật thanh toán</button>
+                    }
+                }
+                @if (IsOperationsStaff && selectedRental.Status == "Pending")
+                {
+                    <button class="rentals-cancel-btn" disabled="@isProcessing" @onclick='() => ProcessStatusAsync("Cancelled")'>Từ chối đơn</button>
+                    <button class="rentals-submit-btn" disabled="@isProcessing" @onclick='() => ProcessStatusAsync("Confirmed")'>@(isProcessing ? "Đang xử lý..." : "Xác nhận đơn")</button>
+                }
+                <button class="rentals-cancel-btn" @onclick="CloseDetails">Đóng</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [CascadingParameter(Name = "OperationsRole")] private string? OperationsRole { get; set; }
+    private bool IsOperationsAdmin => OperationsRole == "Admin";
+    private bool IsOperationsStaff => OperationsRole == "Staff";
+    private string searchText = "";
+    private string selectedStatus = "";
+    private DateTime? fromDate;
+    private DateTime? toDate;
+    private int currentPage = 1;
+    private const int pageSize = 8;
+    private bool isLoading = true;
+    private bool isProcessing;
+    private string? pageError;
+    private string? message;
+    private AdminBookingItem? selectedRental;
+    private List<AdminBookingItem> rentals = new();
+
+    protected override async Task OnInitializedAsync() => await LoadRentalsAsync();
+
+    private async Task LoadRentalsAsync()
+    {
+        isLoading = true;
+        pageError = null;
+        try
+        {
+            var user = await Auth.GetCurrentUserAsync();
+            if (user == null) { Nav.NavigateTo("/login", true); return; }
+            if (user.Role is not ("Admin" or "Staff")) { pageError = "Bạn không có quyền xem danh sách đơn thuê."; return; }
+            rentals = await Api.GetAdminBookingsAsync();
+        }
+        catch (Exception ex) { pageError = "Không thể tải đơn thuê: " + ex.Message; }
+        finally { isLoading = false; }
+    }
+
+    private IEnumerable<AdminBookingItem> filteredRentals
+    {
+        get
+        {
+            IEnumerable<AdminBookingItem> q = rentals;
+            if (!string.IsNullOrWhiteSpace(searchText))
+            {
+                var k = searchText.Trim();
+                q = q.Where(x => ShortCode(x.Id).Contains(k, StringComparison.OrdinalIgnoreCase) ||
+                    x.CustomerName.Contains(k, StringComparison.OrdinalIgnoreCase) ||
+                    (x.PlateNumber ?? "").Contains(k, StringComparison.OrdinalIgnoreCase));
+            }
+            if (!string.IsNullOrWhiteSpace(selectedStatus)) q = q.Where(x => x.Status == selectedStatus);
+            if (fromDate.HasValue) q = q.Where(x => x.PickupDate.ToLocalTime().Date >= fromDate.Value.Date);
+            if (toDate.HasValue) q = q.Where(x => x.PickupDate.ToLocalTime().Date <= toDate.Value.Date);
+            return q.OrderByDescending(x => x.CreatedAt);
+        }
+    }
+    private List<AdminBookingItem> pagedRentals => filteredRentals.Skip((currentPage - 1) * pageSize).Take(pageSize).ToList();
+    private int totalPages => Math.Max(1, (int)Math.Ceiling(filteredRentals.Count() / (double)pageSize));
+    private static string ShortCode(Guid id) => "DH-" + id.ToString("N")[..8].ToUpperInvariant();
+    private static string StatusText(string status) => status switch { "Pending" => "Chờ xác nhận", "Confirmed" => "Đã xác nhận", "Active" or "InProgress" => "Đang thuê", "Completed" => "Hoàn thành", "Cancelled" => "Đã hủy", _ => status };
+    private static string GetStatusClass(string status) => status switch { "Pending" => "status-pending", "Confirmed" => "status-pending", "Active" or "InProgress" => "status-renting", "Completed" => "status-completed", "Cancelled" => "status-cancelled", _ => "" };
+    private void ClearFilters() { searchText = ""; selectedStatus = ""; fromDate = null; toDate = null; currentPage = 1; }
+    private void ChangePage(int page) => currentPage = page;
+    private void PreviousPage() { if (currentPage > 1) currentPage--; }
+    private void NextPage() { if (currentPage < totalPages) currentPage++; }
+    private List<PaymentInfo> payments = new();
+    private bool CanConfirm(PaymentInfo p) => IsOperationsAdmin ? ((p.Method == "BankTransfer" && p.Status == "Pending") || (p.Method == "VNPay" && p.Status == "Verified")) : IsOperationsStaff && p.Method == "Cash" && p.Status == "Pending";
+    private decimal Paid => payments.Where(x => x.Status == "Success").Sum(x => x.Amount);
+    private bool CanCreateContract => selectedRental is { Status: "Confirmed" } rental
+        && IsOperationsStaff && Paid > 0 && Paid >= (rental.AmountDue ?? rental.TotalAmount);
+
+    private async Task ReloadPaymentsAsync()
+    {
+        if (selectedRental is null || isProcessing) return;
+        var rental = selectedRental;
+        isProcessing = true;
+        try { await ViewRental(rental); }
+        finally { isProcessing = false; }
+    }
+
+    private async Task ViewRental(AdminBookingItem rental)
+    {
+        selectedRental = rental; message = null; pageError = null; payments = new();
+        try
+        {
+            var rows = (await Api.GetPaymentsAsync(false)).Where(x => x.BookingId == rental.Id).ToList();
+            if (selectedRental?.Id == rental.Id) payments = rows;
+        }
+        catch (Exception ex)
+        {
+            if (selectedRental?.Id == rental.Id) pageError = "Không tải được thanh toán: " + ex.Message;
+        }
+    }
+    private void CloseDetails() => selectedRental = null;
+
+    private Task ProcessStatusAsync(string status)
+    {
+        if (!IsOperationsStaff || selectedRental?.Status != "Pending") return Task.CompletedTask;
+        var id = selectedRental.Id;
+        return status == "Confirmed"
+            ? RunAsync(() => Api.ConfirmBookingAsync(id), "Đã xác nhận đơn. Chờ khách thanh toán.")
+            : RunAsync(() => Api.UpdateBookingStatusAsync(id, status), "Đã từ chối đơn thuê.");
+    }
+
+    private Task CreateContractAsync() => CanCreateContract && selectedRental is not null
+        ? RunAsync(() => Api.CreateContractAsync(selectedRental.Id), "Đã tạo hợp đồng và giao xe.")
+        : Task.CompletedTask;
+
+    private Task ConfirmPaymentAsync(PaymentInfo payment) => CanConfirm(payment)
+        ? RunAsync(() => Api.ConfirmPaymentAsync(payment.Id), "Đã xác nhận thu tiền.")
+        : Task.CompletedTask;
+
+    private async Task RunAsync(Func<Task<(bool Ok, string? Error)>> action, string success)
+    {
+        if (isProcessing) return;
+        isProcessing = true; pageError = null; message = null;
+        try
+        {
+            var result = await action();
+            if (!result.Ok) { pageError = result.Error; return; }
+            selectedRental = null;
+            await LoadRentalsAsync();
+            message = success;
+        }
+        catch (Exception ex) { pageError = "Lỗi xử lý đơn thuê: " + ex.Message; }
+        finally { isProcessing = false; }
+    }
+}
+

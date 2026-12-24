@@ -112,7 +112,7 @@ public partial class BookingsController : ControllerBase
                 b.Id, b.PickupDate, b.ReturnDate, b.ReturnAppointmentAt, b.TotalAmount, b.DepositAmount, AmountDue = b.TotalAmount + (b.DepositAmount ?? 0), b.Status, b.CreatedAt,
                 CustomerId = b.CustomerId, CustomerName = b.Customer.FullName,
                 Phone = b.Customer.Phone, Email = b.Customer.Email,
-                CarId = b.CarId, CarName = b.Car.Name, PlateNumber = b.Car.LicensePlate,
+                CarId = b.CarId, CarName = b.Car.Name, PlateNumber = b.Car.LicensePlate, CarMileage = b.Car.Mileage,
                 PrimaryImage = _db.CarImages.Where(i => i.CarId == b.CarId)
                     .OrderByDescending(i => i.IsPrimary).Select(i => i.Url).FirstOrDefault(),
                 HasPaidInFull = (_db.Payments.Where(p => p.BookingId == b.Id && p.Status == "Success").Sum(p => (decimal?)p.Amount) ?? 0m) >= b.TotalAmount + (b.DepositAmount ?? 0m),

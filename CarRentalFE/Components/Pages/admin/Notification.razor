@@ -291,7 +291,8 @@
 
 
 @code {
-    [CascadingParameter(Name = "IsOperationsAdmin")] private bool IsOperationsAdmin { get; set; }
+    [CascadingParameter(Name = "OperationsRole")] private string? OperationsRole { get; set; }
+    private bool IsOperationsAdmin => OperationsRole == "Admin";
     private sealed record Recipient(Guid Id, string Name, string Email);
     private List<Recipient> recipients = [];
     private Guid? recipientId;
@@ -400,7 +401,7 @@
     private async Task CreateNotification()
     {
         if (sending) return;
-        if (!IsOperationsAdmin && recipientId is null) { formError = "Vui lòng chọn khách hàng."; return; }
+        if (!IsOperationsAdmin) return;
         if (string.IsNullOrWhiteSpace(newTitle) || string.IsNullOrWhiteSpace(newDescription)) { formError = "Vui lòng nhập tiêu đề và nội dung."; return; }
         sending = true;
         try

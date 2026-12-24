@@ -1,0 +1,538 @@
+@using CarRentalFE.Services
+@inject CarApiService Api
+@inject AuthService Auth
+@using System.Globalization
+
+<PageTitle>Trả xe & Hợp đồng | RENTO</PageTitle>
+
+<div class="return-page">
+    <div class="return-heading">
+        <div>
+            <div class="return-eyebrow">TRẢ XE & HỢP ĐỒNG</div>
+            <h1>@(activeTab == "inspection" ? (isPickup ? "Kiểm tra nhận xe" : "Kiểm tra trả xe") : "Hợp đồng thuê")</h1>
+            <p>
+                @(activeTab == "inspection"
+                ? "Ghi nhận tình trạng và ảnh kiểm tra phương tiện."
+                : "Theo dõi thông tin và trạng thái hợp đồng thuê xe.")
+            </p>
+        </div>
+    </div>
+
+    <div class="return-tabs">
+        @if (activeTab == "inspection" && CanInspectSelected)
+        {
+            <button class="return-tab active" type="button">
+                @(isPickup ? "Kiểm tra nhận xe" : "Kiểm tra trả xe")
+            </button>
+        }
+
+        <button class="return-tab @(activeTab == "contract" ? "active" : "")" @onclick='() => ChangeTab("contract")'>
+            Hợp đồng thuê
+        </button>
+    </div>
+
+    @if (activeTab == "inspection" && CanInspectSelected)
+    {
+        <div class="return-layout">
+            <div class="return-main">
+
+                <section class="return-card return-order-info">
+                    <div class="return-order-left">
+                        <span class="return-muted-label">ĐƠN THUÊ</span>
+                        <strong class="return-order-code">@(selectedContract == null ? "Chưa chọn hợp đồng" : ContractCode(selectedContract.Id))</strong>
+                        <span class="return-status">@(selectedBooking?.Status ?? "Chưa chọn đơn đang thuê")</span>
+                    </div>
+
+                    <div class="return-order-right">
+                        <div>
+                            <span>Khách hàng</span>
+                            <strong>@(selectedContract?.CustomerName ?? "---")</strong>
+                        </div>
+                        <div>
+                            <span>Thời gian thuê</span>
+                            <strong>@(selectedContract == null ? "---" : $"{selectedContract.StartDate.ToLocalTime():dd/MM/yyyy} - {selectedContract.EndDate.ToLocalTime():dd/MM/yyyy}")</strong>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="return-card">
+                    <div class="return-section-heading">
+                        <h3>Thông tin phương tiện</h3>
+                        <span>@(selectedContract?.CarName ?? "Chưa chọn xe")</span>
+                    </div>
+
+                    <div class="return-car-info">
+                        <div class="return-car-image">
+                            @if (!string.IsNullOrWhiteSpace(selectedBooking?.PrimaryImage))
+                            {
+                                <img src="@selectedBooking.PrimaryImage" alt="@selectedBooking.CarName" class="rento-vehicle-thumbnail" />
+                            }
+                            else { <span>RENTO</span> }
+                        </div>
+                        <div>
+                            <strong>@(selectedContract?.CarName ?? "Chưa chọn xe")</strong>
+                            <p>@(selectedBooking?.PlateNumber ?? "---")</p>
+                            <p>Giờ nhận dự kiến: @(selectedContract?.StartDate.ToLocalTime().ToString("dd/MM/yyyy HH:mm") ?? "---")</p>
+                        </div>
+                    </div>
+
+                    <div class="return-input-grid three-columns">
+                        <div class="return-field">
+                            <label>Số km trước thuê</label>
+                            <input value="@(selectedBooking == null ? "---" : "Xem số km trên hồ sơ xe")" readonly />
+                        </div>
+
+                        <div class="return-field">
+                            <label>Số km lúc @(isPickup ? "nhận" : "trả") xe <span class="required">*</span></label>
+                            <input type="number" min="0" placeholder="Nhập số km hiện tại" @bind="currentKm" />
+                        </div>
+
+                        <div class="return-field">
+                            <label>Mức nhiên liệu / pin</label>
+                            <select @bind="batteryLevel">
+                                <option value="100%">100% pin</option>
+                                <option value="75%">75% pin</option>
+                                <option value="50%">50% pin</option>
+                                <option value="25%">25% pin</option>
+                                <option value="0%">0% pin</option>
+                            </select>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="return-card">
+                    <div class="return-section-heading">
+                        <h3>Kiểm tra tình trạng xe</h3>
+                        <button class="return-text-btn" @onclick="ToggleAllChecks">
+                            @(allChecked ? "Bỏ chọn tất cả" : "Đánh dấu tất cả hạng mục đã kiểm tra")
+                        </button>
+                    </div>
+
+                    <div class="return-check-grid">
+                        @foreach (var item in inspectionItems)
+                        {
+                            <label class="return-check-item">
+                                <input type="checkbox" @bind="item.Checked" />
+                                <span class="return-custom-check"></span>
+                                <span class="return-check-text">
+                                    <strong>@item.Name</strong>
+                                    <small>@(item.Checked ? "Tình trạng tốt" : "Chưa kiểm tra")</small>
+                                </span>
+                            </label>
+                        }
+                    </div>
+
+                    <div class="return-field return-notes-field">
+                        @if (!isPickup)
+                        {
+                        <label for="returned-car-status">Tình trạng xe sau khi trả</label>
+                        <select id="returned-car-status" class="form-select mb-3" @bind="returnedCarStatus">
+                            <option value="Available">Sẵn sàng</option>
+                            <option value="Maintenance">Bảo trì</option>
+                            <option value="Damaged">Hư hỏng</option>
+                        </select>
+                        }
+                        <label>Ghi chú tình trạng xe</label>
+                        <textarea rows="3" placeholder="Mô tả chi tiết vị trí và mức độ hư hỏng nếu có..."
+                        @bind="damageNote"></textarea>
+                    </div>
+                </section>
+
+                <section class="return-card">
+                    <div class="return-section-heading">
+                        <h3>Ảnh kiểm tra @(isPickup ? "trước thuê" : "sau thuê")</h3>
+                        <span>JPG/PNG · Tối đa 512 KB mỗi ảnh</span>
+                    </div>
+
+                    <div class="return-photo-grid">
+                        @foreach (var photoName in PhotoPositions)
+                        {
+                            <label class="return-upload-box">
+                                <span>＋</span>
+                                <strong>@photoName.Value</strong>
+
+                                <InputFile accept="image/png,image/jpeg" disabled="@(returning || readingPhotos > 0)" @key="(photoName.Key, inspectionVersion)" OnChange="e => AddPhoto(e, photoName.Key)" />
+
+                                @if (uploadedPhotos.ContainsKey(photoName.Key))
+                                {
+                                    <img src="@uploadedPhotos[photoName.Key].Source" alt="@photoName.Value" class="return-inspection-preview" />
+                                    <small>@uploadedPhotos[photoName.Key].Name</small>
+                                }
+                                else
+                                {
+                                    <small>Tải ảnh lên</small>
+                                }
+                            </label>
+                        }
+                    </div>
+                </section>
+            </div>
+
+            <aside class="return-settlement">
+                @if (!isPickup)
+                {
+                    <h3>Phí phát sinh khi trả xe</h3>
+                    <label class="d-block mb-2">Phí trả muộn (đ)
+                        <input class="form-control" type="number" min="0" step="1" @bind="lateFee" />
+                    </label>
+                    <label class="d-block mb-2">Phí hư hỏng (đ)
+                        <input class="form-control" type="number" min="0" step="1" @bind="damageFee" />
+                    </label>
+                    <p>Tổng phí @((lateFee + damageFee).ToString("N0")) đ</p>
+                    <p>Các khoản phí được lưu trong biên bản. Xử lý hoàn tiền tại mục Thanh toán.</p>
+                }
+                else
+                {
+                    <h3>Biên bản nhận xe</h3>
+                    <p>Thêm ít nhất một ảnh kiểm tra trước khi bàn giao cho khách.</p>
+                }
+
+                @if (!string.IsNullOrWhiteSpace(settlementMessage))
+                {
+                    <div class="return-settlement-message">@settlementMessage</div>
+                }
+
+                <button class="return-complete-btn" disabled="@(!CanSaveInspection)" @onclick="CompleteInspection">
+                    @(isPickup ? "Lưu biên bản nhận xe" : "Hoàn tất trả xe")
+                </button>
+
+            </aside>
+        </div>
+    }
+    else
+    {
+        <section class="return-card contract-card">
+            <div class="return-section-heading">
+                <h3>Danh sách hợp đồng thuê</h3>
+                <span>Quản lý hợp đồng trong hệ thống</span>
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(contractError))
+            {
+                <div class="return-settlement-message">@contractError</div>
+            }
+            @if (contractLoading)
+            {
+                <p>Đang tải hợp đồng...</p>
+            }
+            <div class="contract-toolbar">
+                <input placeholder="Tìm mã hợp đồng, khách hàng..." @bind="contractSearch" @bind:event="oninput" />
+
+                <select @bind="contractStatus">
+                    <option value="">Tất cả trạng thái</option>
+                    <option value="Active">Đang hiệu lực</option>
+                    <option value="Completed">Đã hoàn thành</option>
+                    <option value="Cancelled">Đã hủy</option>
+                </select>
+                <button type="button" class="contract-action-btn" disabled="@contractLoading" @onclick="LoadContractsAsync">Tải lại</button>
+            </div>
+
+            <div class="return-table-wrapper">
+                <table class="return-contract-table">
+                    <thead>
+                        <tr>
+                            <th>MÃ HỢP ĐỒNG</th>
+                            <th>KHÁCH HÀNG</th>
+                            <th>XE THUÊ</th>
+                            <th>NGÀY BẮT ĐẦU</th>
+                            <th>NGÀY KẾT THÚC</th>
+                            <th>TRẠNG THÁI</th>
+                            <th>THAO TÁC</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var contract in filteredContracts)
+                        {
+                            <tr>
+                                <td class="contract-code">@ContractCode(contract.Id)</td>
+                                <td>@contract.CustomerName</td>
+                                <td>@contract.CarName</td>
+                                <td>@contract.StartDate.ToLocalTime().ToString("dd/MM/yyyy")</td>
+                                <td>@contract.EndDate.ToLocalTime().ToString("dd/MM/yyyy")</td>
+                                <td>
+                                    <span class="contract-status">@ContractStatusText(contract.Status)</span>
+                                </td>
+                                <td>
+                                    <div class="contract-actions">
+                                        <button type="button" class="contract-action-btn" @onclick="() => showHandovers = contract.BookingId">Xem biên bản</button>
+                                        @if (CanInspect(contract.BookingId, true))
+                                        {
+                                            <button type="button" class="contract-action-btn primary" @onclick="() => SelectInspection(contract.BookingId, true)">Kiểm tra nhận xe</button>
+                                        }
+                                        @if (CanInspect(contract.BookingId, false))
+                                        {
+                                            <button type="button" class="contract-action-btn primary" @onclick="() => SelectInspection(contract.BookingId, false)">Kiểm tra trả xe</button>
+                                        }
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+
+                        @if (!filteredContracts.Any())
+                        {
+                            <tr>
+                                <td colspan="7" class="contract-empty">
+                                    Không tìm thấy hợp đồng.
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    }
+</div>
+
+@if (showHandovers is Guid recordBookingId)
+{
+    <section class="return-card mt-3">
+        <button type="button" class="return-text-btn" @onclick="() => showHandovers = null">Đóng biên bản</button>
+        <HandoverRecords @key="recordBookingId" BookingId="recordBookingId" />
+    </section>
+}
+
+@code {
+    [CascadingParameter(Name = "OperationsRole")] private string? OperationsRole { get; set; }
+    private bool IsOperationsStaff => OperationsRole == "Staff";
+    private Guid? showHandovers;
+    private bool isPickup;
+    private int inspectionVersion;
+    private static readonly Dictionary<string, string> PhotoPositions = new()
+    {
+        ["Front"] = "Phía trước", ["Rear"] = "Phía sau", ["Left"] = "Bên trái", ["Right"] = "Bên phải"
+    };
+    private string activeTab = "contract";
+
+    private int currentKm;
+    private Guid? selectedBookingId;
+    private bool returning;
+    private bool CanInspectSelected => selectedBookingId is Guid id && CanInspect(id, isPickup);
+    private bool CanSaveInspection => CanInspectSelected && !returning && readingPhotos == 0;
+
+    private bool CanInspect(Guid bookingId, bool pickup)
+    {
+        if (!IsOperationsStaff || !contracts.Any(c => c.BookingId == bookingId && c.Status == "Active"))
+            return false;
+        var booking = activeBookings.FirstOrDefault(b => b.Id == bookingId);
+        if (booking is null || booking.HasReturnRecord) return false;
+        return pickup
+            ? !booking.HasPickupRecord && booking.Status is ("Active" or "InProgress" or "ReturnRequested")
+            : booking.Status == "ReturnRequested";
+    }
+    private List<AdminBookingItem> activeBookings = new();
+    private ContractListItem? selectedContract => contracts.FirstOrDefault(c => c.BookingId == selectedBookingId);
+    private AdminBookingItem? selectedBooking => activeBookings.FirstOrDefault(b => b.Id == selectedBookingId);
+    private string batteryLevel = "100%";
+    private string returnedCarStatus = "Available";
+    private string damageNote = "";
+    private string settlementMessage = "";
+
+    private decimal lateFee = 0;
+    private decimal damageFee = 0;
+
+
+    private string contractSearch = "";
+    private string contractStatus = "";
+    private bool contractLoading;
+    private string? contractError;
+
+    private sealed record InspectionPhoto(string Name, string MediaType, byte[] Bytes)
+    {
+        public string Source => $"data:{MediaType};base64,{Convert.ToBase64String(Bytes)}";
+    }
+    private Dictionary<string, InspectionPhoto> uploadedPhotos = new();
+    private int readingPhotos;
+
+    private List<InspectionItem> inspectionItems = new()
+    {
+        new() { Name = "Ngoại thất", Checked = false },
+        new() { Name = "Nội thất", Checked = false },
+        new() { Name = "Lốp xe", Checked = false },
+        new() { Name = "Đèn & tín hiệu", Checked = false },
+        new() { Name = "Gương & kính", Checked = false },
+        new() { Name = "Giấy tờ xe", Checked = false }
+    };
+
+    private bool allChecked => inspectionItems.All(x => x.Checked);
+
+    private List<ContractListItem> contracts = new();
+
+    private IEnumerable<ContractListItem> filteredContracts =>
+        contracts.Where(x =>
+            (string.IsNullOrWhiteSpace(contractSearch) ||
+             ContractCode(x.Id).Contains(contractSearch, StringComparison.OrdinalIgnoreCase) ||
+             x.CustomerName.Contains(contractSearch, StringComparison.OrdinalIgnoreCase)) &&
+            (string.IsNullOrWhiteSpace(contractStatus) || x.Status == contractStatus));
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        await LoadContractsAsync();
+        StateHasChanged();
+    }
+
+    private async Task LoadContractsAsync()
+    {
+        contractLoading = true;
+        contractError = null;
+        try
+        {
+            var user = await Auth.GetCurrentUserAsync();
+            if (user == null) { contractError = "Vui lòng đăng nhập để xem hợp đồng."; return; }
+            if (user.Role is not ("Admin" or "Staff")) { contractError = "Bạn không có quyền xem danh sách hợp đồng."; return; }
+            contracts = await Api.GetContractsAsync();
+            activeBookings = await Api.GetAdminBookingsAsync();
+            if (selectedBookingId.HasValue && !CanInspectSelected)
+            {
+                selectedBookingId = null;
+                activeTab = "contract";
+            }
+        }
+        catch (Exception ex)
+        {
+            contractError = "Không thể tải danh sách hợp đồng: " + ex.Message;
+        }
+        finally { contractLoading = false; }
+    }
+
+    private static string ContractCode(Guid id) => "HD-" + id.ToString("N")[..8].ToUpperInvariant();
+    private static string ContractStatusText(string status) => status switch
+    {
+        "Active" => "Đang hiệu lực",
+        "Completed" => "Đã hoàn thành",
+        "Cancelled" => "Đã hủy",
+        _ => status
+    };
+
+    private async Task ChangeTab(string tab)
+    {
+        activeTab = tab;
+        if (tab == "contract") await LoadContractsAsync();
+    }
+
+    private void SelectInspection(Guid bookingId, bool pickup)
+    {
+        if (!CanInspect(bookingId, pickup) || returning) return;
+        showHandovers = null;
+        selectedBookingId = bookingId;
+        isPickup = pickup;
+        uploadedPhotos.Clear();
+        inspectionVersion++;
+        lateFee = damageFee = 0;
+        foreach (var item in inspectionItems) item.Checked = false;
+        currentKm = 0;
+        damageNote = "";
+        returnedCarStatus = "Available";
+        settlementMessage = "";
+        activeTab = "inspection";
+    }
+
+    private void ToggleAllChecks()
+    {
+        var newValue = !allChecked;
+
+        foreach (var item in inspectionItems)
+        {
+            item.Checked = newValue;
+        }
+    }
+
+    private async Task AddPhoto(InputFileChangeEventArgs e, string photoName)
+    {
+        var file = e.File;
+
+        if (file.Size is <= 0 or > 512 * 1024 || file.ContentType is not ("image/png" or "image/jpeg"))
+        {
+            uploadedPhotos.Remove(photoName);
+            settlementMessage = "Chọn ảnh PNG hoặc JPEG có dung lượng tối đa 512 KB.";
+            return;
+        }
+        var version = inspectionVersion;
+        readingPhotos++;
+        try
+        {
+            using var buffer = new MemoryStream();
+            await using var source = file.OpenReadStream(512 * 1024);
+            await source.CopyToAsync(buffer);
+            if (version != inspectionVersion) return;
+            uploadedPhotos[photoName] = new InspectionPhoto(file.Name, file.ContentType, buffer.ToArray());
+            settlementMessage = "";
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException)
+        {
+            if (version == inspectionVersion)
+            {
+                uploadedPhotos.Remove(photoName);
+                settlementMessage = "Không đọc được ảnh. Vui lòng chọn lại.";
+            }
+        }
+        finally { readingPhotos--; }
+    }
+
+    private async Task CompleteInspection()
+    {
+        if (!CanSaveInspection) return;
+        if (currentKm < 0)
+        {
+            settlementMessage = "Số km không hợp lệ.";
+            return;
+        }
+
+        if (inspectionItems.Any(x => !x.Checked))
+        {
+            settlementMessage = "Vui lòng kiểm tra đầy đủ các hạng mục xe.";
+            return;
+        }
+
+        if (isPickup && uploadedPhotos.Count == 0)
+        {
+            settlementMessage = "Vui lòng thêm ít nhất một ảnh biên bản nhận xe.";
+            return;
+        }
+
+        if (!selectedBookingId.HasValue) { settlementMessage = "Vui lòng chọn hợp đồng."; return; }
+        returning = true;
+        try
+        {
+            using var form = new MultipartFormDataContent();
+            form.Add(new StringContent(currentKm.ToString(CultureInfo.InvariantCulture)), "Mileage");
+            form.Add(new StringContent(damageNote), "ConditionNotes");
+            form.Add(new StringContent(returnedCarStatus), "CarStatus");
+            form.Add(new StringContent(lateFee.ToString(CultureInfo.InvariantCulture)), "LateFee");
+            form.Add(new StringContent(damageFee.ToString(CultureInfo.InvariantCulture)), "DamageFee");
+            foreach (var (position, photo) in uploadedPhotos)
+            {
+                var content = new ByteArrayContent(photo.Bytes);
+                content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(photo.MediaType);
+                form.Add(content, position, photo.Name);
+            }
+            var bookingId = selectedBookingId.Value;
+            var client = await Auth.GetAuthorizedClientAsync();
+            using var response = await client.PostAsync(
+                $"bookings/{bookingId}/{(isPickup ? "pickup-inspection" : "return-with-photos")}", form);
+            if (!response.IsSuccessStatusCode)
+            {
+                settlementMessage = (await response.Content.ReadFromJsonAsync<InspectionError>())?.Message
+                    ?? "Không lưu được biên bản.";
+                return;
+            }
+            showHandovers = bookingId;
+            await LoadContractsAsync();
+            activeTab = "contract";
+            settlementMessage = isPickup ? "Đã lưu biên bản nhận xe." : "Đã ghi nhận trả xe và hoàn tất hợp đồng.";
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or IOException
+            or TaskCanceledException or System.Text.Json.JsonException)
+        { settlementMessage = "Không lưu được biên bản. Hãy kiểm tra kết nối và tải lại để xác minh."; }
+        finally { returning = false; }
+    }
+
+    private sealed record InspectionError(string Message);
+
+    private class InspectionItem
+    {
+        public string Name { get; set; } = "";
+        public bool Checked { get; set; }
+    }
+
+}

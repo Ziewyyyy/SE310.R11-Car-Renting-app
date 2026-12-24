@@ -1,0 +1,85 @@
+@using CarRentalFE.Services
+@implements IDisposable
+@inject AuthService Auth
+
+@if (!accessChecked)
+{
+    <p class="p-4" role="status">Đang kiểm tra quyền truy cập…</p>
+}
+else if (!canAccess)
+{
+    <div class="p-4" role="alert">
+        <h1>Không có quyền truy cập</h1>
+        <p>@accessMessage</p>
+        <p><a href="@returnUrl">Quay về khu vực của bạn</a></p>
+        <p><a href="/">Về trang chủ</a></p>
+    </div>
+}
+else
+{
+    <CascadingValue TValue="string" Name="OperationsRole" Value="@RequiredRole" IsFixed="true">
+        @ChildContent
+    </CascadingValue>
+}
+
+@code {
+    [Parameter, EditorRequired] public string RequiredRole { get; set; } = "";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private bool accessChecked;
+    private bool canAccess;
+    private bool disposed;
+    private string accessMessage = "Không thể xác minh phiên đăng nhập. Vui lòng đăng nhập lại.";
+    private string returnUrl = "/login";
+    private sealed record AreaSession(string? Role);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        var endpoint = RequiredRole switch
+        {
+            "Admin" => "admin/session",
+            "Staff" => "staff/session",
+            "Customer" => "users/customer-session",
+            _ => null
+        };
+
+        try
+        {
+            if (endpoint is null) return;
+            var client = await Auth.GetAuthorizedClientAsync();
+            using var response = await client.GetAsync(endpoint);
+            if (response.IsSuccessStatusCode)
+            {
+                var session = await response.Content.ReadFromJsonAsync<AreaSession>();
+                // The API validates the current account and JWT; do not grant access from browser storage.
+                canAccess = session?.Role == RequiredRole;
+            }
+            else if (response.StatusCode == System.Net.HttpStatusCode.Forbidden)
+            {
+                accessMessage = "Tài khoản của bạn không có quyền vào khu vực này.";
+                // Cached role is used only for a navigation suggestion.
+                var user = await Auth.GetCurrentUserAsync();
+                returnUrl = user?.Role switch
+                {
+                    "Staff" => "/staff/dashboard",
+                    "Admin" => "/admin/dashboard",
+                    "Customer" => "/user/profile",
+                    _ => "/login"
+                };
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException or System.Text.Json.JsonException or NotSupportedException)
+        {
+            canAccess = false;
+        }
+        finally
+        {
+            accessChecked = true;
+            if (!disposed) StateHasChanged();
+        }
+    }
+
+    public void Dispose() => disposed = true;
+}

@@ -81,8 +81,13 @@ public class AdminController : ControllerBase
         });
     }
 
+    [Authorize(Roles = UserRoles.Admin)]
     [HttpGet("session")]
-    public IActionResult Session() => Ok(new { isAdmin = User.IsInRole(UserRoles.Admin) });
+    public IActionResult Session() => Ok(new { role = UserRoles.Admin, isAdmin = true });
+
+    [Authorize(Roles = UserRoles.Staff)]
+    [HttpGet("/staff/session")]
+    public IActionResult StaffSession() => Ok(new { role = UserRoles.Staff, isAdmin = false });
 
     // Staff and administrators can view a live operations report.
     [HttpGet("reports")]

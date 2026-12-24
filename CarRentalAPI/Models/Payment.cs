@@ -7,6 +7,7 @@ public class Payment
     public Guid? ContractId { get; set; }
     public decimal Amount { get; set; }
     public DateTime? PaidAt { get; set; }
+    public DateTime? VnPayExpiresAt { get; set; }
     public string Method { get; set; } = "VNPay";
     public string Status { get; set; } = "Pending";
     public string? VnPayCreatedDate { get; set; }

@@ -35,10 +35,14 @@ public partial class PaymentsController
                 var rental = await _db.Bookings.AsNoTracking().SingleOrDefaultAsync(b => b.Id == payment.BookingId);
                 if (rental is null) return NotFound();
                 booking = rental;
-                if (payment.Method != "VNPay" || payment.Status != "Success" ||
+                var duplicate = payment.Status == "Verified" &&
+                    (booking.Status == "Cancelled" || await PaidAsync(booking.Id) + payment.Amount > booking.AmountDue);
+                if (payment.Method != "VNPay" ||
                     string.IsNullOrWhiteSpace(payment.TransactionCode) || string.IsNullOrWhiteSpace(payment.VnPayCreatedDate) ||
-                    booking.Status is not ("Completed" or "Cancelled"))
-                    return Conflict(new { message = "Giao dịch không đủ dữ liệu để hoàn qua VNPay hoặc đơn thuê chưa kết thúc." });
+                    !(duplicate || payment.Status == "Success" && booking.Status is ("Completed" or "Cancelled")))
+                    return Conflict(new { message = "Giao dịch không đủ điều kiện hoàn qua VNPay." });
+                if (duplicate && input.Amount != payment.Amount)
+                    return BadRequest(new { message = "Giao dịch dư phải hoàn toàn bộ để tránh ghi nhận tiền hai lần." });
 
                 var reference = input.RequestId.ToString("N").ToUpperInvariant();
                 var existing = await _db.Refunds.AsNoTracking().SingleOrDefaultAsync(r => r.Reference == reference);
@@ -48,11 +52,11 @@ public partial class PaymentsController
                         return Conflict(new { message = "Mã yêu cầu đã được dùng cho giao dịch khác." });
                     return Ok(new { existing.Id, existing.Status });
                 }
-                if (await _db.Refunds.AnyAsync(r => r.PaymentId == id && r.Status == "PendingGateway"))
+                if (await _db.Refunds.AnyAsync(r => r.PaymentId == id && (r.Status == "PendingGateway" || r.Status == "QueuedGateway")))
                     return Conflict(new { message = "Cần đối soát yêu cầu VNPay đang chờ trước." });
                 var refunded = await _db.Refunds.Where(r => r.PaymentId == id && r.Status == "Success")
                     .SumAsync(r => (decimal?)r.Amount) ?? 0m;
-                if (input.Amount > payment.Amount - refunded) return Conflict(new { message = "Số tiền hoàn vượt phần còn lại." });
+                if (input.Amount > payment.Amount - refunded || (!duplicate && input.Amount > await VnPayAutoRefund.RemainingSettlementAsync(_db, booking))) return Conflict(new { message = "Số tiền hoàn vượt phần còn lại." });
 
                 refund = new Refund
                 {
@@ -107,6 +111,13 @@ public partial class PaymentsController
                 .SetProperty(r => r.ResolutionEvidence, evidence));
         if (changed == 0) return false;
         AddRefundAudit(actor, refundId, paid ? "ConfirmVnPayRefund" : "RejectVnPayRefund");
+        if (paid)
+        {
+            var paymentId = await _db.Refunds.Where(r => r.Id == refundId).Select(r => r.PaymentId).SingleAsync();
+            // Verified refunds are accepted only for complete duplicate/cancelled payments.
+            await _db.Payments.Where(p => p.Id == paymentId && p.Status == "Verified")
+                .ExecuteUpdateAsync(s => s.SetProperty(p => p.Status, "Refunded"));
+        }
         if (paid)
             _publisher.Add(booking.CustomerId, "payment", "Đã hoàn tiền qua VNPay", $"Khoản hoàn cho đơn {booking.Id} đã được xác nhận.");
         await _db.SaveChangesAsync();

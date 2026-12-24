@@ -39,18 +39,18 @@
                 <section class="return-card return-order-info">
                     <div class="return-order-left">
                         <span class="return-muted-label">ĐƠN THUÊ</span>
-                        <strong class="return-order-code">@(selectedContract == null ? "Chưa chọn hợp đồng" : ContractCode(selectedContract.Id))</strong>
+                        <strong class="return-order-code">@(selectedContract == null ? (selectedBooking is null ? "Chưa chọn đơn" : "DH-" + selectedBooking.Id.ToString("N")[..8].ToUpperInvariant()) : ContractCode(selectedContract.Id))</strong>
                         <span class="return-status">@(selectedBooking?.Status ?? "Chưa chọn đơn đang thuê")</span>
                     </div>
 
                     <div class="return-order-right">
                         <div>
                             <span>Khách hàng</span>
-                            <strong>@(selectedContract?.CustomerName ?? "---")</strong>
+                            <strong>@(selectedBooking?.CustomerName ?? "---")</strong>
                         </div>
                         <div>
                             <span>Thời gian thuê</span>
-                            <strong>@(selectedContract == null ? "---" : $"{selectedContract.StartDate.ToLocalTime():dd/MM/yyyy} - {selectedContract.EndDate.ToLocalTime():dd/MM/yyyy}")</strong>
+                            <strong>@(selectedBooking == null ? "---" : $"{selectedBooking.PickupDate.AddHours(7):dd/MM/yyyy} - {selectedBooking.ReturnDate.AddHours(7):dd/MM/yyyy}")</strong>
                         </div>
                     </div>
                 </section>
@@ -58,7 +58,7 @@
                 <section class="return-card">
                     <div class="return-section-heading">
                         <h3>Thông tin phương tiện</h3>
-                        <span>@(selectedContract?.CarName ?? "Chưa chọn xe")</span>
+                        <span>@(selectedBooking?.CarName ?? "Chưa chọn xe")</span>
                     </div>
 
                     <div class="return-car-info">
@@ -70,9 +70,11 @@
                             else { <span>RENTO</span> }
                         </div>
                         <div>
-                            <strong>@(selectedContract?.CarName ?? "Chưa chọn xe")</strong>
+                            <strong>@(selectedBooking?.CarName ?? "Chưa chọn xe")</strong>
                             <p>@(selectedBooking?.PlateNumber ?? "---")</p>
-                            <p>Giờ nhận dự kiến: @(selectedContract?.StartDate.ToLocalTime().ToString("dd/MM/yyyy HH:mm") ?? "---")</p>
+                            @if (!isPickup && selectedBooking?.ReturnAppointmentAt is DateTime appointment)
+                            { <p>Hẹn trả xe: @appointment.AddHours(7).ToString("dd/MM/yyyy HH:mm") (GMT+7)</p> }
+                            <p>Giờ nhận dự kiến: @(selectedBooking?.PickupDate.AddHours(7).ToString("dd/MM/yyyy HH:mm") ?? "---")</p>
                         </div>
                     </div>
 
@@ -179,7 +181,7 @@
                         <input class="form-control" type="number" min="0" step="1" @bind="damageFee" />
                     </label>
                     <p>Tổng phí @((lateFee + damageFee).ToString("N0")) đ</p>
-                    <p>Các khoản phí được lưu trong biên bản. Xử lý hoàn tiền tại mục Thanh toán.</p>
+                    <p>VNPay tự gửi yêu cầu hoàn phần tiền cọc còn lại sau khi trừ phí; tiền mặt xử lý tại Thanh toán. Nếu VNPay chưa xác nhận, Admin đối soát.</p>
                 }
                 else
                 {
@@ -201,6 +203,30 @@
     }
     else
     {
+        @if (IsOperationsStaff)
+        {
+            <section class="return-card contract-card mb-3">
+                <div class="return-section-heading"><h3>Đơn chờ nhận xe</h3><span>Kiểm tra trước khi giao xe</span></div>
+                @if (!string.IsNullOrWhiteSpace(settlementMessage))
+                { <p class="return-settlement-message">@settlementMessage</p> }
+                @if (!PickupCandidates.Any()) { <p>Không có đơn đã thanh toán chờ bàn giao.</p> }
+                @foreach (var booking in PickupCandidates)
+                {
+                    <div class="d-flex flex-wrap align-items-center gap-3 py-2">
+                        <strong>@booking.CustomerName · @booking.CarName</strong>
+                        <span>@booking.PickupDate.AddHours(7).ToString("dd/MM/yyyy HH:mm") (GMT+7)</span>
+                        @if (!booking.HasPickupRecord)
+                        { <button type="button" class="contract-action-btn primary" disabled="@returning" @onclick="() => SelectInspection(booking.Id, true)">Kiểm tra nhận xe</button> }
+                        else
+                        {
+                            <span>Đã kiểm tra nhận xe</span>
+                            <button type="button" class="contract-action-btn" @onclick="() => showHandovers = booking.Id">Xem biên bản</button>
+                            <button type="button" class="contract-action-btn primary" disabled="@returning" @onclick="() => CreateAfterInspectionAsync(booking.Id)">Giao xe &amp; tạo hợp đồng</button>
+                        }
+                    </div>
+                }
+            </section>
+        }
         <section class="return-card contract-card">
             <div class="return-section-heading">
                 <h3>Danh sách hợp đồng thuê</h3>
@@ -251,6 +277,8 @@
                                 <td>@contract.EndDate.ToLocalTime().ToString("dd/MM/yyyy")</td>
                                 <td>
                                     <span class="contract-status">@ContractStatusText(contract.Status)</span>
+                                    @if (activeBookings.FirstOrDefault(b => b.Id == contract.BookingId)?.ReturnAppointmentAt is DateTime appointment)
+                                    { <small class="d-block">Hẹn trả @appointment.AddHours(7).ToString("dd/MM/yyyy HH:mm") (GMT+7)</small> }
                                 </td>
                                 <td>
                                     <div class="contract-actions">
@@ -311,15 +339,32 @@
 
     private bool CanInspect(Guid bookingId, bool pickup)
     {
-        if (!IsOperationsStaff || !contracts.Any(c => c.BookingId == bookingId && c.Status == "Active"))
-            return false;
+        if (!IsOperationsStaff) return false;
         var booking = activeBookings.FirstOrDefault(b => b.Id == bookingId);
         if (booking is null || booking.HasReturnRecord) return false;
+        var activeContract = contracts.Any(c => c.BookingId == bookingId && c.Status == "Active");
         return pickup
-            ? !booking.HasPickupRecord && booking.Status is ("Active" or "InProgress" or "ReturnRequested")
-            : booking.Status == "ReturnRequested";
+            ? !booking.HasPickupRecord && booking.HasPaidInFull && (booking.Status == "Confirmed" && !contracts.Any(c => c.BookingId == bookingId) ||
+                activeContract && booking.Status is ("Active" or "InProgress" or "ReturnRequested"))
+            : activeContract && booking.Status == "ReturnRequested";
     }
     private List<AdminBookingItem> activeBookings = new();
+    private IEnumerable<AdminBookingItem> PickupCandidates => activeBookings.Where(b => b.Status == "Confirmed" && b.HasPaidInFull &&
+        !contracts.Any(c => c.BookingId == b.Id));
+
+    private async Task CreateAfterInspectionAsync(Guid id)
+    {
+        if (!IsOperationsStaff || returning || !PickupCandidates.Any(b => b.Id == id && b.HasPickupRecord)) return;
+        returning = true;
+        try
+        {
+            var result = await Api.CreateContractAsync(id);
+            settlementMessage = result.Ok ? "Đã giao xe và tạo hợp đồng." : result.Error ?? "Không tạo được hợp đồng.";
+            await LoadContractsAsync();
+        }
+        catch (Exception) { settlementMessage = "Không tạo được hợp đồng. Hãy tải lại trước khi thử lại."; }
+        finally { returning = false; }
+    }
     private ContractListItem? selectedContract => contracts.FirstOrDefault(c => c.BookingId == selectedBookingId);
     private AdminBookingItem? selectedBooking => activeBookings.FirstOrDefault(b => b.Id == selectedBookingId);
     private string batteryLevel = "100%";
@@ -490,7 +535,7 @@
             return;
         }
 
-        if (!selectedBookingId.HasValue) { settlementMessage = "Vui lòng chọn hợp đồng."; return; }
+        if (!selectedBookingId.HasValue) { settlementMessage = "Vui lòng chọn đơn thuê."; return; }
         returning = true;
         try
         {
@@ -519,7 +564,7 @@
             showHandovers = bookingId;
             await LoadContractsAsync();
             activeTab = "contract";
-            settlementMessage = isPickup ? "Đã lưu biên bản nhận xe." : "Đã ghi nhận trả xe và hoàn tất hợp đồng.";
+            settlementMessage = isPickup ? "Đã lưu biên bản nhận xe. Có thể giao xe và lập hợp đồng." : "Đã ghi nhận trả xe; hệ thống sẽ xử lý hoàn cọc VNPay nếu đủ điều kiện.";
         }
         catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or IOException
             or TaskCanceledException or System.Text.Json.JsonException)

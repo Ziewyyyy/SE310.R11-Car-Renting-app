@@ -148,7 +148,13 @@
                     }
                     else
                     {
-                        <span>Chờ xác nhận đủ thanh toán.</span>
+                        @if (Paid > 0 && Paid >= (selectedRental.AmountDue ?? selectedRental.TotalAmount) && !selectedRental.HasPickupRecord)
+                        {
+                            <a class="rentals-submit-btn" href="/staff/contracts">Kiểm tra nhận xe</a>
+                            <span>Phải lưu biên bản nhận xe trước khi giao xe và tạo hợp đồng.</span>
+                        }
+                        else
+                        { <span>Chờ xác nhận đủ thanh toán.</span> }
                         <button type="button" class="rentals-cancel-btn" disabled="@isProcessing" @onclick="ReloadPaymentsAsync">Cập nhật thanh toán</button>
                     }
                 }
@@ -225,10 +231,10 @@
     private void PreviousPage() { if (currentPage > 1) currentPage--; }
     private void NextPage() { if (currentPage < totalPages) currentPage++; }
     private List<PaymentInfo> payments = new();
-    private bool CanConfirm(PaymentInfo p) => IsOperationsAdmin ? ((p.Method == "BankTransfer" && p.Status == "Pending") || (p.Method == "VNPay" && p.Status == "Verified")) : IsOperationsStaff && p.Method == "Cash" && p.Status == "Pending";
+    private bool CanConfirm(PaymentInfo p) => !p.CanRefundOverpayment && p.PendingGatewayRefundId is null && !p.QueuedGatewayRefund && (IsOperationsAdmin ? ((p.Method == "BankTransfer" && p.Status == "Pending") || (p.Method == "VNPay" && p.Status == "Verified")) : IsOperationsStaff && p.Method == "Cash" && p.Status == "Pending");
     private decimal Paid => payments.Where(x => x.Status == "Success").Sum(x => x.Amount);
     private bool CanCreateContract => selectedRental is { Status: "Confirmed" } rental
-        && IsOperationsStaff && Paid > 0 && Paid >= (rental.AmountDue ?? rental.TotalAmount);
+        && IsOperationsStaff && rental.HasPickupRecord && Paid > 0 && Paid >= (rental.AmountDue ?? rental.TotalAmount);
 
     private async Task ReloadPaymentsAsync()
     {
@@ -245,7 +251,8 @@
         try
         {
             var rows = (await Api.GetPaymentsAsync(false)).Where(x => x.BookingId == rental.Id).ToList();
-            if (selectedRental?.Id == rental.Id) payments = rows;
+            var fresh = (await Api.GetAdminBookingsAsync()).FirstOrDefault(b => b.Id == rental.Id);
+            if (selectedRental?.Id == rental.Id) { payments = rows; selectedRental = fresh ?? rental; }
         }
         catch (Exception ex)
         {

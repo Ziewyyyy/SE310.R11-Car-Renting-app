@@ -282,12 +282,12 @@
                 }
             }
             <p>@payMessage</p>
-            <div class="profile-return-actions">
+            <div class="profile-return-actions profile-booking-actions">
                 <button type="button" class="profile-close-button" @onclick="CloseBooking">Đóng</button>
                 @if (SelectedBooking.RawStatus is "Active" or "InProgress")
                 {
-                    <button type="button" class="profile-extend-button" @onclick="OpenExtensionDialogAsync">↗ Gia hạn thuê</button>
-                    <button type="button" class="profile-return-button" @onclick="OpenReturnDialog">🚗 Trả xe</button>
+                    <button type="button" class="profile-extend-button" @onclick="OpenExtensionDialogAsync">Gia hạn thuê</button>
+                    <button type="button" class="profile-return-button" @onclick="OpenReturnDialog">Trả xe</button>
                 }
                 else if (SelectedBooking.RawStatus == "ReturnRequested")
                 {
@@ -342,8 +342,11 @@
             <h2>Xác nhận yêu cầu trả xe</h2>
             <p>Bạn muốn gửi yêu cầu trả xe <strong>@SelectedBooking.CarName</strong>?</p>
             <p>Chọn ngày và giờ trả xe trong giờ hành chính (thứ Hai–thứ Sáu, 08:00–17:00, giờ Việt Nam).</p>
+            <p class="profile-return-range">Lịch thuê: @SelectedBooking.StartDate.AddHours(7).ToString("dd/MM/yyyy") – @ReturnMaxDay.ToString("dd/MM/yyyy"). Bạn có thể trả sớm trong khoảng này.</p>
+            @if (ReturnMinDay > ReturnMaxDay)
+            { <p class="profile-return-error">Đã quá ngày trả theo hợp đồng. Vui lòng liên hệ nhân viên.</p> }
             <label for="return-day">Ngày trả xe</label>
-            <input id="return-day" class="form-control" type="date" min="@DateTime.UtcNow.AddHours(7).ToString("yyyy-MM-dd")" @bind="returnDay" />
+            <input id="return-day" class="form-control" type="date" min="@ReturnMinDay.ToString("yyyy-MM-dd")" max="@ReturnMaxDay.ToString("yyyy-MM-dd")" @bind="returnDay" />
             <label for="return-time" class="mt-2">Giờ trả xe (GMT+7)</label>
             <select id="return-time" class="form-select" @bind="returnTime">
                 <option value="">Chọn giờ</option>
@@ -357,7 +360,7 @@
             @if (!string.IsNullOrWhiteSpace(returnError)) { <p class="profile-return-error">@returnError</p> }
             <div class="profile-return-actions">
                 <button type="button" class="profile-close-button" disabled="@sendingReturn" @onclick="() => showReturnDialog = false">Quay lại</button>
-                <button type="button" class="profile-return-button" disabled="@sendingReturn" @onclick="SendReturnRequestAsync">@(sendingReturn ? "Đang gửi..." : "Gửi yêu cầu")</button>
+                <button type="button" class="profile-return-button" disabled="@(sendingReturn || ReturnMinDay > ReturnMaxDay)" @onclick="SendReturnRequestAsync">@(sendingReturn ? "Đang gửi..." : "Gửi yêu cầu")</button>
             </div>
         </div>
     </div>
@@ -372,6 +375,13 @@
     .profile-extension-hint { margin-top:10px; color:#718394; font-size:12px; }
     .profile-extension-history { display:grid; gap:8px; margin-top:16px; padding-top:12px; border-top:1px solid #e5ebef; }
     .profile-extension-history>div { display:flex; justify-content:space-between; gap:10px; font-size:12px; color:#526575; }
+    .profile-booking-actions { display:grid; grid-template-columns: minmax(0,1fr) minmax(0,1.3fr) minmax(0,1fr); gap:8px; }
+    .profile-booking-actions button { width:100%; padding:10px 6px; font-size:14px; white-space:normal; min-width:0; }
+    .profile-booking-actions .profile-close-button { background:#f4f7fa !important; color:#263746 !important; }
+    .profile-booking-actions .profile-extend-button { background:#e8f8fb !important; color:#087f96 !important; }
+    .profile-booking-actions .profile-return-button { background:#087f96 !important; color:white !important; }
+    .profile-booking-actions .profile-return-pending { grid-column:span 2; }
+    .profile-return-range { background:#f4f7fa; padding:10px; border-radius:8px; font-size:14px; }
     .profile-return-actions button:disabled { opacity:.6; cursor:not-allowed; }
     .profile-return-pending { color:#a66b00; font-weight:650; }
     .profile-return-overlay { z-index:1100; }
@@ -426,10 +436,14 @@
         finally { sendingExtension = false; }
     }
 
+    private DateTime ReturnMaxDay => SelectedBooking?.CurrentReturnDate?.AddHours(7).Date ?? DateTime.UtcNow.AddHours(7).Date;
+    private DateTime ReturnMinDay => new[] { SelectedBooking?.StartDate.AddHours(7).Date ?? DateTime.MinValue, DateTime.UtcNow.AddHours(7).Date }.Max();
+
     private void OpenReturnDialog()
     {
-        returnDay = null;
-        returnTime = "";
+        returnDay = ReturnMaxDay;
+        var scheduled = SelectedBooking?.CurrentReturnDate?.AddHours(7);
+        returnTime = scheduled is DateTime end && end.TimeOfDay >= TimeSpan.FromHours(8) && end.TimeOfDay <= TimeSpan.FromHours(17) && end.Minute % 30 == 0 ? end.ToString("HH:mm") : "";
         returnError = null;
         showReturnDialog = true;
     }
@@ -439,6 +453,8 @@
         if (SelectedBooking is null || sendingReturn) return;
         if (!returnDay.HasValue || !TimeSpan.TryParseExact(returnTime, @"hh\:mm", System.Globalization.CultureInfo.InvariantCulture, out var time))
         { returnError = "Vui lòng chọn ngày và giờ trả xe."; return; }
+        if (returnDay.Value.Date < ReturnMinDay || returnDay.Value.Date > ReturnMaxDay)
+        { returnError = "Ngày trả xe phải nằm trong thời gian thuê và không được chọn ngày đã qua."; return; }
         var local = DateTime.SpecifyKind(returnDay.Value.Date + time, DateTimeKind.Unspecified);
         var appointment = new DateTimeOffset(local, TimeSpan.FromHours(7));
         if (appointment <= DateTimeOffset.UtcNow || local.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ||

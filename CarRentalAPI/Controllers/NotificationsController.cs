@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using CarRentalAPI.Data;
 using CarRentalAPI.Models;
 using CarRentalAPI.Services;
@@ -17,7 +16,7 @@ public class NotificationsController : ControllerBase
 {
     private readonly AppDbContext _db;
     public NotificationsController(AppDbContext db) => _db = db;
-    private Guid? CurrentUserId() => Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub"), out var id) ? id : null;
+    private Guid? CurrentUserId() => Common.UserId(User);
     private static object View(Notification n) => new { n.Id, Title = n.Content.Split('\n', 2)[0], Description = n.Content.Contains('\n') ? n.Content[(n.Content.IndexOf('\n') + 1)..] : n.Content, n.Type, n.IsRead, n.CreatedAt };
 
     [HttpGet]

@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using CarRentalAPI.Data;
 using CarRentalAPI.Models;
 using Microsoft.AspNetCore.Authorization;
@@ -20,9 +19,7 @@ public class ReviewsController : ControllerBase
     private readonly AppDbContext _db;
     public ReviewsController(AppDbContext db) => _db = db;
 
-    private Guid? CurrentUserId => Guid.TryParse(
-        User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? User.FindFirst("sub")?.Value,
-        out var id) ? id : null;
+    private Guid? CurrentUserId => Common.UserId(User);
 
     [HttpGet("eligible")]
     [Authorize(Roles = UserRoles.Customer)]

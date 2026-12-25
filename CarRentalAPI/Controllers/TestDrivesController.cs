@@ -1,12 +1,10 @@
 using System.Data;
-using System.Security.Claims;
 using CarRentalAPI.Data;
 using CarRentalAPI.Models;
 using CarRentalAPI.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace CarRentalAPI.Controllers;
 
@@ -18,7 +16,7 @@ public class TestDrivesController(AppDbContext db, NotificationPublisher publish
     public record ScheduleRequest(Guid CarId, DateTime ScheduledAt);
     public record ReviewRequest(string Status);
 
-    private Guid? UserId => Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
+    private Guid? UserId => Common.UserId(User);
 
     [Authorize(Roles = UserRoles.Customer)]
     [HttpPost]
@@ -39,12 +37,9 @@ public class TestDrivesController(AppDbContext db, NotificationPublisher publish
                 return NotFound(new { message = "Xe hiện không hỗ trợ lái thử." });
 
             var end = start.AddHours(1);
-            var bookingConflict = await db.Bookings.AnyAsync(b => b.CarId == car.Id &&
-                BookingSchedule.ReservedStatuses.Contains(b.Status) &&
-                b.PickupDate < end && b.ReturnDate > start);
-            var slotTaken = await db.TestDriveBookings.AnyAsync(d => d.Status == "Confirmed" &&
-                (d.CarId == car.Id || d.CustomerId == customerId) &&
-                d.ScheduledAt < end && d.ScheduledAt > start.AddHours(-1));
+            var bookingConflict = await BookingSchedule.OverlappingBookings(db, start, end).AnyAsync(b => b.CarId == car.Id);
+            var slotTaken = await BookingSchedule.OverlappingTestDrives(db, start, end)
+                .AnyAsync(d => d.CarId == car.Id || d.CustomerId == customerId);
             if (bookingConflict || slotTaken)
                 return Conflict(new { message = "Khung giờ đã có lịch. Vui lòng chọn giờ khác." });
 
@@ -59,7 +54,7 @@ public class TestDrivesController(AppDbContext db, NotificationPublisher publish
             await transaction.CommitAsync();
             return Created($"/test-drives/{drive.Id}", new { drive.Id, drive.Status });
         }
-        catch (Exception ex) when (BookingSchedule.IsSerializationFailure(ex))
+        catch (Exception ex) when (DatabaseConflicts.IsSerializationFailure(ex))
         {
             return Conflict(new { message = "Lịch xe vừa thay đổi. Vui lòng chọn lại khung giờ." });
         }

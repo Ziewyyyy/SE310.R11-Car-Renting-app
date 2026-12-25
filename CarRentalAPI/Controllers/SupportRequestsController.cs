@@ -1,4 +1,4 @@
-using System.Security.Claims;
+using CarRentalAPI.Services;
 using CarRentalAPI.Data;
 using CarRentalAPI.Models;
 using Microsoft.AspNetCore.Authorization;
@@ -20,16 +20,17 @@ public class SupportRequestsController : ControllerBase
     private static readonly string[] AllowedStatuses = { "Open", "InProgress", "Waiting", "Resolved", "Closed" };
 
     private readonly AppDbContext _db;
-    public SupportRequestsController(AppDbContext db) => _db = db;
+    private readonly NotificationPublisher _publisher;
+    public SupportRequestsController(AppDbContext db, NotificationPublisher publisher)
+    {
+        _db = db;
+        _publisher = publisher;
+    }
 
     // Mã hiển thị cho ticket, ví dụ TK-3F9A2C
     private static string MakeCode(Guid id) => "TK-" + id.ToString("N")[..6].ToUpperInvariant();
 
-    private Guid? GetCurrentUserId()
-    {
-        var value = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
-        return Guid.TryParse(value, out var id) ? id : null;
-    }
+    private Guid? GetCurrentUserId() => Common.UserId(User);
 
     // ───────────────────────── STAFF / ADMIN ─────────────────────────
 
@@ -47,7 +48,6 @@ public class SupportRequestsController : ControllerBase
                 join c in _db.Users on s.CustomerId equals c.Id
                 join st in _db.Users on s.StaffId equals st.Id into staffJoin
                 from st in staffJoin.DefaultIfEmpty()
-                where status == null || s.Status == status
                 orderby s.CreatedAt descending
                 select new
                 {
@@ -273,7 +273,7 @@ public class SupportRequestsController : ControllerBase
 
         if (!dto.IsInternal)
         {
-            _db.Notifications.Add(new Notification { UserId = s.CustomerId, Type = "support", Content = "Hỗ trợ đã phản hồi\nYêu cầu hỗ trợ " + MakeCode(s.Id) + " có phản hồi mới." });
+            _publisher.Add(s.CustomerId, "support", "Hỗ trợ đã phản hồi", "Yêu cầu hỗ trợ " + MakeCode(s.Id) + " có phản hồi mới.");
         }
 
         await _db.SaveChangesAsync();
@@ -303,9 +303,7 @@ public class SupportRequestsController : ControllerBase
         using var buffer = new MemoryStream((int)image.Length);
         await image.CopyToAsync(buffer, cancellationToken);
         var bytes = buffer.ToArray();
-        string? contentType = bytes.AsSpan().StartsWith(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 })
-            ? "image/png"
-            : bytes.AsSpan().StartsWith(new byte[] { 255, 216, 255 }) ? "image/jpeg" : null;
+        string? contentType = ImageContent.Detect(bytes);
         if (contentType is null)
             return BadRequest(new { message = "Ảnh đính kèm phải là PNG hoặc JPEG." });
 

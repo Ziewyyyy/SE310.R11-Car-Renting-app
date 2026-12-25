@@ -105,18 +105,9 @@ public sealed class VnPayAutoRefundWorker(IServiceScopeFactory scopes, ILogger<V
             return;
         }
 
-        await using var tx = await db.Database.BeginTransactionAsync(token);
-        var changed = await db.Refunds.Where(r => r.Id == work.Refund.Id && r.Status == "PendingGateway")
-            .ExecuteUpdateAsync(s => s.SetProperty(r => r.Status, "Success")
-                .SetProperty(r => r.ResolutionEvidence, "Phản hồi VNPay đã xác minh tự động"), token);
-        if (changed == 1)
-        {
-            db.AuditLogs.Add(new AuditLog { ActorId = work.Actor, Action = "AutoVnPayRefund", EntityName = nameof(Refund), EntityId = work.Refund.Id.ToString() });
-            var publisher = scope.ServiceProvider.GetRequiredService<NotificationPublisher>();
-            publisher.Add(work.Booking.CustomerId, "payment", "Đã hoàn tiền qua VNPay",
-                $"Đã xác nhận hoàn {work.Refund.Amount:N0} VND cho đơn {work.Booking.Id}.");
-            await db.SaveChangesAsync(token);
-        }
-        await tx.CommitAsync(token);
+        var publisher = scope.ServiceProvider.GetRequiredService<NotificationPublisher>();
+        await RefundResolution.ResolveAsync(db, publisher, work.Refund.Id, work.Booking, work.Actor,
+            true, "Phản hồi VNPay đã xác minh tự động", "AutoVnPayRefund",
+            $"Đã xác nhận hoàn {work.Refund.Amount:N0} VND cho đơn {work.Booking.Id}.", token);
     }
 }

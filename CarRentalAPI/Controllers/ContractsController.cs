@@ -1,9 +1,9 @@
+using CarRentalAPI.Services;
 using CarRentalAPI.Data;
 using CarRentalAPI.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
 using System.Data;
-using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 
 namespace CarRentalAPI.Controllers;
@@ -24,16 +24,7 @@ public partial class ContractsController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> GetAll([FromQuery] string? status)
     {
-        var q = from c in _db.Contracts.AsNoTracking()
-                join b in _db.Bookings on c.BookingId equals b.Id
-                where status == null || c.Status == status
-                orderby c.SignedAt descending
-                select new
-                {
-                    c.Id, c.BookingId, c.SignedAt, c.StartDate, c.EndDate, c.DepositAmount, c.Status,
-                    CustomerName = b.Customer.FullName, CarName = b.Car.Name, b.TotalAmount,
-                    HasSignedDocument = _db.BookingContractDocuments.Any(d => d.BookingId == b.Id && d.UploadedAt != null)
-                };
+        var q = ContractRows(_db.Contracts.AsNoTracking().Where(c => status == null || c.Status == status));
         return Ok(await q.ToListAsync());
     }
 
@@ -44,18 +35,22 @@ public partial class ContractsController : ControllerBase
     {
         var userId = GetCurrentUserId();
         if (userId is null) return Unauthorized();
-        var q = from c in _db.Contracts.AsNoTracking()
-                join b in _db.Bookings on c.BookingId equals b.Id
-                where b.CustomerId == userId.Value
-                orderby c.SignedAt descending
-                select new
-                {
-                    c.Id, c.BookingId, c.SignedAt, c.StartDate, c.EndDate, c.DepositAmount, c.Status,
-                    CustomerName = b.Customer.FullName, CarName = b.Car.Name, b.TotalAmount,
-                    HasSignedDocument = _db.BookingContractDocuments.Any(d => d.BookingId == b.Id && d.UploadedAt != null)
-                };
+        var q = ContractRows(_db.Contracts.AsNoTracking(), userId.Value);
         return Ok(await q.ToListAsync());
     }
+
+    private sealed record ContractListItem(Guid Id, Guid BookingId, DateTime SignedAt,
+        DateTime StartDate, DateTime EndDate, decimal DepositAmount, string Status,
+        string CustomerName, string CarName, decimal TotalAmount, bool HasSignedDocument);
+
+    private IQueryable<ContractListItem> ContractRows(IQueryable<Contract> contracts, Guid? customerId = null) =>
+        from c in contracts
+        join b in _db.Bookings on c.BookingId equals b.Id
+        where customerId == null || b.CustomerId == customerId
+        orderby c.SignedAt descending
+        select new ContractListItem(c.Id, c.BookingId, c.SignedAt, c.StartDate, c.EndDate, c.DepositAmount,
+                c.Status, b.Customer.FullName, b.Car.Name, b.TotalAmount,
+                _db.BookingContractDocuments.Any(d => d.BookingId == b.Id && d.UploadedAt != null));
 
     // GET /contracts/{id}  (Owner, Staff, Admin)
     [Authorize]
@@ -117,7 +112,7 @@ public partial class ContractsController : ControllerBase
             return BadRequest(new { message = "Tiền cọc không hợp lệ." });
 
         var payments = await _db.Payments.Where(p => p.BookingId == booking.Id).ToListAsync();
-        var paid = payments.Where(p => p.Status == "Success").Sum(p => p.Amount);
+        var paid = PaymentAccounting.PaidAmount(payments);
         // Only confirmed Success transactions qualify; Pending/Verified alone never do.
         var required = booking.AmountDue;
         if (paid <= 0 || paid < required)
@@ -125,7 +120,7 @@ public partial class ContractsController : ControllerBase
 
         var car = await _db.Cars.FindAsync(booking.CarId);
         if (car == null) return NotFound(new { message = "Không tìm thấy xe." });
-        if (car.Status != "Available" || await _db.Bookings.AnyAsync(b => b.Id != booking.Id && b.CarId == booking.CarId && (b.Status == "Active" || b.Status == "InProgress" || b.Status == "ReturnRequested")))
+        if (car.Status != "Available" || await _db.Bookings.AnyAsync(b => b.Id != booking.Id && b.CarId == booking.CarId && (BookingSchedule.ActiveRentalStatuses.Contains(b.Status))))
             return Conflict(new { message = "Xe hiện không sẵn sàng bàn giao." });
         car.Status = "Rented";
         var contract = new Contract
@@ -146,7 +141,7 @@ public partial class ContractsController : ControllerBase
             await _db.SaveChangesAsync();
             await transaction.CommitAsync();
         }
-        catch (Exception ex) when (ex is DbUpdateException || CarRentalAPI.Services.BookingSchedule.IsSerializationFailure(ex))
+        catch (Exception ex) when (ex is DbUpdateException || DatabaseConflicts.IsSerializationFailure(ex))
         {
             return Conflict(new { message = "Đơn vừa được xử lý. Hãy tải lại." });
         }
@@ -160,27 +155,35 @@ public partial class ContractsController : ControllerBase
     {
         if (!AllowedStatuses.Contains(dto.Status))
             return BadRequest(new { message = $"Trạng thái hợp lệ: {string.Join(", ", AllowedStatuses)}" });
-        var c = await _db.Contracts.FindAsync(id);
-        if (c == null) return NotFound(new { message = "Không tìm thấy hợp đồng." });
-        if (dto.Status == "Completed")
+        await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        try
         {
+            var c = await _db.Contracts.FindAsync(id);
+            if (c == null) return NotFound(new { message = "Không tìm thấy hợp đồng." });
             var booking = await _db.Bookings.AsNoTracking().SingleOrDefaultAsync(b => b.Id == c.BookingId);
-            if (booking?.Status != "Completed")
-                return Conflict(new { message = "Dùng luồng trả xe để kiểm tra số dư và hoàn tất hợp đồng." });
+            var expected = booking?.Status switch
+            {
+                "Active" or "InProgress" or "ReturnRequested" => "Active",
+                "Completed" => "Completed",
+                "Cancelled" => "Cancelled",
+                _ => null
+            };
+            if (expected != dto.Status)
+                return Conflict(new { message = "Trạng thái hợp đồng phải khớp đơn thuê. Hãy sử dụng luồng giao hoặc trả xe." });
+            if (c.Status == dto.Status) return NoContent();
+            c.Status = dto.Status;
+            await _db.SaveChangesAsync();
+            await transaction.CommitAsync();
+            return NoContent();
         }
-        c.Status = dto.Status;
-        await _db.SaveChangesAsync();
-        return NoContent();
+        catch (Exception ex) when (DatabaseConflicts.IsSerializationFailure(ex))
+        {
+            return Conflict(new { message = "Đơn thuê vừa thay đổi. Vui lòng tải lại." });
+        }
     }
 
-    private Guid? GetCurrentUserId()
-    {
-        var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? User.FindFirst("sub")?.Value;
-        return Guid.TryParse(userId, out var customerId) ? customerId : null;
-    }
+    private Guid? GetCurrentUserId() => Common.UserId(User);
 
-    private bool CanView(Guid customerId) =>
-        User.IsInRole(UserRoles.Admin) || User.IsInRole(UserRoles.Staff) ||
-        GetCurrentUserId() == customerId;
+    private bool CanView(Guid customerId) => Common.CanViewCustomer(User, customerId);
 }
 

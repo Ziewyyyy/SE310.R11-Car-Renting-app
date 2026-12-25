@@ -1,7 +1,5 @@
+using CarRentalAPI.Data;
 using System.Data;
-using System.Globalization;
-using System.IO.Compression;
-using System.Xml.Linq;
 using CarRentalAPI.Models;
 using CarRentalAPI.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -18,8 +16,7 @@ public partial class ContractsController
     {
         if (b.Status != "Confirmed" || await _db.Contracts.AnyAsync(c => c.BookingId == b.Id)) return false;
         if (!await _db.CarHandoverRecords.AnyAsync(r => r.BookingId == b.Id && r.RecordType == "Pickup")) return false;
-        var paid = await _db.Payments.Where(p => p.BookingId == b.Id && p.Status == "Success")
-            .SumAsync(p => (decimal?)p.Amount) ?? 0m;
+        var paid = await PaymentAccounting.PaidAsync(_db, b.Id);
         return paid > 0 && paid >= b.AmountDue;
     }
 
@@ -39,7 +36,7 @@ public partial class ContractsController
             if (document == null)
             {
                 document = new BookingContractDocument { BookingId = bookingId, ExportedAt = DateTime.UtcNow, ExportedBy = staffId };
-                document.Draft = await ContractPdfConverter.ConvertAsync(RenderDraft(b, document), HttpContext.RequestAborted);
+                document.Draft = await ContractPdfConverter.ConvertAsync(ContractTemplateRenderer.RenderDraft(b, document), HttpContext.RequestAborted);
                 _db.BookingContractDocuments.Add(document);
                 await _db.SaveChangesAsync();
             }
@@ -48,7 +45,7 @@ public partial class ContractsController
             return File(pdf, "application/pdf", $"HD-{document.ContractId.ToString("N")[..8].ToUpperInvariant()}.pdf");
         }
         catch (ContractPdfException) { return StatusCode(503, new { message = "Không thể xuất PDF. Kiểm tra cấu hình LibreOffice trên máy chủ." }); }
-        catch (Exception ex) when (ex is DbUpdateException || BookingSchedule.IsSerializationFailure(ex))
+        catch (Exception ex) when (ex is DbUpdateException || DatabaseConflicts.IsSerializationFailure(ex))
         {
             return Conflict(new { message = "Đơn vừa thay đổi, hãy tải lại trước khi xuất hợp đồng." });
         }
@@ -86,7 +83,7 @@ public partial class ContractsController
             await tx.CommitAsync();
             return NoContent();
         }
-        catch (Exception ex) when (ex is DbUpdateException || BookingSchedule.IsSerializationFailure(ex))
+        catch (Exception ex) when (ex is DbUpdateException || DatabaseConflicts.IsSerializationFailure(ex))
         {
             return Conflict(new { message = "Hợp đồng vừa thay đổi, hãy tải lại." });
         }
@@ -118,42 +115,4 @@ public partial class ContractsController
         return d?.SignedPdf == null ? NotFound() : File(d.SignedPdf, "application/pdf", $"HD-{d.ContractId.ToString("N")[..8].ToUpperInvariant()}-signed.pdf");
     }
 
-    private static byte[] RenderDraft(Booking b, BookingContractDocument d)
-    {
-        using var template = typeof(ContractsController).Assembly.GetManifestResourceStream("CarRentalAPI.Templates.RentalContract.docx")
-            ?? throw new InvalidOperationException("Không tìm thấy mẫu hợp đồng.");
-        using var ms = new MemoryStream();
-        template.CopyTo(ms);
-        var culture = CultureInfo.GetCultureInfo("vi-VN");
-        string Money(decimal x) => x.ToString("N0", culture);
-        string Date(DateTime x) => x.AddHours(7).ToString("dd/MM/yyyy HH:mm");
-        var days = Math.Max(1, (int)Math.Ceiling((b.ReturnDate - b.PickupDate).TotalDays));
-        var values = new Dictionary<string, string>
-        {
-            ["DATE"] = d.ExportedAt.AddHours(7).ToString("dd/MM/yyyy"), ["CODE"] = "HD-" + d.ContractId.ToString("N")[..8].ToUpperInvariant(),
-            ["NAME"] = b.Customer.FullName, ["DOB"] = b.Customer.DateOfBirth?.ToString("dd/MM/yyyy") ?? "…………",
-            ["ADDRESS"] = b.Customer.Address ?? "…………", ["PHONE"] = b.Customer.Phone, ["EMAIL"] = b.Customer.Email,
-            ["CAR"] = b.Car.Name, ["PLATE"] = b.Car.LicensePlate, ["SEATS"] = b.Car.Seats.ToString(), ["COLOR"] = b.Car.Color,
-            ["DAYS"] = days.ToString(), ["START"] = Date(b.PickupDate), ["END"] = Date(b.ReturnDate),
-            ["PRICE"] = Money(b.TotalAmount / days), ["TOTAL"] = Money(b.TotalAmount),
-            ["DEPOSIT"] = b.DepositAmount.HasValue ? Money(b.DepositAmount.Value) : Money(Booking.CalculateDeposit(b.TotalAmount)) + " (đã nằm trong tiền thuê)", ["DUE"] = Money(b.AmountDue)
-        };
-        using (var zip = new ZipArchive(ms, ZipArchiveMode.Update, leaveOpen: true))
-        {
-            var entry = zip.GetEntry("word/document.xml")!;
-            XDocument xml;
-            using (var stream = entry.Open()) xml = XDocument.Load(stream);
-            XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-            foreach (var t in xml.Descendants(w + "t"))
-            {
-                // Single-pass replacement prevents a customer's text containing a token from being expanded.
-                t.Value = System.Text.RegularExpressions.Regex.Replace(t.Value, @"\{\{([A-Z]+)\}\}", m =>
-                    values.TryGetValue(m.Groups[1].Value, out var value) ? value : m.Value);
-            }
-            entry.Delete();
-            using var output = zip.CreateEntry("word/document.xml").Open();
-            xml.Save(output);
-        }
-        return ms.ToArray();
-    }
 }

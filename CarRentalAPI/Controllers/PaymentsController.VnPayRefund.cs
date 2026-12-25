@@ -1,3 +1,4 @@
+using CarRentalAPI.Data;
 using CarRentalAPI.Models;
 using CarRentalAPI.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -52,10 +53,9 @@ public partial class PaymentsController
                         return Conflict(new { message = "Mã yêu cầu đã được dùng cho giao dịch khác." });
                     return Ok(new { existing.Id, existing.Status });
                 }
-                if (await _db.Refunds.AnyAsync(r => r.PaymentId == id && (r.Status == "PendingGateway" || r.Status == "QueuedGateway")))
+                if (await PaymentAccounting.HasUnresolvedRefundAsync(_db, id))
                     return Conflict(new { message = "Cần đối soát yêu cầu VNPay đang chờ trước." });
-                var refunded = await _db.Refunds.Where(r => r.PaymentId == id && r.Status == "Success")
-                    .SumAsync(r => (decimal?)r.Amount) ?? 0m;
+                var refunded = await PaymentAccounting.RefundedAsync(_db, id);
                 if (input.Amount > payment.Amount - refunded || (!duplicate && input.Amount > await VnPayAutoRefund.RemainingSettlementAsync(_db, booking))) return Conflict(new { message = "Số tiền hoàn vượt phần còn lại." });
 
                 refund = new Refund
@@ -67,7 +67,7 @@ public partial class PaymentsController
                 await _db.SaveChangesAsync();
                 await transaction.CommitAsync();
             }
-            catch (Exception ex) when (BookingSchedule.IsSerializationFailure(ex) ||
+            catch (Exception ex) when (DatabaseConflicts.IsSerializationFailure(ex) ||
                 ex.InnerException is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation })
             {
                 return Conflict(new { message = "Yêu cầu đã được gửi hoặc giao dịch vừa thay đổi. Hãy tải lại để đối soát." });
@@ -103,27 +103,10 @@ public partial class PaymentsController
         return updated ? NoContent() : Conflict(new { message = "Yêu cầu đã được đối soát." });
     }
 
-    private async Task<bool> ResolveGatewayRefundAsync(Guid refundId, Booking booking, Guid actor, bool paid, string evidence)
-    {
-        await using var transaction = await _db.Database.BeginTransactionAsync();
-        var changed = await _db.Refunds.Where(r => r.Id == refundId && r.Status == "PendingGateway")
-            .ExecuteUpdateAsync(setters => setters.SetProperty(r => r.Status, paid ? "Success" : "Failed")
-                .SetProperty(r => r.ResolutionEvidence, evidence));
-        if (changed == 0) return false;
-        AddRefundAudit(actor, refundId, paid ? "ConfirmVnPayRefund" : "RejectVnPayRefund");
-        if (paid)
-        {
-            var paymentId = await _db.Refunds.Where(r => r.Id == refundId).Select(r => r.PaymentId).SingleAsync();
-            // Verified refunds are accepted only for complete duplicate/cancelled payments.
-            await _db.Payments.Where(p => p.Id == paymentId && p.Status == "Verified")
-                .ExecuteUpdateAsync(s => s.SetProperty(p => p.Status, "Refunded"));
-        }
-        if (paid)
-            _publisher.Add(booking.CustomerId, "payment", "Đã hoàn tiền qua VNPay", $"Khoản hoàn cho đơn {booking.Id} đã được xác nhận.");
-        await _db.SaveChangesAsync();
-        await transaction.CommitAsync();
-        return true;
-    }
+    private Task<bool> ResolveGatewayRefundAsync(Guid refundId, Booking booking, Guid actor, bool paid, string evidence) =>
+        RefundResolution.ResolveAsync(_db, _publisher, refundId, booking, actor, paid, evidence,
+            paid ? "ConfirmVnPayRefund" : "RejectVnPayRefund",
+            $"Khoản hoàn cho đơn {booking.Id} đã được xác nhận.");
 
     private void AddRefundAudit(Guid actor, Guid refundId, string action) =>
         _db.AuditLogs.Add(new AuditLog { ActorId = actor, Action = action, EntityName = nameof(Refund), EntityId = refundId.ToString() });

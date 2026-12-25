@@ -4,7 +4,6 @@ using System.Text;
 using CarRentalAPI.Data;
 using CarRentalAPI.Models;
 using CarRentalAPI.Services;
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -99,10 +98,9 @@ public partial class PaymentsController : ControllerBase
             if (payment.Status != "Success" || booking?.Status is not ("Completed" or "Cancelled"))
                 return Conflict(new { message = "Chỉ ghi hoàn tiền cho giao dịch đã thu của đơn đã kết thúc." });
 
-            if (await _db.Refunds.AnyAsync(r => r.PaymentId == id && (r.Status == "PendingGateway" || r.Status == "QueuedGateway")))
+            if (await PaymentAccounting.HasUnresolvedRefundAsync(_db, id))
                 return Conflict(new { message = "Yêu cầu VNPay đang chờ đối soát." });
-            var refunded = await _db.Refunds.Where(r => r.PaymentId == id && r.Status == "Success")
-                .SumAsync(r => (decimal?)r.Amount) ?? 0m;
+            var refunded = await PaymentAccounting.RefundedAsync(_db, id);
             if (input.Amount > payment.Amount - refunded || input.Amount > await VnPayAutoRefund.RemainingSettlementAsync(_db, booking))
                 return Conflict(new { message = "Số tiền hoàn vượt phần tiền đã thu còn lại." });
 
@@ -118,7 +116,7 @@ public partial class PaymentsController : ControllerBase
             await transaction.CommitAsync();
             return Ok(new { refund.Id });
         }
-        catch (Exception ex) when (BookingSchedule.IsSerializationFailure(ex) ||
+        catch (Exception ex) when (DatabaseConflicts.IsSerializationFailure(ex) ||
             ex.InnerException is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation })
         {
             return Conflict(new { message = "Mã chứng từ đã được ghi nhận hoặc giao dịch vừa thay đổi." });
@@ -131,27 +129,34 @@ public partial class PaymentsController : ControllerBase
     public async Task<IActionResult> Confirm(Guid id)
     {
         await using var transaction = await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
-        var p = await _db.Payments.FindAsync(id);
-        if (p == null) return NotFound(new { message = "Không tìm thấy giao dịch." });
-        if (p.Method == "Cash" ? !User.IsInRole(UserRoles.Staff) : !User.IsInRole(UserRoles.Admin))
-            return Forbid();
-        if (!((p.Method is "Cash" or "BankTransfer") && p.Status == "Pending") &&
-            !(p.Method == "VNPay" && p.Status == "Verified"))
-            return BadRequest(new { message = "Giao dịch không ở trạng thái có thể xác nhận." });
-        var booking = await _db.Bookings.FindAsync(p.BookingId);
-        if (booking == null || booking.Status == "Cancelled")
-            return BadRequest(new { message = "Đơn thuê không hợp lệ." });
-        if (await _db.Refunds.AnyAsync(r => r.PaymentId == p.Id && (r.Status == "PendingGateway" || r.Status == "QueuedGateway" || r.Status == "Success")))
-            return Conflict(new { message = "Giao dịch đã có yêu cầu hoàn tiền." });
-        if (await PaidAsync(p.BookingId) + p.Amount > booking.AmountDue)
-            return BadRequest(new { message = "Số tiền vượt quá tổng đơn." });
-        p.Status = "Success";
-        p.PaidAt ??= DateTime.UtcNow;
-        _publisher.Add(booking.CustomerId, "payment", "Thanh toán thành công", $"Đã xác nhận giao dịch {p.Id} với số tiền {p.Amount:N0} VND.");
-        await _db.SaveChangesAsync();
+        try
+        {
+            var p = await _db.Payments.FindAsync(id);
+            if (p == null) return NotFound(new { message = "Không tìm thấy giao dịch." });
+            if (p.Method == "Cash" ? !User.IsInRole(UserRoles.Staff) : !User.IsInRole(UserRoles.Admin))
+                return Forbid();
+            if (!((p.Method is "Cash" or "BankTransfer") && p.Status == "Pending") &&
+                !(p.Method == "VNPay" && p.Status == "Verified"))
+                return BadRequest(new { message = "Giao dịch không ở trạng thái có thể xác nhận." });
+            var booking = await _db.Bookings.FindAsync(p.BookingId);
+            if (booking == null || booking.Status == "Cancelled")
+                return BadRequest(new { message = "Đơn thuê không hợp lệ." });
+            if (await _db.Refunds.AnyAsync(r => r.PaymentId == p.Id && (r.Status == "PendingGateway" || r.Status == "QueuedGateway" || r.Status == "Success")))
+                return Conflict(new { message = "Giao dịch đã có yêu cầu hoàn tiền." });
+            if (await PaidAsync(p.BookingId) + p.Amount > booking.AmountDue)
+                return BadRequest(new { message = "Số tiền vượt quá tổng đơn." });
+            p.Status = "Success";
+            p.PaidAt ??= DateTime.UtcNow;
+            _publisher.Add(booking.CustomerId, "payment", "Thanh toán thành công", $"Đã xác nhận giao dịch {p.Id} với số tiền {p.Amount:N0} VND.");
+            await _db.SaveChangesAsync();
 
-        await transaction.CommitAsync();
-        return Ok(new { p.Id, p.Status });
+            await transaction.CommitAsync();
+            return Ok(new { p.Id, p.Status });
+        }
+        catch (Exception ex) when (DatabaseConflicts.IsSerializationFailure(ex))
+        {
+            return Conflict(new { message = "Giao dịch vừa thay đổi. Vui lòng tải lại." });
+        }
     }
 
     // POST /payments - khách thanh toán đơn đã được xác nhận
@@ -218,7 +223,7 @@ public partial class PaymentsController : ControllerBase
         if (dto.Method != "VNPay") return Ok(new { paymentId = payment.Id, paymentUrl = (string?)null });
         return Ok(new { paymentId = payment.Id, paymentUrl = PaymentUrl(payment, booking.Id, tmn, secret, baseUrl, returnUrl), expiresAt = payment.VnPayExpiresAt });
         }
-        catch (Exception ex) when (BookingSchedule.IsSerializationFailure(ex))
+        catch (Exception ex) when (DatabaseConflicts.IsSerializationFailure(ex))
         {
             return Conflict(new { message = "Giao dịch vừa thay đổi. Hãy tải lại và thử tiếp." });
         }
@@ -322,21 +327,15 @@ public partial class PaymentsController : ControllerBase
         await tx.CommitAsync();
         return ("00", ok ? "Confirm Success" : "Payment failed");
         }
-        catch (Exception ex) when (BookingSchedule.IsSerializationFailure(ex))
+        catch (Exception ex) when (DatabaseConflicts.IsSerializationFailure(ex))
         {
             return ("99", "Concurrent update; retry IPN");
         }
     }
 
-    private Guid? GetCurrentUserId()
-    {
-        var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? User.FindFirst("sub")?.Value;
-        return Guid.TryParse(userId, out var customerId) ? customerId : null;
-    }
+    private Guid? GetCurrentUserId() => Common.UserId(User);
 
-    private async Task<decimal> PaidAsync(Guid bookingId) =>
-        await _db.Payments.Where(x => x.BookingId == bookingId && x.Status == "Success")
-            .SumAsync(x => (decimal?)x.Amount) ?? 0m;
+    private Task<decimal> PaidAsync(Guid bookingId) => PaymentAccounting.PaidAsync(_db, bookingId);
 
     private static string BuildQuery(SortedDictionary<string, string> p) =>
         string.Join("&", p.Where(kv => !string.IsNullOrEmpty(kv.Value))

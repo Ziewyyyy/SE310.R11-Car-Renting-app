@@ -4,86 +4,118 @@
 
 <PageTitle>Báo cáo vận hành | RENTO</PageTitle>
 
-<h1>Báo cáo vận hành</h1>
-<form @onsubmit="PreviewAsync" @onsubmit:preventDefault>
-    <div class="d-flex gap-3 flex-wrap align-items-end">
-        <label>Từ ngày <input class="form-control" type="date" @bind="from" /></label>
-        <label>Đến ngày <input class="form-control" type="date" @bind="to" /></label>
-        <button class="btn btn-info" type="submit" disabled="@busy">Xem báo cáo</button>
-        <button class="btn btn-outline-light" type="button" disabled="@busy" @onclick="SaveAsync">Lưu báo cáo</button>
-    </div>
-</form>
-@if (message is not null)
-{
-    <p role="status" class="mt-3">@message</p>
-}
-@if (report is not null)
-{
-    <section class="my-4">
-        <h2 class="h5">Tổng tiền đã thu @report.TotalRevenue.ToString("N0") đ</h2>
-        <p>@report.From.ToString("dd/MM/yyyy") – @report.To.ToString("dd/MM/yyyy")</p>
-        <div class="row gy-3">
-            <div class="col-md-4">
-                <h3 class="h6">Tiền thu theo tháng</h3>
-                <ul>
-                    @foreach (var month in report.RevenueByMonth)
-                    {
-                        <li>@month.Month · @month.Revenue.ToString("N0") đ</li>
-                    }
-                </ul>
-            </div>
-            <div class="col-md-4">
-                <h3 class="h6">Đơn theo trạng thái</h3>
-                <ul>
-                    @foreach (var row in report.BookingsByStatus)
-                    {
-                        <li>@BookingFormat.StatusText(row.Status) · @row.Count</li>
-                    }
-                </ul>
-            </div>
-            <div class="col-md-4">
-                <h3 class="h6">Xe được thuê nhiều</h3>
-                <ul>
-                    @foreach (var car in report.TopCars)
-                    {
-                        <li>@car.Name · @car.Bookings đơn</li>
-                    }
-                </ul>
-            </div>
+<div class="reports-page">
+    <header class="reports-heading">
+        <div>
+            <span class="reports-eyebrow">PHÂN TÍCH KINH DOANH</span>
+            <h1>Báo cáo vận hành</h1>
+            <p>Theo dõi doanh thu, hiệu quả khai thác đội xe và tình hình đơn thuê.</p>
         </div>
+        <div class="reports-heading-note"><span class="reports-live-dot"></span> Dữ liệu từ hệ thống RENTO</div>
+    </header>
+
+    <section class="reports-filter">
+        <div class="reports-filter-copy">
+            <strong>Khoảng thời gian báo cáo</strong>
+            <span>Chọn tối đa 366 ngày để xem số liệu.</span>
+        </div>
+        <form class="reports-filter-form" @onsubmit="PreviewAsync" @onsubmit:preventDefault>
+            <label>Từ ngày<input type="date" @bind="from" /></label>
+            <label>Đến ngày<input type="date" @bind="to" /></label>
+            <button class="reports-btn reports-btn-primary" type="submit" disabled="@busy">Xem báo cáo</button>
+            <button class="reports-btn reports-btn-secondary" type="button" disabled="@busy || report is null" @onclick="SaveAsync">Lưu báo cáo</button>
+        </form>
     </section>
-}
-<h2 class="h5 mt-4">Báo cáo đã lưu</h2>
-@if (saved.Count == 0)
-{
-    <p>Chưa có báo cáo đã lưu.</p>
-}
-else
-{
-    <div class="return-card return-table-wrapper">
-        <table class="return-contract-table">
-            <thead><tr><th>Ngày lập</th><th>Người lập</th><th>Thao tác</th></tr></thead>
-            <tbody>
-                @foreach (var item in saved)
+
+    @if (message is not null) { <div class="reports-message" role="status">@message</div> }
+
+    @if (report is not null)
+    {
+        <div class="reports-period">KẾT QUẢ TỪ <strong>@report.From.ToString("dd/MM/yyyy")</strong> ĐẾN <strong>@report.To.ToString("dd/MM/yyyy")</strong></div>
+        <section class="reports-kpis">
+            <article class="reports-kpi reports-kpi-revenue"><div class="reports-kpi-top"><span>Tổng tiền đã thu</span><span class="reports-kpi-icon">₫</span></div><strong>@Money(report.TotalRevenue)</strong><small>Giao dịch thanh toán thành công</small></article>
+            <article class="reports-kpi"><div class="reports-kpi-top"><span>Tổng đơn thuê</span><span class="reports-kpi-icon">▤</span></div><strong>@TotalBookings</strong><small>Đơn được tạo trong kỳ</small></article>
+            <article class="reports-kpi"><div class="reports-kpi-top"><span>Đơn hoàn thành</span><span class="reports-kpi-icon">✓</span></div><strong>@CompletedBookings</strong><small>Đã hoàn tất thuê xe</small></article>
+            <article class="reports-kpi"><div class="reports-kpi-top"><span>Xe có lượt thuê</span><span class="reports-kpi-icon">▣</span></div><strong>@report.TopCars.Count</strong><small>Xe xuất hiện trong bảng xếp hạng</small></article>
+        </section>
+
+        <section class="reports-charts-grid">
+            <article class="reports-card">
+                <div class="reports-card-heading"><div><h2>Doanh thu theo tháng</h2><p>Tổng tiền giao dịch thành công, đơn vị VND</p></div><span class="reports-chart-badge">DOANH THU</span></div>
+                @if (report.RevenueByMonth.Count == 0 || report.RevenueByMonth.All(x => x.Revenue == 0))
+                { <div class="reports-empty-chart">Chưa có doanh thu trong khoảng thời gian này.</div> }
+                else
                 {
-                    <tr @key="item.Id">
-                        <td>@BookingFormat.DateTimeText(item.CreatedAt)</td>
-                        <td>@item.Creator</td>
-                        <td>
-                            <button class="btn btn-sm btn-outline-light" type="button" disabled="@busy"
-                                @onclick="() => ViewSavedAsync(item.Id)">Xem</button>
-                            @if (IsOperationsAdmin)
-                            {
-                                <button class="btn btn-sm btn-outline-light" type="button" disabled="@busy"
-                                    @onclick="() => ExportAsync(item.Id)">Tải JSON</button>
-                            }
-                        </td>
-                    </tr>
+                    <div class="reports-month-chart" role="img" aria-label="Biểu đồ cột doanh thu theo tháng">
+                        @foreach (var month in report.RevenueByMonth)
+                        {
+                            <div class="reports-month-column" title="@($"{month.Month}: {Money(month.Revenue)}")">
+                                <span class="reports-bar-value">@ShortMoney(month.Revenue)</span>
+                                <div class="reports-bar-track"><span style="height:@BarHeight(month.Revenue)%"></span></div>
+                                <small>@month.Month</small>
+                            </div>
+                        }
+                    </div>
                 }
-            </tbody>
-        </table>
-    </div>
-}
+            </article>
+            <article class="reports-card">
+                <div class="reports-card-heading"><div><h2>Cơ cấu đơn thuê</h2><p>Phân bổ theo trạng thái trong kỳ</p></div></div>
+                @if (report.BookingsByStatus.Count == 0 || TotalBookings == 0)
+                { <div class="reports-empty-chart">Chưa có đơn thuê trong khoảng thời gian này.</div> }
+                else
+                {
+                    <div class="reports-status-content">
+                        <div class="reports-donut" style="@DonutStyle" role="img" aria-label="Biểu đồ tỷ trọng trạng thái đơn thuê"><div><strong>@TotalBookings</strong><span>ĐƠN THUÊ</span></div></div>
+                        <div class="reports-status-legend">
+                            @foreach (var item in report.BookingsByStatus.OrderByDescending(x => x.Count))
+                            {
+                                <div class="reports-legend-row"><span class="reports-legend-name"><i class="@StatusDot(item.Status)"></i>@BookingFormat.StatusText(item.Status)</span><strong>@item.Count <small>@Percent(item.Count)%</small></strong></div>
+                            }
+                        </div>
+                    </div>
+                }
+            </article>
+        </section>
+
+        <section class="reports-card reports-topcars-card">
+            <div class="reports-card-heading"><div><h2>Top xe được thuê nhiều</h2><p>Xếp hạng theo số lượng đơn thuê, không tính đơn đã hủy hoặc bị từ chối.</p></div><span class="reports-chart-badge">TOP @report.TopCars.Count</span></div>
+            @if (report.TopCars.Count == 0) { <div class="reports-empty-chart">Chưa có dữ liệu xe được thuê.</div> }
+            else
+            {
+                <div class="reports-topcars-list">
+                    @{ var maxCarCount = report.TopCars.Max(x => x.Bookings); }
+                    @for (var i = 0; i < report.TopCars.Count; i++)
+                    {
+                        var car = report.TopCars[i];
+                        <div class="reports-topcar-row"><span class="reports-rank">@(i + 1)</span><div class="reports-topcar-info"><div><strong>@car.Name</strong><span>@car.Bookings đơn thuê</span></div><div class="reports-topcar-track"><i style="width:@BarWidth(car.Bookings, maxCarCount)%"></i></div></div><strong class="reports-topcar-count">@car.Bookings</strong></div>
+                    }
+                </div>
+            }
+        </section>
+    }
+
+    <section class="reports-saved-section">
+        <div class="reports-saved-heading"><div><span class="reports-eyebrow">LỊCH SỬ</span><h2>Báo cáo đã lưu</h2><p>Các bản báo cáo đã được lưu để xem lại hoặc xuất dữ liệu.</p></div><span class="reports-saved-count">@saved.Count bản lưu</span></div>
+        @if (saved.Count == 0)
+        { <div class="reports-saved-empty"><span>▤</span><strong>Chưa có báo cáo đã lưu</strong><p>Chọn khoảng thời gian và nhấn “Lưu báo cáo” để lưu bản thống kê.</p></div> }
+        else
+        {
+            <div class="reports-saved-table-wrap"><table class="reports-saved-table">
+                <thead><tr><th>NGÀY LẬP</th><th>NGƯỜI LẬP</th><th>THAO TÁC</th></tr></thead>
+                <tbody>
+                    @foreach (var item in saved)
+                    {
+                        <tr @key="item.Id"><td>@BookingFormat.DateTimeText(item.CreatedAt)</td><td>@(item.Creator ?? "—")</td><td class="reports-row-actions">
+                            <button type="button" class="reports-btn reports-btn-small reports-btn-secondary" disabled="@busy" @onclick="() => ViewSavedAsync(item.Id)">Xem báo cáo</button>
+                            @if (IsOperationsAdmin) { <button type="button" class="reports-btn reports-btn-small reports-btn-secondary" disabled="@busy" @onclick="() => ExportAsync(item.Id)">Tải JSON ↓</button> }
+                        </td></tr>
+                    }
+                </tbody>
+            </table></div>
+        }
+    </section>
+    @if (busy) { <div class="reports-busy" role="status">Đang xử lý dữ liệu báo cáo…</div> }
+</div>
 
 @code {
     [CascadingParameter(Name = "OperationsRole")] private string? OperationsRole { get; set; }
@@ -96,13 +128,15 @@ else
     private string? message;
     private ReportData? report;
     private List<SavedReport> saved = [];
+    private int TotalBookings => report?.BookingsByStatus.Sum(x => x.Count) ?? 0;
+    private int CompletedBookings => report?.BookingsByStatus.Where(x => x.Status == "Completed").Sum(x => x.Count) ?? 0;
+    private string DonutStyle => report is null ? "" : $"background: conic-gradient({BuildDonutStops()})";
 
     private sealed record SavedReport(Guid Id, DateTime CreatedAt, string? Creator);
     private sealed record RevenueRow(string Month, decimal Revenue);
     private sealed record StatusRow(string Status, int Count);
     private sealed record CarRow(string Name, int Bookings);
-    private sealed record ReportData(DateTime From, DateTime To, decimal TotalRevenue,
-        List<RevenueRow> RevenueByMonth, List<StatusRow> BookingsByStatus, List<CarRow> TopCars);
+    private sealed record ReportData(DateTime From, DateTime To, decimal TotalRevenue, List<RevenueRow> RevenueByMonth, List<StatusRow> BookingsByStatus, List<CarRow> TopCars);
     private sealed record SavedResult(Guid Id);
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -112,11 +146,17 @@ else
         StateHasChanged();
     }
 
-    private Task PreviewAsync() => RunAsync(async client =>
+    private Task PreviewAsync()
     {
-        var query = $"admin/reports?from={Uri.EscapeDataString(FromUtc.ToString("O"))}&to={Uri.EscapeDataString(ToUtc.ToString("O"))}";
-        report = await client.GetFromJsonAsync<ReportData>(query);
-    });
+        if (from.Date > to.Date) { message = "Ngày bắt đầu phải trước hoặc bằng ngày kết thúc."; return Task.CompletedTask; }
+        if ((to.Date - from.Date).TotalDays > 366) { message = "Khoảng báo cáo tối đa 366 ngày."; return Task.CompletedTask; }
+        return RunAsync(async client =>
+        {
+            var query = $"admin/reports?from={Uri.EscapeDataString(FromUtc.ToString("O"))}&to={Uri.EscapeDataString(ToUtc.ToString("O"))}";
+            report = await client.GetFromJsonAsync<ReportData>(query);
+            message = "Đã cập nhật báo cáo.";
+        });
+    }
 
     private Task SaveAsync() => RunAsync(async client =>
     {
@@ -124,13 +164,15 @@ else
         response.EnsureSuccessStatusCode();
         var result = await response.Content.ReadFromJsonAsync<SavedResult>();
         saved = await client.GetFromJsonAsync<List<SavedReport>>("admin/reports/saved") ?? [];
-        if (result is not null)
-            report = await client.GetFromJsonAsync<ReportData>($"admin/reports/saved/{result.Id}");
+        if (result is not null) report = await client.GetFromJsonAsync<ReportData>($"admin/reports/saved/{result.Id}");
         message = "Đã lưu báo cáo.";
     });
 
     private Task ViewSavedAsync(Guid id) => RunAsync(async client =>
-        report = await client.GetFromJsonAsync<ReportData>($"admin/reports/saved/{id}"));
+    {
+        report = await client.GetFromJsonAsync<ReportData>($"admin/reports/saved/{id}");
+        message = "Đã tải báo cáo đã lưu.";
+    });
 
     private Task ExportAsync(Guid id) => IsOperationsAdmin ? RunAsync(async client =>
     {
@@ -149,4 +191,31 @@ else
         { message = "Không thể xử lý báo cáo. Kiểm tra ngày, quyền truy cập hoặc kết nối rồi thử lại."; }
         finally { busy = false; }
     }
+
+    private string BuildDonutStops()
+    {
+        if (report is null || TotalBookings == 0) return "#263746 0 100%";
+        var colors = new[] { "#16c7e8", "#3b82f6", "#20c997", "#f59e0b", "#a78bfa", "#f87171" };
+        var offset = 0d;
+        var stops = new List<string>();
+        for (var i = 0; i < report.BookingsByStatus.Count; i++)
+        {
+            var item = report.BookingsByStatus[i];
+            var end = offset + item.Count * 100d / TotalBookings;
+            stops.Add($"{colors[i % colors.Length]} {offset:F2}% {end:F2}%");
+            offset = end;
+        }
+        return string.Join(", ", stops);
+    }
+
+    private int Percent(int value) => TotalBookings == 0 ? 0 : (int)Math.Round(value * 100d / TotalBookings);
+    private int BarHeight(decimal value)
+    {
+        var max = report?.RevenueByMonth.Max(x => x.Revenue) ?? 0m;
+        return max <= 0 ? 4 : (int)Math.Max(4m, value * 100m / max);
+    }
+    private static int BarWidth(int value, int max) => max <= 0 ? 0 : (int)Math.Max(3, value * 100d / max);
+    private static string ShortMoney(decimal value) => value >= 1_000_000 ? $"{value / 1_000_000:0.#}tr" : value >= 1_000 ? $"{value / 1_000:0.#}k" : value.ToString("0");
+    private static string Money(decimal value) => value.ToString("N0") + " đ";
+    private static string StatusDot(string status) => status switch { "Completed" => "dot-green", "Cancelled" or "Rejected" => "dot-red", "Active" or "InProgress" => "dot-blue", "Pending" => "dot-orange", _ => "dot-gray" };
 }

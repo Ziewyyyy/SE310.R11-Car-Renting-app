@@ -124,37 +124,60 @@ public partial class BookingsController : ControllerBase
         return Ok(list);
     }
 
-    // Admin/nhân viên chỉ được chuyển Pending sang Confirmed hoặc Cancelled.
+    // Nhân viên xác nhận đơn thuê; chỉ tạo hợp đồng sau khi thanh toán và bàn giao.
+    [Authorize(Roles = UserRoles.Staff)]
+    [HttpPost("{id:guid}/confirm")]
+    public Task<IActionResult> ConfirmBooking(Guid id) => ChangePendingStatusAsync(id, "Confirmed");
+
+    // Nhân viên chỉ được chuyển Pending sang Confirmed hoặc Cancelled.
     [Authorize(Roles = UserRoles.Staff)]
     [HttpPatch("{id:guid}/status")]
-    public async Task<IActionResult> UpdateStatus(Guid id, BookingStatusDto dto)
+    public Task<IActionResult> UpdateStatus(Guid id, BookingStatusDto dto)
     {
         if (dto.Status is not ("Confirmed" or "Cancelled"))
-            return BadRequest(new { message = "Trạng thái chỉ được là Confirmed hoặc Cancelled." });
+            return Task.FromResult<IActionResult>(BadRequest(new { message = "Trạng thái chỉ được là Confirmed hoặc Cancelled." }));
 
-        await using var statusTransaction = await _db.Database.BeginTransactionAsync();
-        var booking = await _db.Bookings.AsNoTracking().FirstOrDefaultAsync(b => b.Id == id);
-        if (booking == null) return NotFound(new { message = "Không tìm thấy đơn thuê." });
-        if (booking.Status != "Pending")
-            return Conflict(new { message = "Chỉ đơn đang Chờ xác nhận mới được xử lý." });
+        return ChangePendingStatusAsync(id, dto.Status);
+    }
 
-        if (dto.Status == "Confirmed")
+    // Kiểm tra lịch, cập nhật trạng thái và tạo thông báo trong cùng một transaction.
+    private async Task<IActionResult> ChangePendingStatusAsync(Guid id, string status)
+    {
+        await using var transaction = await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        try
         {
-            var overlap = await _db.Bookings.AnyAsync(b => b.Id != id && b.CarId == booking.CarId &&
-                (b.Status == "Confirmed" || b.Status == "Active" || b.Status == "InProgress" || b.Status == "ReturnRequested") &&
-                b.PickupDate < booking.ReturnDate && b.ReturnDate > booking.PickupDate);
-            if (overlap) return Conflict(new { message = "Xe đã được xác nhận cho đơn khác trong khoảng thời gian này." });
+            var booking = await _db.Bookings.AsNoTracking().FirstOrDefaultAsync(b => b.Id == id);
+            if (booking == null) return NotFound(new { message = "Không tìm thấy đơn thuê." });
+            if (booking.Status != "Pending")
+                return Conflict(new { message = "Chỉ đơn đang Chờ xác nhận mới được xử lý." });
+
+            if (status == "Confirmed")
+            {
+                var overlap = await _db.Bookings.AnyAsync(b => b.Id != id && b.CarId == booking.CarId &&
+                    (b.Status == "Confirmed" || b.Status == "Active" || b.Status == "InProgress" || b.Status == "ReturnRequested") &&
+                    b.PickupDate < booking.ReturnDate && b.ReturnDate > booking.PickupDate);
+                if (overlap || await BookingSchedule.HasTestDriveAsync(_db, booking.CarId, booking.PickupDate, booking.ReturnDate))
+                    return Conflict(new { message = "Xe đã có đơn thuê hoặc lịch lái thử được xác nhận trùng thời gian." });
+            }
+
+            var changed = await _db.Bookings.Where(b => b.Id == id && b.Status == "Pending")
+                .ExecuteUpdateAsync(setters => setters.SetProperty(b => b.Status, status));
+            if (changed == 0)
+                return Conflict(new { message = "Trạng thái đơn vừa thay đổi. Vui lòng tải lại." });
+
+            if (status == "Confirmed")
+                _publisher.Add(booking.CustomerId, "booking", "Đơn thuê đã được xác nhận", "Đơn thuê của bạn đã được xác nhận.");
+            else
+                _publisher.Add(booking.CustomerId, "booking", "Đơn thuê bị từ chối", "Đơn thuê của bạn đã bị từ chối.");
+
+            await _db.SaveChangesAsync();
+            await transaction.CommitAsync();
+            return Ok(new { booking.Id, Status = status, message = status == "Confirmed" ? "Đã xác nhận đơn thuê." : "Đã từ chối đơn thuê." });
         }
-
-        var changed = await _db.Bookings.Where(b => b.Id == id && b.Status == "Pending")
-            .ExecuteUpdateAsync(setters => setters.SetProperty(b => b.Status, dto.Status));
-        if (changed == 0)
-            return Conflict(new { message = "Trạng thái đơn vừa thay đổi. Vui lòng tải lại." });
-        _db.Notifications.Add(new Notification { UserId = booking.CustomerId, Type = "booking", Content = dto.Status == "Confirmed" ? "Đơn thuê đã được xác nhận\nĐơn thuê của bạn đã được xác nhận." : "Đơn thuê bị từ chối\nĐơn thuê của bạn đã bị từ chối." });
-        await _db.SaveChangesAsync();
-
-        await statusTransaction.CommitAsync();
-        return Ok(new { booking.Id, Status = dto.Status, message = dto.Status == "Confirmed" ? "Đã xác nhận đơn thuê." : "Đã từ chối đơn thuê." });
+        catch (Exception ex) when (BookingSchedule.IsSerializationFailure(ex))
+        {
+            return Conflict(new { message = "Đơn thuê hoặc lịch xe vừa thay đổi. Vui lòng tải lại và thử lại." });
+        }
     }
 
     [Authorize(Roles = UserRoles.Customer)]

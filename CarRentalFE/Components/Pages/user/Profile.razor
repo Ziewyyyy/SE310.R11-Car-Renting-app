@@ -5,6 +5,7 @@
 @layout CustomerLayout
 
 @using CarRentalFE.Services
+@using CarRentalFE.Models
 @inject AuthService AuthService
 @inject CarApiService Api
 @inject IConfiguration Configuration
@@ -284,6 +285,7 @@
                 <button type="button" class="profile-close-button" @onclick="CloseBooking">Đóng</button>
                 @if (SelectedBooking.RawStatus is "Active" or "InProgress")
                 {
+                    <button type="button" class="profile-extend-button" @onclick="OpenExtensionDialogAsync">↗ Gia hạn thuê</button>
                     <button type="button" class="profile-return-button" @onclick="OpenReturnDialog">🚗 Trả xe</button>
                 }
                 else if (SelectedBooking.RawStatus == "ReturnRequested")
@@ -293,6 +295,40 @@
                         { <span> · Hẹn trả @appointment.AddHours(7).ToString("dd/MM/yyyy HH:mm") (GMT+7)</span> }
                     </span>
                 }
+            </div>
+        </div>
+    </div>
+}
+
+@if (showExtensionDialog && SelectedBooking is not null)
+{
+    <div class="rento-modal-backdrop profile-return-overlay">
+        <div class="rento-modal profile-return-confirm" role="dialog" aria-modal="true" aria-label="Yêu cầu gia hạn thuê xe">
+            <h2>Gia hạn thuê xe</h2>
+            <p>Đơn <strong>@SelectedBooking.Id</strong> · @SelectedBooking.CarName</p>
+            <p>Ngày trả hiện tại: <strong>@(SelectedBooking.CurrentReturnDate?.AddHours(7).ToString("dd/MM/yyyy HH:mm") ?? "—")</strong></p>
+            @if (extensionItems.Any(x => x.Status == "Pending"))
+            {
+                <p class="profile-extension-pending">Bạn đã có yêu cầu gia hạn đang chờ nhân viên duyệt.</p>
+            }
+            else
+            {
+                <label for="extension-date">Ngày trả mới</label>
+                <input id="extension-date" class="form-control" type="date" min="@(SelectedBooking.CurrentReturnDate?.AddHours(7).AddDays(1).ToString("yyyy-MM-dd"))" @bind="extensionDay" />
+                <p class="profile-extension-hint">Phí gia hạn được hệ thống tính theo giá thuê xe/ngày và số ngày gia hạn. Yêu cầu cần nhân viên phê duyệt.</p>
+            }
+            @if (extensionItems.Count > 0)
+            {
+                <div class="profile-extension-history"><strong>Lịch sử yêu cầu</strong>
+                    @foreach (var extension in extensionItems)
+                    { <div><span>@extension.NewReturnDate.AddHours(7).ToString("dd/MM/yyyy")</span><span>@extension.ExtraAmount.ToString("N0") ₫</span><span>@extension.StatusLabel</span></div> }
+                </div>
+            }
+            @if (!string.IsNullOrWhiteSpace(extensionError)) { <p class="profile-return-error">@extensionError</p> }
+            <div class="profile-return-actions">
+                <button type="button" class="profile-close-button" disabled="@sendingExtension" @onclick="() => showExtensionDialog = false">Đóng</button>
+                @if (!extensionItems.Any(x => x.Status == "Pending"))
+                { <button type="button" class="profile-extend-button" disabled="@(sendingExtension || !extensionDay.HasValue)" @onclick="SendExtensionRequestAsync">@(sendingExtension ? "Đang gửi..." : "Gửi yêu cầu gia hạn")</button> }
             </div>
         </div>
     </div>
@@ -330,6 +366,11 @@
     .profile-return-actions button { border-radius:9px; padding:11px 18px; font-weight:700; cursor:pointer; border:1px solid #d7e0e8; }
     .profile-close-button { background:#f4f7fa; color:#263746; }
     .profile-return-button { background:#13bad3; color:#06232c; border-color:#13bad3 !important; }
+    .profile-extend-button { background:#e8f8fb; color:#087f96; border-color:#bdeaf1 !important; }
+    .profile-extension-pending { padding:10px 12px; border-radius:8px; background:#fff6e4; color:#94620d; }
+    .profile-extension-hint { margin-top:10px; color:#718394; font-size:12px; }
+    .profile-extension-history { display:grid; gap:8px; margin-top:16px; padding-top:12px; border-top:1px solid #e5ebef; }
+    .profile-extension-history>div { display:flex; justify-content:space-between; gap:10px; font-size:12px; color:#526575; }
     .profile-return-actions button:disabled { opacity:.6; cursor:not-allowed; }
     .profile-return-pending { color:#a66b00; font-weight:650; }
     .profile-return-overlay { z-index:1100; }
@@ -346,9 +387,43 @@
     private BookingItem? SelectedBooking;
     private bool showReturnDialog;
     private bool sendingReturn;
+    private bool showExtensionDialog;
+    private bool sendingExtension;
+    private DateTime? extensionDay;
+    private string? extensionError;
+    private List<RentalExtensionItem> extensionItems = new();
     private string? returnError;
     private DateTime? returnDay;
     private string returnTime = "";
+
+    private async Task OpenExtensionDialogAsync()
+    {
+        if (SelectedBooking is null || SelectedBooking.RawStatus is not ("Active" or "InProgress")) return;
+        extensionDay = null; extensionError = null; extensionItems = new(); showExtensionDialog = true;
+        try { extensionItems = await Api.GetMyRentalExtensionsAsync(SelectedBooking.BookingId); }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException)
+        { extensionError = "Không tải được lịch sử gia hạn. Vui lòng thử lại."; }
+    }
+
+    private async Task SendExtensionRequestAsync()
+    {
+        if (SelectedBooking is null || !extensionDay.HasValue || sendingExtension) return;
+        var localReturn = DateTime.SpecifyKind(extensionDay.Value.Date.AddHours(17), DateTimeKind.Unspecified);
+        var newReturnUtc = new DateTimeOffset(localReturn, TimeSpan.FromHours(7)).UtcDateTime;
+        if (SelectedBooking.CurrentReturnDate is not DateTime current || newReturnUtc <= current)
+        { extensionError = "Ngày trả mới phải sau ngày trả hiện tại."; return; }
+        sendingExtension = true; extensionError = null;
+        try
+        {
+            var result = await Api.RequestRentalExtensionAsync(SelectedBooking.BookingId, newReturnUtc);
+            if (!result.Ok) { extensionError = result.Error ?? "Không thể gửi yêu cầu gia hạn."; return; }
+            extensionItems = await Api.GetMyRentalExtensionsAsync(SelectedBooking.BookingId);
+            extensionDay = null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException)
+        { extensionError = "Không thể gửi yêu cầu gia hạn. Vui lòng thử lại."; }
+        finally { sendingExtension = false; }
+    }
 
     private void OpenReturnDialog()
     {
@@ -441,6 +516,7 @@
                     CarName = b.CarName,
                     DateText = $"{b.PickupDate:dd/MM/yyyy} – {b.ReturnDate:dd/MM/yyyy}",
                     StartDate = b.PickupDate,
+                    CurrentReturnDate = b.ReturnDate,
                     ReturnAppointmentAt = b.ReturnAppointmentAt,
                     Price = b.AmountDue ?? b.TotalAmount,
                     RentalAmount = b.TotalAmount,
@@ -529,7 +605,7 @@
         catch (Exception ex) { payMessage = "Lỗi thanh toán: " + ex.Message; }
         finally { paying = false; }
     }
-    private void CloseBooking() { SelectedBooking = null; showReturnDialog = false; }
+    private void CloseBooking() { SelectedBooking = null; showReturnDialog = false; showExtensionDialog = false; }
 
     private class BookingItem
     {
@@ -541,6 +617,7 @@
         public string CarId { get; set; } = "";
         public string DateText { get; set; } = "";
         public DateTime StartDate { get; set; }
+        public DateTime? CurrentReturnDate { get; set; }
         public DateTime? ReturnAppointmentAt { get; set; }
         public decimal Price { get; set; }
         public decimal RentalAmount { get; set; }

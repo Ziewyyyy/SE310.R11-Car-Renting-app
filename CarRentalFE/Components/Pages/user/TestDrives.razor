@@ -1,11 +1,22 @@
 @page "/user/test-drives"
+@rendermode InteractiveServer
 @layout UserLayout
 
 <PageTitle>Lịch lái thử | RENTO</PageTitle>
-<div class="rentals-main">
+<div class="test-drive-page">
+    <div class="test-drive-heading">
+        <div><span class="test-drive-eyebrow">TRẢI NGHIỆM XE RENTO</span><h1>Lịch lái thử</h1><p>Theo dõi các lịch lái thử bạn đã đăng ký và trạng thái xác nhận.</p></div>
+        <a class="test-drive-browse-link" href="/user/cars">Khám phá xe</a>
+    </div>
     <TestDriveList CarId="CarId" />
 </div>
-
-@code {
-    [SupplyParameterFromQuery] public Guid? CarId { get; set; }
-}
+<style>
+.test-drive-page{width:100%;max-width:1180px;margin:0 auto;padding:28px 30px 48px;color:#142331}
+.test-drive-heading{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;margin-bottom:24px}
+.test-drive-eyebrow{color:#12aeca;font-size:11px;font-weight:800;letter-spacing:1.5px}
+.test-drive-heading h1{margin:7px 0;font-size:30px;font-weight:800}
+.test-drive-heading p{margin:0;color:#738394}
+.test-drive-browse-link{background:#12bad3;color:#06232c;text-decoration:none;border-radius:9px;padding:12px 18px;font-weight:750;white-space:nowrap}
+@@media(max-width:700px){.test-drive-page{padding:20px 14px 32px}.test-drive-heading{align-items:flex-start;flex-direction:column}}
+</style>
+@code { [SupplyParameterFromQuery] public Guid? CarId { get; set; } }

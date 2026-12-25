@@ -14,7 +14,7 @@ public record ConfirmBookingContractDto(Guid BookingId);
 
 [ApiController]
 [Route("contracts")]
-public class ContractsController : ControllerBase
+public partial class ContractsController : ControllerBase
 {
     private static readonly string[] AllowedStatuses = { "Active", "Completed", "Cancelled" };
     private readonly AppDbContext _db;
@@ -32,7 +32,8 @@ public class ContractsController : ControllerBase
                 select new
                 {
                     c.Id, c.BookingId, c.SignedAt, c.StartDate, c.EndDate, c.DepositAmount, c.Status,
-                    CustomerName = b.Customer.FullName, CarName = b.Car.Name, b.TotalAmount
+                    CustomerName = b.Customer.FullName, CarName = b.Car.Name, b.TotalAmount,
+                    HasSignedDocument = _db.BookingContractDocuments.Any(d => d.BookingId == b.Id && d.UploadedAt != null)
                 };
         return Ok(await q.ToListAsync());
     }
@@ -51,7 +52,8 @@ public class ContractsController : ControllerBase
                 select new
                 {
                     c.Id, c.BookingId, c.SignedAt, c.StartDate, c.EndDate, c.DepositAmount, c.Status,
-                    CustomerName = b.Customer.FullName, CarName = b.Car.Name, b.TotalAmount
+                    CustomerName = b.Customer.FullName, CarName = b.Car.Name, b.TotalAmount,
+                    HasSignedDocument = _db.BookingContractDocuments.Any(d => d.BookingId == b.Id && d.UploadedAt != null)
                 };
         return Ok(await q.ToListAsync());
     }
@@ -134,8 +136,14 @@ public class ContractsController : ControllerBase
         if (!await _db.CarHandoverRecords.AnyAsync(r => r.BookingId == booking.Id && r.RecordType == "Pickup"))
             return Conflict(new { message = "Phải lưu biên bản kiểm tra nhận xe trước khi giao xe và tạo hợp đồng." });
 
+        var document = await _db.BookingContractDocuments.AsNoTracking()
+            .Where(d => d.BookingId == booking.Id && d.SignedPdf != null)
+            .Select(d => new { d.ContractId, d.UploadedAt }).SingleOrDefaultAsync();
+        if (document?.UploadedAt == null)
+            return Conflict(new { message = "Phải xuất hợp đồng và tải bản PDF đã ký lên trước khi giao xe." });
+
         // Mặc định cọc 20% tổng tiền, làm tròn đến nghìn đồng
-        var deposit = booking.DepositAmount ?? dto.DepositAmount ?? Booking.CalculateDeposit(booking.TotalAmount);
+        var deposit = booking.DepositAmount ?? Booking.CalculateDeposit(booking.TotalAmount);
         if (deposit < 0 || (!booking.DepositAmount.HasValue && deposit > booking.TotalAmount))
             return BadRequest(new { message = "Tiền cọc không hợp lệ." });
 
@@ -153,8 +161,9 @@ public class ContractsController : ControllerBase
         car.Status = "Rented";
         var contract = new Contract
         {
+            Id = document.ContractId,
             BookingId = booking.Id,
-            SignedAt = DateTime.UtcNow,
+            SignedAt = document.UploadedAt.Value,
             StartDate = booking.PickupDate,
             EndDate = booking.ReturnDate,
             DepositAmount = deposit,
@@ -163,8 +172,15 @@ public class ContractsController : ControllerBase
         _db.Contracts.Add(contract);
         booking.Status = "Active";
         foreach (var p in payments) p.ContractId = contract.Id;
-        await _db.SaveChangesAsync();
-        await transaction.CommitAsync();
+        try
+        {
+            await _db.SaveChangesAsync();
+            await transaction.CommitAsync();
+        }
+        catch (Exception ex) when (ex is DbUpdateException || CarRentalAPI.Services.BookingSchedule.IsSerializationFailure(ex))
+        {
+            return Conflict(new { message = "Đơn vừa được xử lý. Hãy tải lại." });
+        }
         return Created($"/contracts/{contract.Id}", new { contract.Id, contract.DepositAmount, contract.Status });
     }
 
@@ -198,3 +214,4 @@ public class ContractsController : ControllerBase
         User.IsInRole(UserRoles.Admin) || User.IsInRole(UserRoles.Staff) ||
         GetCurrentUserId() == customerId;
 }
+

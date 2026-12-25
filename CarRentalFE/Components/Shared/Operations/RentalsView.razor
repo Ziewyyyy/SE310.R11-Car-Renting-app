@@ -145,7 +145,7 @@
                 {
                     @if (CanCreateContract)
                     {
-                        <button class="rentals-submit-btn" disabled="@isProcessing" @onclick="CreateContractAsync">Giao xe & tạo hợp đồng</button>
+                        <button class="rentals-submit-btn" disabled="@isProcessing" @onclick="CreateContractAsync">Giao xe</button>
                     }
                     else
                     {
@@ -153,6 +153,11 @@
                         {
                             <a class="rentals-submit-btn" href="/staff/contracts">Kiểm tra nhận xe</a>
                             <span>Phải lưu biên bản nhận xe trước khi giao xe và tạo hợp đồng.</span>
+                        }
+                        else if (Paid > 0 && Paid >= (selectedRental.AmountDue ?? selectedRental.TotalAmount) && selectedRental.HasPickupRecord)
+                        {
+                            <a class="rentals-submit-btn" href="/staff/contracts">Xuất và tải hợp đồng đã ký</a>
+                            <span>Cần lưu bản hợp đồng đã ký trước khi giao xe.</span>
                         }
                         else
                         { <span>Chờ xác nhận đủ thanh toán.</span> }
@@ -235,7 +240,7 @@
     private bool CanConfirm(PaymentInfo p) => !p.CanRefundOverpayment && p.PendingGatewayRefundId is null && !p.QueuedGatewayRefund && (IsOperationsAdmin ? ((p.Method == "BankTransfer" && p.Status == "Pending") || (p.Method == "VNPay" && p.Status == "Verified")) : IsOperationsStaff && p.Method == "Cash" && p.Status == "Pending");
     private decimal Paid => payments.Where(x => x.Status == "Success").Sum(x => x.Amount);
     private bool CanCreateContract => selectedRental is { Status: "Confirmed" } rental
-        && IsOperationsStaff && rental.HasPickupRecord && Paid > 0 && Paid >= (rental.AmountDue ?? rental.TotalAmount);
+        && IsOperationsStaff && rental.HasPickupRecord && rental.HasSignedContract && Paid > 0 && Paid >= (rental.AmountDue ?? rental.TotalAmount);
 
     private async Task ReloadPaymentsAsync()
     {
@@ -295,4 +300,5 @@
         finally { isProcessing = false; }
     }
 }
+
 

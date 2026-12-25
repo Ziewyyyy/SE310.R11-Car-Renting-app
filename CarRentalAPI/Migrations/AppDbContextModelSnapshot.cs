@@ -335,6 +335,20 @@ namespace CarRentalAPI.Migrations
                     b.ToTable("CarImages");
                 });
 
+            modelBuilder.Entity("CarRentalAPI.Models.BookingContractDocument", b =>
+                {
+                    b.Property<Guid>("BookingId").HasColumnType("uuid");
+                    b.Property<Guid>("ContractId").HasColumnType("uuid");
+                    b.Property<byte[]>("Draft").IsRequired().HasColumnType("bytea");
+                    b.Property<DateTime>("ExportedAt").HasColumnType("timestamp with time zone");
+                    b.Property<Guid>("ExportedBy").HasColumnType("uuid");
+                    b.Property<byte[]>("SignedPdf").HasColumnType("bytea");
+                    b.Property<DateTime?>("UploadedAt").HasColumnType("timestamp with time zone");
+                    b.Property<Guid?>("UploadedBy").HasColumnType("uuid");
+                    b.HasKey("BookingId");
+                    b.ToTable("BookingContractDocuments");
+                });
+
             modelBuilder.Entity("CarRentalAPI.Models.Contract", b =>
                 {
                     b.Property<Guid>("Id")
@@ -958,6 +972,15 @@ namespace CarRentalAPI.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("CarRentalAPI.Models.BookingContractDocument", b =>
+                {
+                    b.HasOne("CarRentalAPI.Models.Booking", null)
+                        .WithMany()
+                        .HasForeignKey("BookingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("CarRentalAPI.Models.Contract", b =>
                 {
                     b.HasOne("CarRentalAPI.Models.Booking", null)
@@ -1128,3 +1151,4 @@ namespace CarRentalAPI.Migrations
         }
     }
 }
+

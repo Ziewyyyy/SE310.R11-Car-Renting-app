@@ -18,6 +18,7 @@ public class AppDbContext : DbContext
     public DbSet<CarFeatureMapping> CarFeatureMappings => Set<CarFeatureMapping>();
     public DbSet<BookingDetail> BookingDetails => Set<BookingDetail>();
     public DbSet<Contract> Contracts => Set<Contract>();
+    public DbSet<BookingContractDocument> BookingContractDocuments => Set<BookingContractDocument>();
     public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<RentalExtension> RentalExtensions => Set<RentalExtension>();
     public DbSet<HandoverPhoto> HandoverPhotos => Set<HandoverPhoto>();
@@ -55,6 +56,9 @@ public class AppDbContext : DbContext
             .HasForeignKey(x => x.BookingId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<BookingDetail>().HasOne<Car>().WithMany()
             .HasForeignKey(x => x.CarId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<BookingContractDocument>().Property(x => x.BookingId).ValueGeneratedNever();
+        modelBuilder.Entity<BookingContractDocument>().HasOne<Booking>().WithMany()
+            .HasForeignKey(x => x.BookingId).OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<Contract>().HasOne<Booking>().WithMany()
             .HasForeignKey(x => x.BookingId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<Payment>().HasOne<Contract>().WithMany()
@@ -133,3 +137,4 @@ public class AppDbContext : DbContext
         "\"Role\" IN ('Customer', 'Staff', 'Admin')"));
     }
 }
+

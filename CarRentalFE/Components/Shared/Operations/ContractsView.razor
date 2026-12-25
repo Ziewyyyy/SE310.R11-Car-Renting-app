@@ -217,10 +217,35 @@
                         {
                             <span>Đã kiểm tra nhận xe</span>
                             <button type="button" class="contract-action-btn" @onclick="() => showHandovers = booking.Id">Xem biên bản</button>
-                            <button type="button" class="contract-action-btn primary" disabled="@returning" @onclick="() => CreateAfterInspectionAsync(booking.Id)">Giao xe &amp; tạo hợp đồng</button>
+                            <ContractDocumentActions @key="booking.Id" BookingId="booking.Id" DraftAvailable="booking.HasContractDraft"
+                                SignedAvailable="booking.HasSignedContract" CanPrepare="true" Changed="LoadContractsAsync" />
+                            @if (booking.HasSignedContract)
+                            {
+                                <button type="button" class="contract-action-btn primary" disabled="@returning" @onclick="() => CreateAfterInspectionAsync(booking.Id)">Giao xe</button>
+                            }
+                            else
+                            {
+                                <span class="small">Chưa được giao xe: cần tải bản hợp đồng đã ký.</span>
+                            }
                         }
                     </div>
                 }
+            </section>
+        }
+        @if (!IsOperationsStaff)
+        {
+            <section class="return-card contract-card mb-3">
+                <div class="return-section-heading"><h3>Hợp đồng đang chuẩn bị</h3><span>Chỉ xem và tải xuống</span></div>
+                @foreach (var booking in activeBookings.Where(b => b.HasContractDraft && !contracts.Any(c => c.BookingId == b.Id)))
+                {
+                    <div class="d-flex flex-wrap align-items-center gap-3 py-2">
+                        <strong>@booking.CustomerName · @booking.CarName</strong>
+                        <span>@(booking.HasSignedContract ? "Đã tải bản ký – chờ giao xe" : "Chờ tải hợp đồng đã ký")</span>
+                        <ContractDocumentActions @key="booking.Id" BookingId="booking.Id" DraftAvailable="true" SignedAvailable="booking.HasSignedContract" />
+                    </div>
+                }
+                @if (!activeBookings.Any(b => b.HasContractDraft && !contracts.Any(c => c.BookingId == b.Id)))
+                { <p>Không có hợp đồng đang chuẩn bị.</p> }
             </section>
         }
         <section class="return-card contract-card">
@@ -277,7 +302,11 @@
                                     { <small class="d-block">Hẹn trả @appointment.AddHours(7).ToString("dd/MM/yyyy HH:mm") (GMT+7)</small> }
                                 </td>
                                 <td>
-                                    <div class="contract-actions">
+                                    <div class="contract-actions d-flex flex-wrap gap-2">
+                                        @if (contract.HasSignedDocument)
+                                        { <ContractDocumentActions BookingId="contract.BookingId" DraftAvailable="true" SignedAvailable="true" /> }
+                                        else
+                                        { <span class="small">Hợp đồng cũ chưa có tệp</span> }
                                         <button type="button" class="contract-action-btn" @onclick="() => showHandovers = contract.BookingId">Xem biên bản</button>
                                         @if (CanInspect(contract.BookingId, true))
                                         {
@@ -350,12 +379,12 @@
 
     private async Task CreateAfterInspectionAsync(Guid id)
     {
-        if (!IsOperationsStaff || returning || !PickupCandidates.Any(b => b.Id == id && b.HasPickupRecord)) return;
+        if (!IsOperationsStaff || returning || !PickupCandidates.Any(b => b.Id == id && b.HasPickupRecord && b.HasSignedContract)) return;
         returning = true;
         try
         {
             var result = await Api.CreateContractAsync(id);
-            settlementMessage = result.Ok ? "Đã giao xe và tạo hợp đồng." : result.Error ?? "Không tạo được hợp đồng.";
+            settlementMessage = result.Ok ? "Đã giao xe và kích hoạt hợp đồng." : result.Error ?? "Không tạo được hợp đồng.";
             await LoadContractsAsync();
         }
         catch (Exception) { settlementMessage = "Không tạo được hợp đồng. Hãy tải lại trước khi thử lại."; }
@@ -577,3 +606,4 @@
     }
 
 }
+

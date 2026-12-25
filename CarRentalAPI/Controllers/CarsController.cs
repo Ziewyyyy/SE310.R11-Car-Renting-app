@@ -53,8 +53,8 @@ public class CarsController : ControllerBase
         var q = _db.Cars.AsNoTracking().AsQueryable();
 
         q = string.IsNullOrWhiteSpace(f.Status)
-            ? q.Where(c => (c.Bookings.Any(b => (b.Status == "Active" || b.Status == "InProgress" || b.Status == "ReturnRequested")) ? "Rented" : c.Status) != "Inactive")
-            : q.Where(c => (c.Bookings.Any(b => (b.Status == "Active" || b.Status == "InProgress" || b.Status == "ReturnRequested")) ? "Rented" : c.Status) == f.Status);
+            ? q.Where(c => (c.Bookings.Any(b => (BookingSchedule.ActiveRentalStatuses.Contains(b.Status))) ? "Rented" : c.Status) != "Inactive")
+            : q.Where(c => (c.Bookings.Any(b => (BookingSchedule.ActiveRentalStatuses.Contains(b.Status))) ? "Rented" : c.Status) == f.Status);
 
         if (!string.IsNullOrWhiteSpace(f.Keyword))
         {
@@ -73,12 +73,11 @@ public class CarsController : ControllerBase
             var to = Common.Utc(f.ReturnDate.Value);
             if (from < DateTime.UtcNow.Date || to <= from)
                 return BadRequest(new { message = "Khoảng thời gian tìm xe không hợp lệ." });
-            var firstDrive = from.AddHours(-1);
-            q = q.Where(c => c.Status == "Available" && !c.Bookings.Any(b => (b.Status == "Active" || b.Status == "InProgress" || b.Status == "ReturnRequested")) &&
-                !c.Bookings.Any(b => BookingSchedule.ReservedStatuses.Contains(b.Status) &&
-                                     b.PickupDate < to && b.ReturnDate > from) &&
-                !_db.TestDriveBookings.Any(d => d.CarId == c.Id && d.Status == "Confirmed" &&
-                    d.ScheduledAt < to && d.ScheduledAt > firstDrive));
+            var overlappingBookings = BookingSchedule.OverlappingBookings(_db, from, to);
+            var overlappingDrives = BookingSchedule.OverlappingTestDrives(_db, from, to);
+            q = q.Where(c => c.Status == "Available" && !c.Bookings.Any(b => BookingSchedule.ActiveRentalStatuses.Contains(b.Status)) &&
+                !overlappingBookings.Any(b => b.CarId == c.Id) &&
+                !overlappingDrives.Any(d => d.CarId == c.Id));
         }
 
         q = f.Sort switch
@@ -104,9 +103,7 @@ public class CarsController : ControllerBase
         c.Seats,
         c.Mileage,
         c.Bookings.Any(b =>
-            b.Status == "Active" ||
-            b.Status == "InProgress" ||
-            b.Status == "ReturnRequested")
+            BookingSchedule.ActiveRentalStatuses.Contains(b.Status))
             ? "Rented" : c.Status,
         c.BrandId,
         c.Brand.Name,
@@ -115,7 +112,7 @@ public class CarsController : ControllerBase
         _db.CarImages.Where(i => i.CarId == c.Id)
             .OrderByDescending(i => i.IsPrimary)
             .Select(i => i.Url).FirstOrDefault(),
-        _db.Reviews.Where(r => r.CarId == c.Id)
+        _db.Reviews.Where(r => r.CarId == c.Id && r.Status == "Approved")
             .Average(r => (double?)r.Rating),
         c.AllowsTestDrive))
     .ToListAsync();
@@ -140,12 +137,12 @@ public class CarsController : ControllerBase
                 c.Color,
                 c.Seats,
                 c.Mileage,
-                Status = c.Bookings.Any(b => (b.Status == "Active" || b.Status == "InProgress" || b.Status == "ReturnRequested")) ? "Rented" : c.Status,
+                Status = c.Bookings.Any(b => (BookingSchedule.ActiveRentalStatuses.Contains(b.Status))) ? "Rented" : c.Status,
                 c.AllowsTestDrive,
                 Brand = new { c.Brand.Id, c.Brand.Name, c.Brand.Country },
                 Category = new { c.Category.Id, c.Category.Name, c.Category.Description },
-                AverageRating = _db.Reviews.Where(r => r.CarId == c.Id).Average(r => (double?)r.Rating),
-                ReviewCount = _db.Reviews.Count(r => r.CarId == c.Id)
+                AverageRating = _db.Reviews.Where(r => r.CarId == c.Id && r.Status == "Approved").Average(r => (double?)r.Rating),
+                ReviewCount = _db.Reviews.Count(r => r.CarId == c.Id && r.Status == "Approved")
             }).FirstOrDefaultAsync();
         if (car == null) return NotFound(new { message = "Không tìm thấy xe." });
 
@@ -197,10 +194,12 @@ public class CarsController : ControllerBase
         var car = await _db.Cars.FindAsync(id);
         if (car == null) return NotFound(new { message = "Không tìm thấy xe." });
 
-        if (await _db.Bookings.AnyAsync(b => b.CarId == id && (b.Status == "Active" || b.Status == "InProgress" || b.Status == "ReturnRequested")) && dto.Status != "Rented")
-            return Conflict(new { message = "Xe đang thuê, không thể thay đổi trạng thái." });
         var err = await Validate(dto, id);
         if (err != null) return BadRequest(new { message = err });
+
+        var status = string.IsNullOrWhiteSpace(dto.Status) ? car.Status : dto.Status;
+        var statusError = await ValidateStatusTransitionAsync(car, status);
+        if (statusError != null) return Conflict(new { message = statusError });
 
         if (dto.Description is not null)
             car.Description = string.IsNullOrWhiteSpace(dto.Description) ? null : dto.Description.Trim();
@@ -209,11 +208,7 @@ public class CarsController : ControllerBase
         car.Color = dto.Color; car.Seats = dto.Seats; car.Mileage = dto.Mileage;
         if (dto.AllowsTestDrive.HasValue) car.AllowsTestDrive = dto.AllowsTestDrive.Value;
         car.BrandId = dto.BrandId; car.CategoryId = dto.CategoryId;
-        var enteredMaintenance = car.Status != "Maintenance" && dto.Status == "Maintenance";
-        if (!string.IsNullOrWhiteSpace(dto.Status)) car.Status = dto.Status;
-        var maintenanceRecipients = enteredMaintenance ? await _publisher.AdminIdsAsync() : Array.Empty<Guid>();
-        foreach (var recipient in maintenanceRecipients)
-            _publisher.Add(recipient, "maintenance", "Xe cần bảo dưỡng", $"Xe {car.Name} ({car.LicensePlate}) đã chuyển sang trạng thái bảo dưỡng.");
+        await CarStatusService.ApplyAsync(car, _publisher, status);
         if (dto.Images != null)
         {
             var oldImages = await _db.CarImages.Where(i => i.CarId == id).ToListAsync();
@@ -234,13 +229,9 @@ public class CarsController : ControllerBase
             return BadRequest(new { message = $"Trạng thái hợp lệ: {string.Join(", ", AllowedStatuses)}" });
         var car = await _db.Cars.FindAsync(id);
         if (car == null) return NotFound(new { message = "Không tìm thấy xe." });
-        if (await _db.Bookings.AnyAsync(b => b.CarId == id && (b.Status == "Active" || b.Status == "InProgress" || b.Status == "ReturnRequested")) && dto.Status != "Rented")
-            return Conflict(new { message = "Xe đang thuê, không thể thay đổi trạng thái." });
-        var enteredMaintenance = car.Status != "Maintenance" && dto.Status == "Maintenance";
-        car.Status = dto.Status;
-        var admins = enteredMaintenance ? await _publisher.AdminIdsAsync() : Array.Empty<Guid>();
-        foreach (var idToNotify in admins)
-            _publisher.Add(idToNotify, "maintenance", "Xe cần bảo dưỡng", $"Xe {car.Name} ({car.LicensePlate}) đã chuyển sang trạng thái bảo dưỡng.");
+        var statusError = await ValidateStatusTransitionAsync(car, dto.Status);
+        if (statusError != null) return Conflict(new { message = statusError });
+        await CarStatusService.ApplyAsync(car, _publisher, dto.Status);
         await _db.SaveChangesAsync();
 
         return NoContent();
@@ -254,12 +245,9 @@ public class CarsController : ControllerBase
         var car = await _db.Cars.FindAsync(id);
         if (car == null) return NotFound(new { message = "Không tìm thấy xe." });
 
-        var hasActive = await _db.Bookings.AnyAsync(b => b.CarId == id &&
-            (b.Status == "Pending" || b.Status == "Confirmed" || b.Status == "Active" || b.Status == "InProgress" || b.Status == "ReturnRequested"));
-        if (hasActive)
-            return Conflict(new { message = "Xe đang có đơn thuê chưa hoàn tất, không thể ngừng hoạt động." });
-
-        car.Status = "Inactive";
+        var statusError = await ValidateStatusTransitionAsync(car, "Inactive");
+        if (statusError != null) return Conflict(new { message = statusError });
+        await CarStatusService.ApplyAsync(car, _publisher, "Inactive");
         await _db.SaveChangesAsync();
         return NoContent();
     }
@@ -310,6 +298,17 @@ public class CarsController : ControllerBase
         }
         await _db.SaveChangesAsync();
         return NoContent();
+    }
+
+    private async Task<string?> ValidateStatusTransitionAsync(Car car, string status)
+    {
+        if (status == "Inactive" && await _db.Bookings.AnyAsync(b => b.CarId == car.Id &&
+            BookingSchedule.ReservedStatuses.Contains(b.Status)))
+            return "Xe đang có đơn thuê chưa hoàn tất, không thể ngừng hoạt động.";
+        if (status != "Rented" && await _db.Bookings.AnyAsync(b => b.CarId == car.Id &&
+            BookingSchedule.ActiveRentalStatuses.Contains(b.Status)))
+            return "Xe đang thuê, không thể thay đổi trạng thái.";
+        return null;
     }
 
     private void AddImages(Guid carId, List<CarImageDto> images)

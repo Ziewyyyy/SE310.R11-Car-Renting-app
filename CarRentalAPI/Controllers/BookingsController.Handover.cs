@@ -1,3 +1,4 @@
+using CarRentalAPI.Data;
 using CarRentalAPI.Models;
 using CarRentalAPI.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -65,8 +66,7 @@ public partial class BookingsController
             if (await _db.CarHandoverRecords.AnyAsync(r => r.BookingId == id &&
                     (r.RecordType == "Pickup" || r.RecordType == "Return"), token))
                 return Conflict(new { message = "Đơn đã có biên bản kiểm tra." });
-            var paid = await _db.Payments.Where(p => p.BookingId == id && p.Status == "Success")
-                .SumAsync(p => (decimal?)p.Amount, token) ?? 0m;
+            var paid = await PaymentAccounting.PaidAsync(_db, id, token);
             if (paid < booking.AmountDue)
                 return Conflict(new { message = "Phải xác nhận đủ thanh toán trước khi kiểm tra nhận xe." });
             if (form.Mileage < booking.Car.Mileage)
@@ -81,7 +81,7 @@ public partial class BookingsController
             await transaction.CommitAsync(token);
             return NoContent();
         }
-        catch (Exception ex) when (BookingSchedule.IsSerializationFailure(ex))
+        catch (Exception ex) when (DatabaseConflicts.IsSerializationFailure(ex))
         {
             return Conflict(new { message = "Đơn thuê vừa thay đổi. Hãy tải lại trước khi thử lại." });
         }
@@ -150,12 +150,12 @@ public partial class BookingsController
             using var buffer = new MemoryStream((int)file.Length);
             await file.CopyToAsync(buffer, token);
             var bytes = buffer.ToArray();
-            var png = bytes.AsSpan().StartsWith(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 });
-            if (!png && !bytes.AsSpan().StartsWith(new byte[] { 255, 216, 255 }))
+            var contentType = ImageContent.Detect(bytes);
+            if (contentType is null)
                 return ([], "Chỉ chấp nhận ảnh PNG hoặc JPEG.");
             photos.Add(new HandoverPhoto
             {
-                Position = position, Content = bytes, ContentType = png ? "image/png" : "image/jpeg"
+                Position = position, Content = bytes, ContentType = contentType
             });
         }
 

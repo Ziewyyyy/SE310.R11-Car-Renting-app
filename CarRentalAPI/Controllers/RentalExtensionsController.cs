@@ -1,11 +1,9 @@
 using CarRentalAPI.Data;
 using CarRentalAPI.Models;
 using CarRentalAPI.Services;
-using Npgsql;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authorization;
-using System.Security.Claims;
 
 namespace CarRentalAPI.Controllers;
 
@@ -127,10 +125,8 @@ public class RentalExtensionsController : ControllerBase
         if (newDate <= booking.ReturnDate || newDate <= DateTime.UtcNow)
             return "Ngày trả mới phải sau ngày trả hiện tại và còn ở tương lai.";
 
-        var conflict = await _db.Bookings.AnyAsync(b => b.CarId == booking.CarId && b.Id != booking.Id &&
-            (b.Status == "Pending" || b.Status == "Confirmed" || b.Status == "Active" ||
-             b.Status == "InProgress" || b.Status == "ReturnRequested") &&
-            b.PickupDate < newDate && b.ReturnDate > booking.ReturnDate);
+        var conflict = await BookingSchedule.OverlappingBookings(_db, booking.ReturnDate, newDate)
+            .AnyAsync(b => b.CarId == booking.CarId && b.Id != booking.Id);
         return conflict || await BookingSchedule.HasTestDriveAsync(_db, booking.CarId, booking.ReturnDate, newDate) ? "Xe đã có người đặt trong khoảng thời gian gia hạn." : null;
     }
 
@@ -144,20 +140,13 @@ public class RentalExtensionsController : ControllerBase
             await transaction.CommitAsync();
             return result;
         }
-        catch (Exception ex) when (ex is PostgresException { SqlState: PostgresErrorCodes.SerializationFailure }
-            || ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.SerializationFailure })
+        catch (Exception ex) when (DatabaseConflicts.IsSerializationFailure(ex))
         {
             return Conflict(new { message = "Dữ liệu lịch thuê vừa thay đổi. Vui lòng tải lại và thử lại." });
         }
     }
 
-    private Guid? GetCurrentUserId()
-    {
-        var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? User.FindFirst("sub")?.Value;
-        return Guid.TryParse(userId, out var customerId) ? customerId : null;
-    }
+    private Guid? GetCurrentUserId() => Common.UserId(User);
 
-    private bool CanView(Guid customerId) =>
-        User.IsInRole(UserRoles.Admin) || User.IsInRole(UserRoles.Staff) ||
-        GetCurrentUserId() == customerId;
+    private bool CanView(Guid customerId) => Common.CanViewCustomer(User, customerId);
 }

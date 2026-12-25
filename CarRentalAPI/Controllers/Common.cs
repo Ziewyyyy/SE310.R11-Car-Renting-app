@@ -1,3 +1,6 @@
+using System.Security.Claims;
+using CarRentalAPI.Models;
+
 namespace CarRentalAPI.Controllers;
 
 public static class Common
@@ -8,6 +11,9 @@ public static class Common
             ? DateTime.SpecifyKind(d, DateTimeKind.Utc)
             : d.ToUniversalTime();
 
-    // Trạng thái đơn còn "giữ xe"
-    public static readonly string[] ActiveBookingStatuses = { "Pending", "Confirmed" };
+    public static Guid? UserId(ClaimsPrincipal user) =>
+        Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier) ?? user.FindFirstValue("sub"), out var id) ? id : null;
+
+    public static bool CanViewCustomer(ClaimsPrincipal user, Guid customerId) =>
+        user.IsInRole(UserRoles.Admin) || user.IsInRole(UserRoles.Staff) || UserId(user) == customerId;
 }

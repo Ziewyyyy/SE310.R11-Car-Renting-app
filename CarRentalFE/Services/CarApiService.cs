@@ -152,8 +152,7 @@ public record MyBookingItem(Guid Id, DateTime PickupDate, DateTime ReturnDate, d
 public record AdminBookingItem(Guid Id, DateTime PickupDate, DateTime ReturnDate, decimal TotalAmount, string Status, DateTime CreatedAt, Guid CustomerId, string CustomerName, string? Phone, string? Email, Guid CarId, string CarName, string PlateNumber, decimal? AmountDue = null, string? PrimaryImage = null, bool HasPickupRecord = false, bool HasReturnRecord = false, bool HasPaidInFull = false, DateTime? ReturnAppointmentAt = null);
 
 public record PaymentInfo(Guid Id, Guid BookingId, decimal Amount, string Method, string Status, DateTime? PaidAt = null, string? TransactionCode = null, string? CustomerName = null, Guid? ContractId = null,
-    decimal RefundedAmount = 0, string? BookingStatus = null, bool CanRefundViaVnPay = false,
-    Guid? PendingGatewayRefundId = null, decimal? PendingGatewayRefundAmount = null, string? PendingGatewayRefundReference = null, DateTime? VnPayExpiresAt = null, bool QueuedGatewayRefund = false, bool CanRefundOverpayment = false);
+    decimal RefundedAmount = 0, string? BookingStatus = null);
 public record PaymentCreated(Guid PaymentId, string? PaymentUrl);
 public record ContractListItem(Guid Id, Guid BookingId, DateTime SignedAt, DateTime StartDate, DateTime EndDate, decimal DepositAmount, string Status, string CustomerName, string CarName, decimal TotalAmount);
 

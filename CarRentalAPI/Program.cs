@@ -32,9 +32,6 @@ builder.Services.AddRateLimiter(options =>
         }));
 });
 builder.Services.AddScoped<NotificationPublisher>();
-builder.Services.AddHostedService<VnPayAutoRefundWorker>();
-builder.Services.AddHttpClient<VnPayRefundGateway>(client => client.Timeout = TimeSpan.FromSeconds(15))
-    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(

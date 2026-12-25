@@ -243,24 +243,15 @@
             {
                 var paid = PaidOf(SelectedBooking.BookingId);
                 <p><b>Đã thanh toán:</b> @paid.ToString("N0") ₫</p>
-                var chosen = payments.FirstOrDefault(p => p.BookingId == SelectedBooking.BookingId &&
-                    (p.Status == "Verified" || (p.Status == "Pending" && p.Method != "VNPay")));
+                var chosen = payments.FirstOrDefault(p => p.BookingId == SelectedBooking.BookingId && p.Status == "Pending");
                 var remaining = Math.Max(0, SelectedBooking.Price - paid);
-                var activeVnPay = payments.FirstOrDefault(p => p.BookingId == SelectedBooking.BookingId &&
-                    p.Method == "VNPay" && p.Status == "Pending" && p.VnPayExpiresAt > DateTime.UtcNow);
                 <p><b>Còn phải thanh toán:</b> @remaining.ToString("N0") ₫</p>
                 @if (chosen is not null)
                 {
                     <p>Đã chọn phương thức thanh toán. Chờ @(chosen.Method == "Cash" ? "nhân viên" : "quản trị viên") xác nhận đã nhận tiền.</p>
                     <button disabled="@paying" @onclick="RefreshPaymentsAsync">Cập nhật trạng thái</button>
                 }
-                @if (activeVnPay is not null && chosen is null && remaining > 0)
-                {
-                    <p>Giao dịch VNPay đang chờ. Hết hạn lúc @(activeVnPay.VnPayExpiresAt?.AddHours(7).ToString("HH:mm:ss")) (GMT+7).</p>
-                    <button disabled="@paying" @onclick='() => PayAsync("VNPay")'>Tiếp tục VNPay</button>
-                    <button disabled="@paying" @onclick="RefreshPaymentsAsync">Cập nhật trạng thái</button>
-                }
-                else if (chosen is null && remaining > 0)
+                @if (chosen is null && remaining > 0)
                 {
                     <div class="pm-grid">
                         @foreach (var m in PayMethods)
@@ -498,10 +489,10 @@
     private string payMessage = "";
     private decimal PaidOf(Guid id) => payments.Where(p => p.BookingId == id && p.Status == "Success").Sum(p => p.Amount);
 
-    private string payMethod = "VNPay";
+    private string payMethod = "Cash";
     private static readonly (string Value, string Icon, string Title, string Note)[] PayMethods =
     {
-        ("VNPay", "💳", "VNPay", "Thanh toán trực tuyến qua VNPay · hiệu lực 2 phút"),
+        ("VNPay", "💳", "VNPay", "Chức năng hiện chưa được cấu hình"),
         ("Cash", "💵", "Trả tại chỗ", "Thanh toán khi nhận xe")
     };
 
@@ -514,6 +505,11 @@
     private async Task PayAsync(string method)
     {
         if (SelectedBooking is null || paying) return;
+        if (method == "VNPay")
+        {
+            payMessage = "Chức năng thanh toán VNPay hiện chưa được cấu hình. Vui lòng chọn phương thức khác.";
+            return;
+        }
         paying = true;
         try
         {

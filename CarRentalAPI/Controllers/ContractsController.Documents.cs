@@ -13,7 +13,6 @@ namespace CarRentalAPI.Controllers;
 public partial class ContractsController
 {
     private const int MaxSignedPdf = 10 * 1024 * 1024;
-    private const string WordType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
     private async Task<bool> CanPrepareDocument(Booking b)
     {
@@ -40,13 +39,15 @@ public partial class ContractsController
             if (document == null)
             {
                 document = new BookingContractDocument { BookingId = bookingId, ExportedAt = DateTime.UtcNow, ExportedBy = staffId };
-                document.Draft = RenderDraft(b, document);
+                document.Draft = await ContractPdfConverter.ConvertAsync(RenderDraft(b, document), HttpContext.RequestAborted);
                 _db.BookingContractDocuments.Add(document);
                 await _db.SaveChangesAsync();
             }
+            var pdf = await ContractPdfConverter.ConvertAsync(document.Draft, HttpContext.RequestAborted);
             await tx.CommitAsync();
-            return File(document.Draft, WordType, $"HD-{document.ContractId.ToString("N")[..8].ToUpperInvariant()}.docx");
+            return File(pdf, "application/pdf", $"HD-{document.ContractId.ToString("N")[..8].ToUpperInvariant()}.pdf");
         }
+        catch (ContractPdfException) { return StatusCode(503, new { message = "Không thể xuất PDF. Kiểm tra cấu hình LibreOffice trên máy chủ." }); }
         catch (Exception ex) when (ex is DbUpdateException || BookingSchedule.IsSerializationFailure(ex))
         {
             return Conflict(new { message = "Đơn vừa thay đổi, hãy tải lại trước khi xuất hợp đồng." });
@@ -76,7 +77,7 @@ public partial class ContractsController
             if (b == null) return NotFound();
             if (!await CanPrepareDocument(b)) return Conflict(new { message = "Đơn không còn đủ điều kiện tải hợp đồng." });
             var document = await _db.BookingContractDocuments.FindAsync(bookingId);
-            if (document == null) return Conflict(new { message = "Phải xuất hợp đồng Word trước." });
+            if (document == null) return Conflict(new { message = "Phải xuất hợp đồng PDF trước." });
             if (document.UploadedAt != null) return Conflict(new { message = "Đã lưu bản ký, không thể ghi đè." });
             document.SignedPdf = bytes;
             document.UploadedAt = DateTime.UtcNow;
@@ -98,7 +99,13 @@ public partial class ContractsController
         Response.Headers.CacheControl = "no-store";
         var d = await _db.BookingContractDocuments.AsNoTracking().Where(d => d.BookingId == bookingId)
             .Select(d => new { d.ContractId, d.Draft }).SingleOrDefaultAsync();
-        return d == null ? NotFound() : File(d.Draft, WordType, $"HD-{d.ContractId.ToString("N")[..8].ToUpperInvariant()}.docx");
+        if (d == null) return NotFound();
+        try
+        {
+            var pdf = await ContractPdfConverter.ConvertAsync(d.Draft, HttpContext.RequestAborted);
+            return File(pdf, "application/pdf", $"HD-{d.ContractId.ToString("N")[..8].ToUpperInvariant()}.pdf");
+        }
+        catch (ContractPdfException) { return StatusCode(503, new { message = "Không thể xuất PDF. Kiểm tra cấu hình LibreOffice trên máy chủ." }); }
     }
 
     [Authorize(Roles = UserRoles.Admin + "," + UserRoles.Staff)]

@@ -6,7 +6,7 @@
     @if (DraftAvailable || CanPrepare)
     {
         <button type="button" class="contract-action-btn" disabled="@busy" @onclick='() => DownloadAsync(DraftAvailable ? "draft" : "export")'>
-            @(DraftAvailable ? "Tải Word" : "Xuất hợp đồng Word")
+            @(DraftAvailable ? "Tải hợp đồng PDF" : "Xuất hợp đồng PDF")
         </button>
     }
     @if (SignedAvailable)
@@ -62,7 +62,7 @@
             if (result.Bytes == null) { message = result.Error ?? "Không tải được tệp."; return; }
             using var stream = new MemoryStream(result.Bytes);
             using var reference = new DotNetStreamReference(stream);
-            await JS.InvokeVoidAsync("downloadRentoFile", result.Name ?? (kind == "signed" ? "hop-dong.pdf" : "hop-dong.docx"), reference, result.MediaType);
+            await JS.InvokeVoidAsync("downloadRentoFile", result.Name ?? "hop-dong.pdf", reference, result.MediaType);
             if (kind == "export") await Changed.InvokeAsync();
         }
         catch (Exception) { message = "Không tải được hợp đồng. Hãy tải lại trang."; }

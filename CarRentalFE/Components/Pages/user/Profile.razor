@@ -243,7 +243,7 @@
             {
                 var paid = PaidOf(SelectedBooking.BookingId);
                 <p><b>Đã thanh toán:</b> @paid.ToString("N0") ₫</p>
-                var chosen = payments.FirstOrDefault(p => p.BookingId == SelectedBooking.BookingId && p.Status == "Pending");
+                var chosen = payments.FirstOrDefault(p => p.BookingId == SelectedBooking.BookingId && p.Status == "Pending" && p.Method != "VNPay");
                 var remaining = Math.Max(0, SelectedBooking.Price - paid);
                 <p><b>Còn phải thanh toán:</b> @remaining.ToString("N0") ₫</p>
                 @if (chosen is not null)

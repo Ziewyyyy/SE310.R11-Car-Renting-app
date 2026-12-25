@@ -7,7 +7,11 @@ public class Payment
     public Guid? ContractId { get; set; }
     public decimal Amount { get; set; }
     public DateTime? PaidAt { get; set; }
-    public string Method { get; set; } = "VNPay";
+    // Legacy columns retained for historical VNPay payment rows; no active VNPay integration uses them.
+    public DateTime? VnPayExpiresAt { get; set; }
+    public string? VnPayCreatedDate { get; set; }
+    public string? VnPayTransactionNo { get; set; }
+    public string Method { get; set; } = "Cash";
     public string Status { get; set; } = "Pending";
     public string? TransactionCode { get; set; }
 }

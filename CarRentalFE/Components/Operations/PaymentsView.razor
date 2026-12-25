@@ -246,7 +246,7 @@
     private bool CanConfirm(PaymentInfo p) => IsOperationsAdmin ? p.Method == "BankTransfer" && p.Status == "Pending" : IsOperationsStaff && p.Method == "Cash" && p.Status == "Pending";
     private bool CanRecordRefund(PaymentInfo p) =>
         (p.Method == "Cash" ? IsOperationsStaff : IsOperationsAdmin)
-        && (IsOperationsAdmin && p.CanRefundOverpayment || p.Status == "Success" && (p.BookingStatus is "Completed" or "Cancelled"))
+        && p.Status == "Success" && (p.BookingStatus is "Completed" or "Cancelled")
         && p.RefundedAmount < p.Amount;
     private void ClearFilters() { searchText = ""; selectedMethod = ""; selectedStatus = ""; fromDate = null; toDate = null; currentPage = 1; }
     private void ChangePage(int page) => currentPage = Math.Clamp(page, 1, TotalPages);

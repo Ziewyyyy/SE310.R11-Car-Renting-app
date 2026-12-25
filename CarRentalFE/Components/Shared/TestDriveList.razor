@@ -1,8 +1,8 @@
 @using CarRentalFE.Services
 @inject AuthService Auth
 
-<section class="test-drive-content">
-    @if (CarId.HasValue)
+<section class="test-drive-content @(Operations ? "test-drive-operations" : "")">
+    @if (!Operations && CarId.HasValue)
     {
         <form class="test-drive-booking-card" @onsubmit="ScheduleAsync" @onsubmit:preventDefault>
             <div class="test-drive-card-heading"><div><span class="test-drive-section-kicker">ĐẶT LỊCH TRẢI NGHIỆM</span><h2>Đăng ký lái thử</h2></div><span class="test-drive-duration">01 giờ</span></div>
@@ -14,15 +14,15 @@
             <div class="test-drive-form-footer"><span>Thời lượng mỗi lịch lái thử là 1 giờ.</span><button type="submit" disabled="@busy">@(busy ? "Đang gửi..." : "Đặt lịch lái thử")</button></div>
         </form>
     }
-    else
+    else if (!Operations)
     {
         <div class="test-drive-hint"><span class="test-drive-hint-icon">🚘</span><div><strong>Bạn muốn đăng ký lái thử?</strong><p>Chọn một mẫu xe trong danh sách xe để bắt đầu đặt lịch lái thử.</p></div><a href="/user/cars">Chọn xe</a></div>
     }
     @if (message is not null) { <div class="test-drive-message" role="status">@message</div> }
     <section class="test-drive-list-card">
-        <div class="test-drive-list-heading"><div><h2>Lịch lái thử của tôi</h2><p>Danh sách các lịch hẹn đã đăng ký.</p></div><span class="test-drive-count">@items.Count lịch hẹn</span></div>
+        <div class="test-drive-list-heading"><div><h2>@(Operations ? "Danh sách lịch lái thử" : "Lịch lái thử của tôi")</h2><p>@(Operations ? "Theo dõi lịch hẹn của khách hàng." : "Danh sách các lịch hẹn đã đăng ký.")</p></div><span class="test-drive-count">@items.Count lịch hẹn</span></div>
         @if (loading) { <div class="test-drive-empty"><span class="test-drive-spinner"></span><p>Đang tải lịch lái thử...</p></div> }
-        else if (items.Count==0) { <div class="test-drive-empty"><span class="test-drive-empty-icon">▤</span><strong>Chưa có lịch lái thử</strong><p>Các lịch hẹn của bạn sẽ xuất hiện tại đây sau khi đăng ký.</p><a href="/user/cars">Khám phá danh sách xe</a></div> }
+        else if (items.Count==0) { <div class="test-drive-empty"><span class="test-drive-empty-icon">▤</span><strong>Chưa có lịch lái thử</strong><p>@(Operations ? "Chưa có khách hàng đăng ký lịch lái thử." : "Các lịch hẹn của bạn sẽ xuất hiện tại đây sau khi đăng ký.")</p>@if (!Operations) { <a href="/user/cars">Khám phá danh sách xe</a> }</div> }
         else
         {
             <div class="test-drive-table-wrap"><table class="test-drive-table">
@@ -60,6 +60,20 @@
 .test-drive-spinner{width:22px;height:22px;border:2px solid #dce9ed;border-top-color:#12bad3;border-radius:50%;animation:testDriveSpin .8s linear infinite}
 @@keyframes testDriveSpin{to{transform:rotate(360deg)}}
 @@media(max-width:650px){.test-drive-form-grid{grid-template-columns:1fr}.test-drive-form-footer,.test-drive-hint{align-items:flex-start;flex-direction:column}.test-drive-hint>a{margin-left:0}}
+.test-drive-operations .test-drive-list-card{background:#172733;border:1px solid #344650;border-radius:14px;padding:20px;box-shadow:none;color:#dce9f3}
+.test-drive-operations .test-drive-list-heading h2{color:#e5f1fa;font-size:16px}
+.test-drive-operations .test-drive-list-heading p,.test-drive-operations .test-drive-empty p{color:#8ba5b8}
+.test-drive-operations .test-drive-count{background:#123743;color:#38cbe3}
+.test-drive-operations .test-drive-table{background:transparent}
+.test-drive-operations .test-drive-table th{color:#8ba5b8;border-bottom-color:#344650}
+.test-drive-operations .test-drive-table td{color:#dce9f3;border-bottom-color:#344650}
+.test-drive-operations .test-drive-empty strong{color:#e5f1fa}
+.test-drive-operations .test-drive-empty-icon{color:#7896a9}
+.test-drive-operations .test-drive-status.confirmed{background:#123743;color:#38cbe3}
+.test-drive-operations .test-drive-status.completed{background:#183c39;color:#65d6ae}
+.test-drive-operations .test-drive-status.cancelled{background:#452b32;color:#ff9da7}
+.test-drive-operations .test-drive-status.pending{background:#403923;color:#f2ca77}
+.test-drive-operations .test-drive-message{background:#172733;color:#dce9f3;border:1px solid #344650}
 </style>
 @code {
     [CascadingParameter(Name="OperationsRole")] private string? OperationsRole { get; set; }

@@ -17,7 +17,6 @@
             <nav class="admin-nav" aria-label="@(IsAdminArea ? "Điều hướng quản trị" : "Điều hướng nhân viên")">
                 <div class="nav-caption">TỔNG QUAN</div>
                 <NavLink class="admin-nav-link" href="@(Url("dashboard"))"><span class="nav-icon">▦</span><span class="nav-text">Bảng điều khiển</span></NavLink>
-                <NavLink class="admin-nav-link" href="@(Url("reports"))"><span class="nav-icon">▤</span><span class="nav-text">Báo cáo</span></NavLink>
                 <div class="nav-caption">QUẢN LÝ</div>
                 <NavLink class="admin-nav-link" href="@(Url("account-info"))"><span class="nav-icon">♙</span><span class="nav-text">Tài khoản</span></NavLink>
                 @if (IsAdminArea)

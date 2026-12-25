@@ -90,6 +90,7 @@ public class AdminController : ControllerBase
     public IActionResult StaffSession() => Ok(new { role = UserRoles.Staff, isAdmin = false });
 
     // Staff and administrators can view a live operations report.
+    [Authorize(Roles = UserRoles.Admin)]
     [HttpGet("reports")]
     public async Task<IActionResult> Reports([FromQuery] DateTime? from, [FromQuery] DateTime? to)
     {
@@ -102,7 +103,7 @@ public class AdminController : ControllerBase
     }
 
     public record SaveReportRequest(DateTime From, DateTime To);
-
+    [Authorize(Roles = UserRoles.Admin)]
     [HttpPost("reports")]
     public async Task<IActionResult> SaveReport(SaveReportRequest input)
     {
@@ -121,8 +122,9 @@ public class AdminController : ControllerBase
         _db.Reports.Add(report);
         await _db.SaveChangesAsync();
         return Ok(new { report.Id });
-    }
+    }   
 
+    [Authorize(Roles = UserRoles.Admin)]
     [HttpGet("reports/saved")]
     public async Task<IActionResult> SavedReports() => Ok(await _db.Reports.AsNoTracking()
         .Where(r => r.ReportType == "RentalOperations")
@@ -131,6 +133,7 @@ public class AdminController : ControllerBase
             .Where(u => u.Id == r.CreatedById).Select(u => u.FullName).FirstOrDefault() })
         .ToListAsync());
 
+    [Authorize(Roles = UserRoles.Admin)]
     [HttpGet("reports/saved/{id:guid}")]
     public async Task<IActionResult> SavedReport(Guid id)
     {

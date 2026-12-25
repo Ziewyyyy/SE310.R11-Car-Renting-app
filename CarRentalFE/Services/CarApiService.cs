@@ -39,7 +39,7 @@ public class CarApiService
     }
 
     public Task<(bool Ok, string? Error)> ConfirmBookingAsync(Guid bookingId) =>
-        AuthSendAsync(HttpMethod.Post, "contracts/confirm-booking", new { bookingId });
+        AuthSendAsync(HttpMethod.Post, $"bookings/{bookingId}/confirm", null);
     public Task<(bool Ok, string? Error)> CreateContractAsync(Guid bookingId) =>
         AuthSendAsync(HttpMethod.Post, "contracts", new { bookingId });
     public Task<(bool Ok, string? Error)> ConfirmPaymentAsync(Guid id) =>

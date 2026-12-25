@@ -10,7 +10,6 @@ namespace CarRentalAPI.Controllers;
 
 public record ContractCreateDto(Guid BookingId, decimal? DepositAmount);
 public record ContractStatusDto(string Status);
-public record ConfirmBookingContractDto(Guid BookingId);
 
 [ApiController]
 [Route("contracts")]
@@ -88,36 +87,6 @@ public partial class ContractsController : ControllerBase
         if (!CanView(booking.CustomerId)) return Forbid();
         var c = await _db.Contracts.AsNoTracking().FirstOrDefaultAsync(x => x.BookingId == bookingId);
         return c == null ? NotFound(new { message = "Đơn này chưa có hợp đồng." }) : Ok(c);
-    }
-
-    // POST /contracts/confirm-booking: chỉ xác nhận đơn, hợp đồng tạo sau khi khách thanh toán.
-    [Authorize(Roles = UserRoles.Staff)]
-    [HttpPost("confirm-booking")]
-    public async Task<IActionResult> ConfirmBooking(ConfirmBookingContractDto dto)
-    {
-        await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
-        try
-        {
-            var booking = await _db.Bookings.FirstOrDefaultAsync(b => b.Id == dto.BookingId);
-            if (booking == null) return NotFound(new { message = "Không tìm thấy đơn thuê." });
-            if (booking.Status != "Pending")
-                return Conflict(new { message = "Chỉ xác nhận đơn đang ở trạng thái Chờ xác nhận." });
-            var hasOverlap = await _db.Bookings.AnyAsync(b => b.Id != booking.Id && b.CarId == booking.CarId &&
-                (b.Status == "Confirmed" || b.Status == "Active" || b.Status == "InProgress") &&
-                b.PickupDate < booking.ReturnDate && b.ReturnDate > booking.PickupDate);
-            if (hasOverlap)
-                return Conflict(new { message = "Xe đã có đơn được xác nhận trùng thời gian thuê." });
-
-            booking.Status = "Confirmed";
-            await _db.SaveChangesAsync();
-            await transaction.CommitAsync();
-            return Ok(new { bookingId = booking.Id, bookingStatus = booking.Status });
-        }
-        catch (DbUpdateException)
-        {
-            await transaction.RollbackAsync();
-            return Conflict(new { message = "Không thể xác nhận. Có thể đơn thuê đã được xử lý trước đó." });
-        }
     }
 
     // POST /contracts  (Staff, Admin) - chỉ tạo cho đơn đã Confirmed

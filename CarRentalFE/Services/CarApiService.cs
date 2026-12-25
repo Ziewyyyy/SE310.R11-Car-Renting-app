@@ -48,6 +48,19 @@ public class CarApiService
     public Task<(bool Ok, string? Error)> RequestReturnCarAsync(Guid bookingId, DateTimeOffset appointmentAt) =>
         AuthSendAsync(HttpMethod.Post, $"bookings/{bookingId}/return-request", new { appointmentAt });
 
+    public async Task<List<RentalExtensionItem>> GetMyRentalExtensionsAsync(Guid bookingId)
+    {
+        var client = await _auth.GetAuthorizedClientAsync();
+        return await client.GetFromJsonAsync<List<RentalExtensionItem>>($"rental-extensions/booking/{bookingId}") ?? new();
+    }
+
+    public async Task<(bool Ok, string? Error)> RequestRentalExtensionAsync(Guid bookingId, DateTime newReturnDate)
+    {
+        var client = await _auth.GetAuthorizedClientAsync();
+        using var response = await client.PostAsJsonAsync("rental-extensions", new { bookingId, newReturnDate });
+        return response.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(response));
+    }
+
     public Task<(bool Ok, string? Error)> RecordRefundAsync(Guid id, decimal amount, string reference, string reason) =>
         AuthSendAsync(HttpMethod.Post, $"payments/{id}/refunds", new { amount, reference, reason });
 

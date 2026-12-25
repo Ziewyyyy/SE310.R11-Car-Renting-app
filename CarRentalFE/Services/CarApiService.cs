@@ -87,6 +87,29 @@ public class CarApiService
         return res.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(res));
     }
 
+    public async Task<(byte[]? Bytes, string? Name, string? MediaType, string? Error)> DownloadContractDocumentAsync(Guid bookingId, string kind)
+    {
+        var client = await _auth.GetAuthorizedClientAsync();
+        var url = $"contracts/documents/{bookingId}/{kind}";
+        using var res = kind == "export" ? await client.PostAsync(url, null) : await client.GetAsync(url);
+        if (!res.IsSuccessStatusCode) return (null, null, null, await ReadErrorAsync(res));
+        return (await res.Content.ReadAsByteArrayAsync(),
+            res.Content.Headers.ContentDisposition?.FileNameStar ?? res.Content.Headers.ContentDisposition?.FileName?.Trim('"'),
+            res.Content.Headers.ContentType?.MediaType, null);
+    }
+
+    public async Task<(bool Ok, string? Error)> UploadSignedContractAsync(Guid bookingId, Stream stream, bool confirmedSigned)
+    {
+        var client = await _auth.GetAuthorizedClientAsync();
+        using var form = new MultipartFormDataContent();
+        using var file = new StreamContent(stream);
+        file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/pdf");
+        form.Add(file, "file", "signed.pdf");
+        form.Add(new StringContent(confirmedSigned ? "true" : "false"), "confirmedSigned");
+        using var res = await client.PostAsync($"contracts/documents/{bookingId}/signed", form);
+        return res.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(res));
+    }
+
     public async Task<List<ContractListItem>> GetContractsAsync(string? status = null)
     {
         var client = await _auth.GetAuthorizedClientAsync();
@@ -182,15 +205,18 @@ public record AdminBookingItem(
     bool HasReturnRecord = false,
     bool HasPaidInFull = false,
     DateTime? ReturnAppointmentAt = null,
-    int CarMileage = 0
+    int CarMileage = 0,
+    bool HasContractDraft = false,
+    bool HasSignedContract = false
 );
 public record PaymentInfo(Guid Id, Guid BookingId, decimal Amount, string Method, string Status, DateTime? PaidAt = null, string? TransactionCode = null, string? CustomerName = null, Guid? ContractId = null,
     decimal RefundedAmount = 0, string? BookingStatus = null, bool CanRefundViaVnPay = false,
     Guid? PendingGatewayRefundId = null, decimal? PendingGatewayRefundAmount = null, string? PendingGatewayRefundReference = null, DateTime? VnPayExpiresAt = null, bool QueuedGatewayRefund = false, bool CanRefundOverpayment = false);
 public record PaymentCreated(Guid PaymentId, string? PaymentUrl);
-public record ContractListItem(Guid Id, Guid BookingId, DateTime SignedAt, DateTime StartDate, DateTime EndDate, decimal DepositAmount, string Status, string CustomerName, string CarName, decimal TotalAmount);
+public record ContractListItem(Guid Id, Guid BookingId, DateTime SignedAt, DateTime StartDate, DateTime EndDate, decimal DepositAmount, string Status, string CustomerName, string CarName, decimal TotalAmount, bool HasSignedDocument = false);
 
 public record AdminCustomerInfo(Guid Id, string Name, string Email, string Phone, string? Address,
     bool IsDisabled, int OrderCount, decimal TotalSpent, DateTime? LastOrderDate);
 public record AdminCustomerBooking(Guid Id, DateTime CreatedAt, DateTime PickupDate, DateTime ReturnDate,
     decimal TotalAmount, string Status, string CarName, string? LicensePlate);
+

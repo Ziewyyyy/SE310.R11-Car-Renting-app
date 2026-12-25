@@ -117,6 +117,8 @@ public partial class BookingsController : ControllerBase
                     .OrderByDescending(i => i.IsPrimary).Select(i => i.Url).FirstOrDefault(),
                 HasPaidInFull = (_db.Payments.Where(p => p.BookingId == b.Id && p.Status == "Success").Sum(p => (decimal?)p.Amount) ?? 0m) >= b.TotalAmount + (b.DepositAmount ?? 0m),
                 HasPickupRecord = _db.CarHandoverRecords.Any(r => r.BookingId == b.Id && r.RecordType == "Pickup"),
+                HasContractDraft = _db.BookingContractDocuments.Any(d => d.BookingId == b.Id),
+                HasSignedContract = _db.BookingContractDocuments.Any(d => d.BookingId == b.Id && d.UploadedAt != null),
                 HasReturnRecord = _db.CarHandoverRecords.Any(r => r.BookingId == b.Id && r.RecordType == "Return")
             }).ToListAsync();
         return Ok(list);
@@ -301,3 +303,4 @@ public partial class BookingsController : ControllerBase
         return Guid.TryParse(userId, out var customerId) ? customerId : null;
     }
 }
+

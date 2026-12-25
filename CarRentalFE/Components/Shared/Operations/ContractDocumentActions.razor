@@ -1,0 +1,87 @@
+@using CarRentalFE.Services
+@inject CarApiService Api
+@inject IJSRuntime JS
+
+<div class="d-flex flex-wrap align-items-center gap-2">
+    @if (DraftAvailable || CanPrepare)
+    {
+        <button type="button" class="contract-action-btn" disabled="@busy" @onclick='() => DownloadAsync(DraftAvailable ? "draft" : "export")'>
+            @(DraftAvailable ? "Tải Word" : "Xuất hợp đồng Word")
+        </button>
+    }
+    @if (SignedAvailable)
+    {
+        <button type="button" class="contract-action-btn" disabled="@busy" @onclick='() => DownloadAsync("signed")'>Tải PDF đã ký</button>
+    }
+    else if (CanPrepare && DraftAvailable)
+    {
+        <div class="d-flex flex-column gap-1">
+            <label class="small">Bản hợp đồng đã ký (PDF, tối đa 10 MB)</label>
+            <InputFile OnChange="ChooseFile" accept=".pdf,application/pdf" disabled="@busy" />
+            <label><input type="checkbox" @bind="confirmed" disabled="@busy" /> Hai bên đã ký đúng hợp đồng của đơn này</label>
+            <button type="button" class="contract-action-btn primary" disabled="@(busy || selected == null || !confirmed)" @onclick="UploadAsync">Tải hợp đồng lên</button>
+        </div>
+    }
+    @if (!string.IsNullOrEmpty(message))
+    {
+        <span role="status" class="small">@message</span>
+    }
+</div>
+
+@code {
+    [Parameter] public Guid BookingId { get; set; }
+    [Parameter] public bool DraftAvailable { get; set; }
+    [Parameter] public bool SignedAvailable { get; set; }
+    [Parameter] public bool CanPrepare { get; set; }
+    [Parameter] public EventCallback Changed { get; set; }
+    private const long MaxBytes = 10 * 1024 * 1024;
+    private IBrowserFile? selected;
+    private bool confirmed;
+    private bool busy;
+    private string? message;
+
+    private void ChooseFile(InputFileChangeEventArgs args)
+    {
+        selected = null;
+        confirmed = false;
+        message = null;
+        var file = args.File;
+        if (file.Size > MaxBytes || !file.Name.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+            message = "Vui lòng chọn PDF không vượt quá 10 MB.";
+        else selected = file;
+    }
+
+    private async Task DownloadAsync(string kind)
+    {
+        if (busy) return;
+        busy = true;
+        message = null;
+        try
+        {
+            var result = await Api.DownloadContractDocumentAsync(BookingId, kind);
+            if (result.Bytes == null) { message = result.Error ?? "Không tải được tệp."; return; }
+            using var stream = new MemoryStream(result.Bytes);
+            using var reference = new DotNetStreamReference(stream);
+            await JS.InvokeVoidAsync("downloadRentoFile", result.Name ?? (kind == "signed" ? "hop-dong.pdf" : "hop-dong.docx"), reference, result.MediaType);
+            if (kind == "export") await Changed.InvokeAsync();
+        }
+        catch (Exception) { message = "Không tải được hợp đồng. Hãy tải lại trang."; }
+        finally { busy = false; }
+    }
+
+    private async Task UploadAsync()
+    {
+        if (busy || selected == null || !confirmed || !CanPrepare || SignedAvailable) return;
+        busy = true;
+        message = null;
+        try
+        {
+            await using var stream = selected.OpenReadStream(MaxBytes);
+            var result = await Api.UploadSignedContractAsync(BookingId, stream, confirmed);
+            message = result.Ok ? "Đã lưu bản hợp đồng đã ký." : result.Error;
+            if (result.Ok) { selected = null; confirmed = false; await Changed.InvokeAsync(); }
+        }
+        catch (Exception) { message = "Không tải được PDF. Hãy thử lại."; }
+        finally { busy = false; }
+    }
+}

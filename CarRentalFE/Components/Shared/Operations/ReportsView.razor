@@ -23,7 +23,7 @@
             <label>Từ ngày<input type="date" @bind="from" /></label>
             <label>Đến ngày<input type="date" @bind="to" /></label>
             <button class="reports-btn reports-btn-primary" type="submit" disabled="@busy">Xem báo cáo</button>
-            <button class="reports-btn reports-btn-secondary" type="button" disabled="@busy || report is null" @onclick="SaveAsync">Lưu báo cáo</button>
+            <button class="reports-btn reports-btn-secondary" type="button" disabled="@(busy || report is null)" @onclick="SaveAsync">Lưu báo cáo</button>
         </form>
     </section>
 
@@ -107,7 +107,7 @@
                     {
                         <tr @key="item.Id"><td>@BookingFormat.DateTimeText(item.CreatedAt)</td><td>@(item.Creator ?? "—")</td><td class="reports-row-actions">
                             <button type="button" class="reports-btn reports-btn-small reports-btn-secondary" disabled="@busy" @onclick="() => ViewSavedAsync(item.Id)">Xem báo cáo</button>
-                            @if (IsOperationsAdmin) { <button type="button" class="reports-btn reports-btn-small reports-btn-secondary" disabled="@busy" @onclick="() => ExportAsync(item.Id)">Tải JSON ↓</button> }
+                            @if (IsOperationsAdmin) { <button type="button" class="reports-btn reports-btn-small reports-btn-secondary" disabled="@busy" @onclick="() => ExportAsync(item.Id)">Tải PDF ↓</button> }
                         </td></tr>
                     }
                 </tbody>
@@ -178,7 +178,7 @@
     {
         await using var stream = await client.GetStreamAsync($"admin/reports/saved/{id}/export");
         using var reference = new DotNetStreamReference(stream);
-        await JS.InvokeVoidAsync("downloadRentoFile", $"rento-report-{id}.json", reference, "application/json");
+        await JS.InvokeVoidAsync("downloadRentoFile", $"rento-report-{id}.pdf", reference, "application/pdf");
     }) : Task.CompletedTask;
 
     private async Task RunAsync(Func<HttpClient, Task> action)

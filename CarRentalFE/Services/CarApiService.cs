@@ -127,7 +127,7 @@ public class CarApiService
     {
         var p = new List<string>();
         void Add(string k, object? v) { if (v != null && v.ToString() != "") p.Add($"{k}={Uri.EscapeDataString(v.ToString()!)}"); }
-        Add("keyword", q.Keyword); Add("brandId", q.BrandId); Add("categoryId", q.CategoryId);
+        Add("purpose", q.Purpose); Add("keyword", q.Keyword); Add("brandId", q.BrandId); Add("categoryId", q.CategoryId);
         Add("minPrice", q.MinPrice); Add("maxPrice", q.MaxPrice); Add("seats", q.Seats);
         Add("status", q.Status); Add("sort", q.Sort);
         Add("pickupDate", q.PickupDate?.ToString("yyyy-MM-dd")); Add("returnDate", q.ReturnDate?.ToString("yyyy-MM-dd")); Add("page", q.Page); Add("pageSize", q.PageSize);

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using CarRentalAPI.Services;
 using CarRentalAPI.Data;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -71,12 +72,13 @@ public class ReportsController : ControllerBase
         var report = await _db.Reports.AsNoTracking()
             .SingleOrDefaultAsync(r => r.Id == id && r.ReportType == "RentalOperations");
         if (report is null) return NotFound();
+        var pdf = ReportPdfRenderer.Render(report.Content, report.CreatedAt);
         _db.AuditLogs.Add(new AuditLog
         {
             ActorId = actor, Action = "Export", EntityName = nameof(Report), EntityId = id.ToString()
         });
         await _db.SaveChangesAsync();
-        return File(System.Text.Encoding.UTF8.GetBytes(report.Content), "application/json", $"rento-report-{id}.json");
+        return File(pdf, "application/pdf", $"rento-report-{id}.pdf");
     }
 
     private async Task<object> BuildReportAsync(DateTime f, DateTime t)

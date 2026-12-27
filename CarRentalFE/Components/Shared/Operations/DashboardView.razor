@@ -40,7 +40,8 @@ else
         <article class="stat-card">
             <div class="stat-card-top"><span>Tiền thu tháng này</span><span class="stat-icon cyan">▱</span></div>
             <strong class="stat-value">@Money(data.RevenueThisMonth)</strong>
-            <div class="stat-change"><span>Thanh toán thành công trong tháng</span></div>
+            <div class="stat-change"><span>Thanh toán thành công trong tháng, gồm cọc</span></div>
+            <div class="stat-change"><span>Phí giữ lại từ cọc tháng này: @Money(data.RetainedFeesThisMonth)</span></div>
         </article>
         <article class="stat-card">
             <div class="stat-card-top"><span>Đơn thuê mới</span><span class="stat-icon blue">▣</span></div>
@@ -62,10 +63,18 @@ else
     <div class="dashboard-middle-grid">
         <section class="panel revenue-panel">
             <div class="panel-heading">
-                <div><h2>Tiền thu theo ngày</h2><p>Thanh toán thành công, chưa trừ tiền hoàn và khoản cọc</p></div>
+                <div><h2>Tiền thu theo ngày</h2><p>Tiền thực thu từ thanh toán, gồm cọc, chưa trừ hoàn tiền</p></div>
                 <div class="chart-legend"><span><i></i> Tiền thu</span></div>
             </div>
             <div class="revenue-summary"><strong>@Money(data.TotalRevenue)</strong></div>
+            <div class="status-legend" style="margin:12px 0 16px">
+                <div><span>Phí trả trễ phát sinh</span><b>@Money(data.LateFees)</b></div>
+                <div><span>Phí hư hỏng / sửa chữa phát sinh</span><b>@Money(data.DamageFees)</b></div>
+                <div><span>Tổng phí phát sinh</span><b>@Money(data.LateFees + data.DamageFees)</b></div>
+                <div><span>Phí giữ lại từ tiền cọc</span><b>@Money(data.RetainedFees)</b></div>
+                <div><span>Phí vượt tiền cọc (chưa xác nhận thu)</span><b>@Money(data.FeesNotCoveredByDeposit)</b></div>
+            </div>
+            <p class="text-muted" style="font-size:12px">Phí tính theo ngày hoàn tất trả xe. Khoản giữ lại từ cọc đã thu không được cộng lần nữa vào tiền thực thu.</p>
             @if (data.DailyRevenue.All(d => d.Revenue == 0))
             {
                 <p class="text-muted">Chưa có thanh toán thành công trong khoảng này.</p>
@@ -206,6 +215,11 @@ else
     {
         public decimal RevenueThisMonth { get; set; }
         public decimal TotalRevenue { get; set; }
+        public decimal LateFees { get; set; }
+        public decimal DamageFees { get; set; }
+        public decimal RetainedFees { get; set; }
+        public decimal FeesNotCoveredByDeposit { get; set; }
+        public decimal RetainedFeesThisMonth { get; set; }
         public int NewBookings { get; set; }
         public int RentingCars { get; set; }
         public int TotalCars { get; set; }

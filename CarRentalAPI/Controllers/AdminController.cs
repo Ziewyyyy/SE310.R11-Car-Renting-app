@@ -43,6 +43,19 @@ public class AdminController : ControllerBase
         var paymentRows = await _db.Payments.AsNoTracking()
             .Where(p => p.Status == "Success" && p.PaidAt >= from && p.PaidAt < to && p.PaidAt <= now)
             .Select(p => new { p.PaidAt, p.Amount }).ToListAsync();
+        // Return fees are retained from the deposit already collected, not new cash receipts.
+        var feeStart = from < monthStart ? from : monthStart;
+        var feeRows = await (from r in _db.CarHandoverRecords.AsNoTracking()
+            join booking in _db.Bookings.AsNoTracking() on r.BookingId equals booking.Id
+            where r.RecordType == "Return" && booking.Status == "Completed"
+                && r.RecordedAt >= feeStart && r.RecordedAt < to && r.RecordedAt <= now
+            select new { r.RecordedAt, r.LateFee, r.DamageFee, Deposit = booking.DepositAmount ?? 0m })
+            .ToListAsync();
+        var periodFees = feeRows.Where(r => r.RecordedAt >= from).ToList();
+        var monthFees = feeRows.Where(r => r.RecordedAt >= monthStart).ToList();
+        var lateFees = periodFees.Sum(r => r.LateFee);
+        var damageFees = periodFees.Sum(r => r.DamageFee);
+        var retainedFees = periodFees.Sum(r => Math.Min(Math.Max(0m, r.Deposit), r.LateFee + r.DamageFee));
         var dailyTotals = paymentRows.GroupBy(p => p.PaidAt!.Value.AddHours(7).Date)
             .ToDictionary(g => g.Key, g => g.Sum(p => p.Amount));
         var dailyRevenue = Enumerable.Range(0, days).Select(i =>
@@ -76,6 +89,9 @@ public class AdminController : ControllerBase
             pendingExtensions = pendingExt, openSupportRequests = openSupport,
             revenueThisMonth = revenueMonth, latestPendingBookings = latestPending,
             newBookings = bookingStatuses.Sum(s => s.count), totalRevenue = paymentRows.Sum(p => p.Amount),
+            lateFees, damageFees, retainedFees,
+            feesNotCoveredByDeposit = Math.Max(0m, lateFees + damageFees - retainedFees),
+            retainedFeesThisMonth = monthFees.Sum(r => Math.Min(Math.Max(0m, r.Deposit), r.LateFee + r.DamageFee)),
             dailyRevenue, bookingStatuses, topCars, recentOrders
         });
     }

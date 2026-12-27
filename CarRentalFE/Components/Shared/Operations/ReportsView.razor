@@ -33,7 +33,7 @@
     {
         <div class="reports-period">KẾT QUẢ TỪ <strong>@report.From.ToString("dd/MM/yyyy")</strong> ĐẾN <strong>@report.To.ToString("dd/MM/yyyy")</strong></div>
         <section class="reports-kpis">
-            <article class="reports-kpi reports-kpi-revenue"><div class="reports-kpi-top"><span>Tổng tiền đã thu</span><span class="reports-kpi-icon">₫</span></div><strong>@Money(report.TotalRevenue)</strong><small>Giao dịch thanh toán thành công</small></article>
+            <article class="reports-kpi reports-kpi-revenue"><div class="reports-kpi-top"><span>Tổng doanh thu</span><span class="reports-kpi-icon">₫</span></div><strong>@Money(report.TotalRevenue)</strong><small>Theo số liệu tại thời điểm lập báo cáo</small></article>
             <article class="reports-kpi"><div class="reports-kpi-top"><span>Tổng đơn thuê</span><span class="reports-kpi-icon">▤</span></div><strong>@TotalBookings</strong><small>Đơn được tạo trong kỳ</small></article>
             <article class="reports-kpi"><div class="reports-kpi-top"><span>Đơn hoàn thành</span><span class="reports-kpi-icon">✓</span></div><strong>@CompletedBookings</strong><small>Đã hoàn tất thuê xe</small></article>
             <article class="reports-kpi"><div class="reports-kpi-top"><span>Xe có lượt thuê</span><span class="reports-kpi-icon">▣</span></div><strong>@report.TopCars.Count</strong><small>Xe xuất hiện trong bảng xếp hạng</small></article>
@@ -41,7 +41,7 @@
 
         <section class="reports-charts-grid">
             <article class="reports-card">
-                <div class="reports-card-heading"><div><h2>Doanh thu theo tháng</h2><p>Tổng tiền giao dịch thành công, đơn vị VND</p></div><span class="reports-chart-badge">DOANH THU</span></div>
+                <div class="reports-card-heading"><div><h2>Doanh thu theo tháng</h2><p>Doanh thu theo kỳ, đơn vị VND</p></div><span class="reports-chart-badge">DOANH THU</span></div>
                 @if (report.RevenueByMonth.Count == 0 || report.RevenueByMonth.All(x => x.Revenue == 0))
                 { <div class="reports-empty-chart">Chưa có doanh thu trong khoảng thời gian này.</div> }
                 else
@@ -51,7 +51,7 @@
                         {
                             <div class="reports-month-column" title="@($"{month.Month}: {Money(month.Revenue)}")">
                                 <span class="reports-bar-value">@ShortMoney(month.Revenue)</span>
-                                <div class="reports-bar-track"><span style="height:@BarHeight(month.Revenue)%"></span></div>
+                                <div class="reports-bar-track"><span style="height:@BarHeight(month.Revenue)%;@(month.Revenue < 0 ? "background:#e35c70" : "")"></span></div>
                                 <small>@month.Month</small>
                             </div>
                         }
@@ -211,8 +211,8 @@
     private int Percent(int value) => TotalBookings == 0 ? 0 : (int)Math.Round(value * 100d / TotalBookings);
     private int BarHeight(decimal value)
     {
-        var max = report?.RevenueByMonth.Max(x => x.Revenue) ?? 0m;
-        return max <= 0 ? 4 : (int)Math.Max(4m, value * 100m / max);
+        var max = report?.RevenueByMonth.Max(x => Math.Abs(x.Revenue)) ?? 0m;
+        return max <= 0 ? 4 : (int)Math.Max(4m, Math.Abs(value) * 100m / max);
     }
     private static int BarWidth(int value, int max) => max <= 0 ? 0 : (int)Math.Max(3, value * 100d / max);
     private static string ShortMoney(decimal value) => value >= 1_000_000 ? $"{value / 1_000_000:0.#}tr" : value >= 1_000 ? $"{value / 1_000:0.#}k" : value.ToString("0");

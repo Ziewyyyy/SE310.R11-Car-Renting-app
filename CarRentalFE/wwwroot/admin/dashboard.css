@@ -51,3 +51,9 @@
 @media (max-width: 1100px) { .dashboard-middle-grid { grid-template-columns: 1fr; }.right-panels { grid-template-columns: 1fr 1fr; grid-template-rows: auto; }.dashboard-bottom-grid { grid-template-columns: 1fr; } }
 @media (max-width: 700px) { .dashboard-heading { align-items: flex-start; flex-direction: column; }.stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }.right-panels { grid-template-columns: 1fr; }.dashboard-heading-actions { width: 100%; }.date-select { flex: 1; }.orders-heading { align-items: flex-start; flex-direction: column; }.orders-tools { width: 100%; justify-content: space-between; }.revenue-panel { overflow: hidden; } }
 @media (max-width: 420px) { .stats-grid { grid-template-columns: 1fr; }.stat-card { min-height: 75px; } }
+
+/* Status rows have two children, not the legacy three-column legend. */
+.status-panel .status-legend { display:grid; align-content:start; gap:10px; margin-top:14px; min-width:0; }
+.status-panel .status-legend > div { grid-template-columns:minmax(0,1fr) auto; gap:12px; font-size:13px; }
+.status-panel .status-legend b { font-size:13px; white-space:nowrap; }
+.right-panels { grid-template-rows:auto auto; align-content:start; }

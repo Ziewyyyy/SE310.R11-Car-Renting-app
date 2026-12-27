@@ -84,12 +84,10 @@ public class ReportsController : ControllerBase
     private async Task<object> BuildReportAsync(DateTime f, DateTime t)
     {
 
-        var payments = await _db.Payments.AsNoTracking()
-            .Where(p => p.Status == "Success" && p.PaidAt >= f && p.PaidAt <= t)
-            .Select(p => new { p.PaidAt, p.Amount }).ToListAsync();
+        var payments = await OperationalRevenue.ReadAsync(_db, f, (t < DateTime.UtcNow ? t : DateTime.UtcNow).AddTicks(1));
 
         var revenueByMonth = payments
-            .GroupBy(p => new { p.PaidAt!.Value.Year, p.PaidAt.Value.Month })
+            .GroupBy(p => new { p.At.AddHours(7).Year, p.At.AddHours(7).Month })
             .OrderBy(g => g.Key.Year).ThenBy(g => g.Key.Month)
             .Select(g => new { month = $"{g.Key.Year}-{g.Key.Month:00}", revenue = g.Sum(x => x.Amount) })
             .ToList();

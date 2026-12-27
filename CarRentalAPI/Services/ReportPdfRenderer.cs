@@ -29,7 +29,7 @@ public static class ReportPdfRenderer
         var data = JsonSerializer.Deserialize<Snapshot>(json, new JsonSerializerOptions(JsonSerializerDefaults.Web))
             ?? throw new InvalidOperationException("Invalid report snapshot.");
         var total = data.BookingsByStatus.Sum(x => x.Count);
-        var max = data.RevenueByMonth.Select(x => x.Revenue).DefaultIfEmpty(0m).Max();
+        var max = data.RevenueByMonth.Select(x => Math.Abs(x.Revenue)).DefaultIfEmpty(0m).Max();
         return Document.Create(document =>
         {
             document.Page(page =>
@@ -50,10 +50,10 @@ public static class ReportPdfRenderer
                     c.Spacing(12);
                     c.Item().Background("#EAF5F7").Padding(12).Column(k =>
                     {
-                        k.Item().Text("Tổng tiền đã thu").FontSize(11);
+                        k.Item().Text("Tổng doanh thu").FontSize(11);
                         k.Item().Text(Money(data.TotalRevenue)).FontSize(23).Bold().FontColor("#087F9C");
                         k.Item().Text($"Tổng đơn: {total}   |   Hoàn thành: {data.BookingsByStatus.Where(x => x.Status == "Completed").Sum(x => x.Count)}");
-                        k.Item().Text("Tổng thanh toán thành công, chưa trừ hoàn tiền.").FontSize(9);
+                        k.Item().Text("Số liệu tại thời điểm lập báo cáo.").FontSize(9);
                     });
                     c.Item().Text("1. Doanh thu theo tháng").FontSize(13).Bold();
                     if (data.RevenueByMonth.Count == 0) c.Item().Text("Chưa có dữ liệu.");
@@ -66,10 +66,10 @@ public static class ReportPdfRenderer
                                 r.RelativeItem().Text(row.Month);
                                 r.RelativeItem().AlignRight().Text(Money(row.Revenue));
                             });
-                            var ratio = max > 0 ? (float)Math.Clamp(row.Revenue / max, 0m, 1m) : 0f;
+                            var ratio = max > 0 ? (float)Math.Clamp(Math.Abs(row.Revenue) / max, 0m, 1m) : 0f;
                             bar.Item().PaddingTop(3).Row(r =>
                             {
-                                if (ratio > 0) r.RelativeItem(ratio).Height(7).Background("#0E9FBA");
+                                if (ratio > 0) r.RelativeItem(ratio).Height(7).Background(row.Revenue < 0 ? "#E35C70" : "#0E9FBA");
                                 if (ratio < 1) r.RelativeItem(1 - ratio).Height(7).Background("#E5EDF0");
                             });
                         });

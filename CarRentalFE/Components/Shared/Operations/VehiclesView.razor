@@ -215,18 +215,39 @@
                         <InputTextArea id="vehicle-description" class="cars-modal-input" @bind-Value="Form.Description" rows="4" maxlength="2000" style="height:auto;resize:vertical" placeholder="Ví dụ: Nội thất da, camera 360, tiết kiệm nhiên liệu..." />
                         <small>Tối đa 2000 ký tự. Khách hàng sẽ thấy nội dung này tại trang chi tiết xe.</small>
                     </div>
-                    <div class="cars-modal-field" style="grid-column:1 / -1">
-                        <label>Nhu cầu sử dụng</label>
-                        <small>Chọn một hoặc nhiều nhu cầu phù hợp với xe.</small>
-                        <div style="display:flex;flex-wrap:wrap;gap:12px">
-                            @foreach (var purpose in CarUsagePurposes.Options)
-                            {
-                                <label style="display:flex;align-items:center;gap:6px">
-                                    <input type="checkbox" checked="@Form.UsagePurposes.Contains(purpose.Code)" @onchange="e => SetPurpose(purpose.Code, e.Value is true)" /> @purpose.Label
-                                </label>
-                            }
-                        </div>
-                    </div>
+                    <div class="cars-modal-field usage-purpose-field">
+    <label>Nhu cầu sử dụng</label>
+
+    <p class="usage-purpose-hint">
+        Chọn một hoặc nhiều nhu cầu phù hợp với xe.
+    </p>
+
+    <div class="usage-purpose-grid">
+        @foreach (var purpose in CarUsagePurposes.Options)
+        {
+            var selected = Form.UsagePurposes.Contains(purpose.Code);
+
+            <button type="button"
+                    class="usage-purpose-card @(selected ? "selected" : "")"
+                    aria-pressed="@(selected ? "true" : "false")"
+                    @onclick="() => SetPurpose(purpose.Code, !selected)">
+
+                <span class="usage-purpose-name">
+                    @purpose.Label
+                </span>
+
+                <span class="usage-purpose-check">
+                    @(selected ? "✓" : "")
+                </span>
+
+            </button>
+        }
+    </div>
+
+    <span class="usage-purpose-count">
+        Đã chọn @Form.UsagePurposes.Length nhu cầu
+    </span>
+</div>
                     <div class="cars-modal-field cars-image-field">
                         <label>Ảnh phương tiện</label>
                         <InputFile class="cars-file-input" accept="image/jpeg,image/png,image/webp" multiple OnChange="OnVehicleImagesSelected" disabled="@Saving" />

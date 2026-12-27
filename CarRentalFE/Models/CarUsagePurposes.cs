@@ -7,7 +7,6 @@ public static class CarUsagePurposes
         ("city", "Đi trong thành phố"),
         ("family", "Du lịch gia đình"),
         ("business", "Đi công tác"),
-        ("long_distance", "Đi đường dài"),
         ("outdoor", "Dã ngoại, địa hình"),
         ("group", "Di chuyển nhóm đông người"),
         ("event", "Dự tiệc, sự kiện")

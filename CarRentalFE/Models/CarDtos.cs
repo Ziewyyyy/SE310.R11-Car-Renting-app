@@ -12,6 +12,7 @@ public class PagedResult<T>
 
 public class CarListItem
 {
+    public string[] UsagePurposes { get; set; } = [];
     public Guid Id { get; set; }
     public string Name { get; set; } = "";
     public string LicensePlate { get; set; } = "";
@@ -37,6 +38,7 @@ public class CarDetailResponse
 
 public class CarDetail
 {
+    public string[] UsagePurposes { get; set; } = [];
     public string? Description { get; set; }
     public Guid Id { get; set; }
     public string Name { get; set; } = "";
@@ -85,6 +87,7 @@ public class CarFeatureItem
 // Bộ lọc gửi lên GET /cars
 public class CarQuery
 {
+    public string? Purpose { get; set; }
     public string? Keyword { get; set; }
     public Guid? BrandId { get; set; }
     public Guid? CategoryId { get; set; }
@@ -103,6 +106,7 @@ public class CarQuery
 
 public class CarSaveRequest
 {
+    public string[] UsagePurposes { get; set; } = [];
     public string Description { get; set; } = "";
     public string Name { get; set; } = "";
     public string LicensePlate { get; set; } = "";

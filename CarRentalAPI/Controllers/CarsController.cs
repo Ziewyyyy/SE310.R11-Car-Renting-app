@@ -9,6 +9,7 @@ namespace CarRentalAPI.Controllers;
 
 public class CarFilter
 {
+    public string? Purpose { get; set; }
     public string? Keyword { get; set; }
     public Guid? BrandId { get; set; }
     public Guid? CategoryId { get; set; }
@@ -27,11 +28,11 @@ public record CarListItemDto(
     Guid Id, string Name, string LicensePlate, int ManufactureYear, decimal PricePerDay,
     string Color, int Seats, int Mileage, string Status,          // <-- thêm Mileage
     Guid BrandId, string BrandName, Guid CategoryId, string CategoryName,
-    string? PrimaryImage, double? AverageRating, bool AllowsTestDrive);
+    string? PrimaryImage, double? AverageRating, bool AllowsTestDrive, string[] UsagePurposes);
 
 public record CarUpsertDto(
     string Name, string LicensePlate, int ManufactureYear, decimal PricePerDay,
-    string Color, int Seats, int Mileage, string? Status, Guid BrandId, Guid CategoryId, List<CarImageDto>? Images = null, bool? AllowsTestDrive = null, string? Description = null);
+    string Color, int Seats, int Mileage, string? Status, Guid BrandId, Guid CategoryId, List<CarImageDto>? Images = null, bool? AllowsTestDrive = null, string? Description = null, string[]? UsagePurposes = null);
 
 public record CarStatusDto(string Status);
 public record CarImageDto(string Url, bool IsPrimary);
@@ -40,6 +41,7 @@ public record CarImageDto(string Url, bool IsPrimary);
 [Route("cars")]
 public class CarsController : ControllerBase
 {
+    private static readonly string[] AllowedPurposes = { "city", "family", "business", "long_distance", "outdoor", "group", "event" };
     private static readonly string[] AllowedStatuses = { "Available", "Rented", "Maintenance", "Damaged", "Inactive" };
     private readonly AppDbContext _db;
     private readonly NotificationPublisher _publisher;
@@ -60,6 +62,12 @@ public class CarsController : ControllerBase
         {
             var k = f.Keyword.Trim().ToLower();
             q = q.Where(c => c.Name.ToLower().Contains(k) || c.LicensePlate.ToLower().Contains(k));
+        }
+        if (!string.IsNullOrWhiteSpace(f.Purpose))
+        {
+            var purpose = f.Purpose.Trim();
+            if (!AllowedPurposes.Contains(purpose)) return BadRequest(new { message = "Nhu cầu sử dụng không hợp lệ." });
+            q = q.Where(c => c.UsagePurposes.Contains(purpose));
         }
         if (f.BrandId.HasValue) q = q.Where(c => c.BrandId == f.BrandId);
         if (f.CategoryId.HasValue) q = q.Where(c => c.CategoryId == f.CategoryId);
@@ -114,7 +122,7 @@ public class CarsController : ControllerBase
             .Select(i => i.Url).FirstOrDefault(),
         _db.Reviews.Where(r => r.CarId == c.Id && r.Status == "Approved")
             .Average(r => (double?)r.Rating),
-        c.AllowsTestDrive))
+        c.AllowsTestDrive, c.UsagePurposes))
     .ToListAsync();
 
         return Ok(new { items, total, page, pageSize = size });
@@ -131,6 +139,7 @@ public class CarsController : ControllerBase
                 c.Id,
                 c.Name,
                 c.Description,
+                c.UsagePurposes,
                 c.LicensePlate,
                 c.ManufactureYear,
                 c.PricePerDay,
@@ -167,6 +176,7 @@ public class CarsController : ControllerBase
 
         var car = new Car
         {
+            UsagePurposes = dto.UsagePurposes?.Distinct().ToArray() ?? [],
             Name = dto.Name.Trim(),
             Description = string.IsNullOrWhiteSpace(dto.Description) ? null : dto.Description.Trim(),
             LicensePlate = dto.LicensePlate.Trim(),
@@ -201,6 +211,7 @@ public class CarsController : ControllerBase
         var statusError = await ValidateStatusTransitionAsync(car, status);
         if (statusError != null) return Conflict(new { message = statusError });
 
+        if (dto.UsagePurposes is not null) car.UsagePurposes = dto.UsagePurposes.Distinct().ToArray();
         if (dto.Description is not null)
             car.Description = string.IsNullOrWhiteSpace(dto.Description) ? null : dto.Description.Trim();
         car.Name = dto.Name.Trim(); car.LicensePlate = dto.LicensePlate.Trim();
@@ -323,6 +334,7 @@ public class CarsController : ControllerBase
     {
         if (d.Images != null && (d.Images.Count > 10 || d.Images.Any(i => i == null || string.IsNullOrWhiteSpace(i.Url))))
             return "Tối đa 10 ảnh và đường dẫn ảnh không được trống.";
+        if (d.UsagePurposes is not null && (d.UsagePurposes.Length > AllowedPurposes.Length || d.UsagePurposes.Any(p => !AllowedPurposes.Contains(p)))) return "Nhu cầu sử dụng không hợp lệ.";
         if (d.Description?.Length > 2000) return "Mô tả xe tối đa 2000 ký tự.";
         if (string.IsNullOrWhiteSpace(d.Name)) return "Tên xe không được trống.";
         if (string.IsNullOrWhiteSpace(d.LicensePlate)) return "Biển số không được trống.";

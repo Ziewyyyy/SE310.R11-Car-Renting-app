@@ -82,6 +82,17 @@
                 </div>
 
                 <div class="filter-group">
+                    <label>Nhu cầu sử dụng</label>
+                    <select @bind="query.Purpose" @bind:after="ApplyFilters">
+                        <option value="">Tất cả nhu cầu</option>
+                        @foreach (var purpose in CarUsagePurposes.Options)
+                        {
+                            <option value="@purpose.Code">@purpose.Label</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="filter-group">
                     <label>Số chỗ</label>
                     <div class="seat-options">
                         @foreach (var seat in new[] { 4, 5, 7, 9, 16 })

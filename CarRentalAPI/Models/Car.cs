@@ -6,6 +6,7 @@ public class Car
 
     public string Name { get; set; } = "";
     [System.ComponentModel.DataAnnotations.MaxLength(2000)]
+    public string[] UsagePurposes { get; set; } = [];
     public string? Description { get; set; }
     public string LicensePlate { get; set; } = "";
     public int ManufactureYear { get; set; }

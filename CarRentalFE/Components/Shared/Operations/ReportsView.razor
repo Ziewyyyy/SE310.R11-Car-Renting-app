@@ -23,7 +23,7 @@
             <label>Từ ngày<input type="date" @bind="from" /></label>
             <label>Đến ngày<input type="date" @bind="to" /></label>
             <button class="reports-btn reports-btn-primary" type="submit" disabled="@busy">Xem báo cáo</button>
-            <button class="reports-btn reports-btn-secondary" type="button" disabled="@busy || report is null" @onclick="SaveAsync">Lưu báo cáo</button>
+            <button class="reports-btn reports-btn-secondary" type="button" disabled="@(busy || report is null)" @onclick="SaveAsync">Lưu báo cáo</button>
         </form>
     </section>
 

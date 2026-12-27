@@ -55,7 +55,7 @@ public partial class ContractsController
     [HttpPost("documents/{bookingId:guid}/signed")]
     [RequestSizeLimit(MaxSignedPdf + 65536)]
     [RequestFormLimits(MultipartBodyLengthLimit = MaxSignedPdf)]
-    public async Task<IActionResult> UploadSignedDocument(Guid bookingId, [FromForm] IFormFile file, [FromForm] bool confirmedSigned)
+    public async Task<IActionResult> UploadSignedDocument(Guid bookingId, IFormFile file, [FromForm] bool confirmedSigned)
     {
         if (GetCurrentUserId() is not Guid staffId) return Unauthorized();
         if (!confirmedSigned) return BadRequest(new { message = "Nhân viên phải xác nhận bản PDF đã được hai bên ký." });
@@ -64,7 +64,7 @@ public partial class ContractsController
         using var ms = new MemoryStream();
         await file.CopyToAsync(ms);
         var bytes = ms.ToArray();
-        if (!bytes.AsSpan().StartsWith("%PDF-"u8) || !System.Text.Encoding.ASCII.GetString(bytes, Math.Max(0, bytes.Length - 1024), Math.Min(1024, bytes.Length)).Contains("%%EOF"))
+        if (!bytes.AsSpan().StartsWith(System.Text.Encoding.ASCII.GetBytes("%PDF-")) || !System.Text.Encoding.ASCII.GetString(bytes, Math.Max(0, bytes.Length - 1024), Math.Min(1024, bytes.Length)).Contains("%%EOF"))
             return BadRequest(new { message = "Tệp PDF không hợp lệ." });
 
         await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);

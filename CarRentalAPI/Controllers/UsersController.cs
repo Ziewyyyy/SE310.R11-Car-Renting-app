@@ -70,7 +70,7 @@ public class UsersController : ControllerBase
     [RequestSizeLimit(MaxAvatarBytes + 8192)]
     [RequestFormLimits(MultipartBodyLengthLimit = MaxAvatarBytes)]
     public async Task<IActionResult> UpdateMyAvatar(
-        [FromForm] IFormFile image, [FromServices] AppDbContext db, CancellationToken cancellationToken)
+        IFormFile image, [FromServices] AppDbContext db, CancellationToken cancellationToken)
     {
         if (GetCurrentUserId() is not Guid userId)
             return Unauthorized();

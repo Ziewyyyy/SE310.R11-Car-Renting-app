@@ -295,7 +295,7 @@ public class SupportRequestsController : ControllerBase
     [RequestSizeLimit(MaxAttachmentBytes + 32768)]
     [RequestFormLimits(MultipartBodyLengthLimit = MaxAttachmentBytes, ValueLengthLimit = 8192)]
     public async Task<IActionResult> CreateWithAttachment([FromForm] CreateSupportRequestDto dto,
-        [FromForm] IFormFile image, CancellationToken cancellationToken)
+        IFormFile image, CancellationToken cancellationToken)
     {
         if (image.Length is <= 0 or > MaxAttachmentBytes)
             return BadRequest(new { message = "Ảnh đính kèm tối đa 512 KB." });

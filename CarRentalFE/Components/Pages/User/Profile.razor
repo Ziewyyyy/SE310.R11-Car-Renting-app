@@ -341,7 +341,7 @@
         <div class="rento-modal profile-return-confirm" role="dialog" aria-modal="true" aria-label="Xác nhận yêu cầu trả xe">
             <h2>Xác nhận yêu cầu trả xe</h2>
             <p>Bạn muốn gửi yêu cầu trả xe <strong>@SelectedBooking.CarName</strong>?</p>
-            <p>Chọn ngày và giờ trả xe trong giờ hành chính (thứ Hai–thứ Sáu, 08:00–17:00, giờ Việt Nam).</p>
+            <p>Chọn giờ trả xe trong tương lai từ 08:00–17:00, tất cả các ngày trong tuần (giờ Việt Nam).</p>
             <p class="profile-return-range">Lịch thuê: @SelectedBooking.StartDate.AddHours(7).ToString("dd/MM/yyyy") – @ReturnMaxDay.ToString("dd/MM/yyyy"). Bạn có thể trả sớm trong khoảng này.</p>
             @if (ReturnMinDay > ReturnMaxDay)
             { <p class="profile-return-error">Đã quá ngày trả theo hợp đồng. Vui lòng liên hệ nhân viên.</p> }
@@ -457,9 +457,13 @@
         { returnError = "Ngày trả xe phải nằm trong thời gian thuê và không được chọn ngày đã qua."; return; }
         var local = DateTime.SpecifyKind(returnDay.Value.Date + time, DateTimeKind.Unspecified);
         var appointment = new DateTimeOffset(local, TimeSpan.FromHours(7));
-        if (appointment <= DateTimeOffset.UtcNow || local.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ||
-            time < TimeSpan.FromHours(8) || time > TimeSpan.FromHours(17))
-        { returnError = "Chọn giờ trong tương lai từ 08:00–17:00, thứ Hai–thứ Sáu."; return; }
+        if (appointment <= DateTimeOffset.UtcNow ||
+            time < TimeSpan.FromHours(8) ||
+            time > TimeSpan.FromHours(17))
+        {
+            returnError = "Chọn giờ trong tương lai từ 08:00–17:00, tất cả các ngày trong tuần.";
+            return;
+        }
         sendingReturn = true;
         returnError = null;
         try

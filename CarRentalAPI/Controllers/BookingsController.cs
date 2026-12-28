@@ -217,9 +217,15 @@ public partial class BookingsController : ControllerBase
         var local = appointment.AddHours(7);
         if (local.Date < booking.PickupDate.AddHours(7).Date || local.Date > booking.ReturnDate.AddHours(7).Date)
             return BadRequest(new { message = "Ngày trả xe phải nằm trong thời gian thuê theo hợp đồng." });
-        if (appointment <= DateTime.UtcNow || local.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ||
-            local.TimeOfDay < TimeSpan.FromHours(8) || local.TimeOfDay > TimeSpan.FromHours(17))
-            return BadRequest(new { message = "Chọn thời điểm trong tương lai, từ 08:00 đến 17:00 thứ Hai–thứ Sáu (giờ Việt Nam)." });
+        if (appointment <= DateTime.UtcNow ||
+            local.TimeOfDay < TimeSpan.FromHours(8) ||
+            local.TimeOfDay > TimeSpan.FromHours(17))
+        {
+            return BadRequest(new
+            {
+                message = "Chọn thời điểm trong tương lai, từ 08:00 đến 17:00, tất cả các ngày trong tuần (giờ Việt Nam)."
+            });
+        }
         var contractActive = await _db.Contracts.AnyAsync(c => c.BookingId == id && c.Status == "Active");
         if (!contractActive) return Conflict(new { message = "Đơn thuê chưa có hợp đồng đang hiệu lực." });
         booking.ReturnAppointmentAt = appointment;

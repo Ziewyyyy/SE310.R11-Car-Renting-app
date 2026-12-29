@@ -16,10 +16,11 @@ public class ReviewDto
     public Guid CustomerId { get; set; }
     public string CustomerName { get; set; } = "";
     public string CarName { get; set; } = "";
+    public string LicensePlate { get; set; } = "";
     public int Rating { get; set; }
     public string Content { get; set; } = "";
     public DateTime CreatedAt { get; set; }
-    public string Status { get; set; } = "Pending";
+    public string Status { get; set; } = "Approved";
     public string AdminReply { get; set; } = "";
     public DateTime? RepliedAt { get; set; }
 }

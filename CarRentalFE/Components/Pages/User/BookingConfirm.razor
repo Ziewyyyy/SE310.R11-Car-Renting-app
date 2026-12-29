@@ -162,7 +162,7 @@
 
                                 <b>@Pickup.ToString("dd/MM/yyyy · HH:mm")</b>
 
-                                <em>Quận 1, TP. Hồ Chí Minh</em>
+                                <em>12 Linh Xuân, TP. Hồ Chí Minh</em>
                             </div>
                         </div>
 
@@ -265,6 +265,9 @@
     [SupplyParameterFromQuery(Name = "returnDate")]
 
     public string? ReturnText { get; set; }
+
+    [SupplyParameterFromQuery(Name = "pickupTime")]
+    public string? PickupTimeText { get; set; }
 
 
 
@@ -632,9 +635,19 @@
 
 
 
-            Pickup = pickup;
-
-            Return = returnDate;
+            var selectedTime = TimeSpan.FromHours(9);
+            if (!string.IsNullOrWhiteSpace(PickupTimeText) && !TimeSpan.TryParse(PickupTimeText, CultureInfo.InvariantCulture, out selectedTime))
+            {
+                pageError = "Giờ nhận xe không hợp lệ.";
+                return;
+            }
+            if (selectedTime < TimeSpan.FromHours(8) || selectedTime > TimeSpan.FromHours(17))
+            {
+                pageError = "Giờ nhận xe phải từ 08:00 đến 17:00.";
+                return;
+            }
+            Pickup = pickup.Date.Add(selectedTime);
+            Return = returnDate.Date.Add(selectedTime);
 
 
 
@@ -931,7 +944,7 @@
 
             var (ok, error, booking) = await Api.CreateBookingAsync(
 
-            new BookingCreateRequest(response!.Car!.Id, Pickup, Return));
+            new BookingCreateRequest(response!.Car!.Id, Pickup.Date, Return.Date, Pickup.ToString("HH:mm")));
 
 
 

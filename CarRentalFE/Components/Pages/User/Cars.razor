@@ -19,40 +19,119 @@
             <p>@result.Total xe phù hợp tại TP. Hồ Chí Minh</p>
         </div>
 
-        <section class="search-panel">
-            <div class="search-field location-field">
-                <label>Địa điểm nhận xe</label>
-                <div class="search-input">
-                    <span>⌖</span>
-                    <input value="12 Linh Xuân" readonly />
-                </div>
-            </div>
-
+        <section class="search-panel search-panel-refined">
             <div class="search-field">
-                <label>Giờ nhận xe</label>
-                <select @bind="pickupTime">
-                    @foreach (var slot in Enumerable.Range(0, 19).Select(i => TimeSpan.FromHours(8).Add(TimeSpan.FromMinutes(30 * i))))
-                    {
-                        var label = DateTime.Today.Add(slot).ToString("HH:mm");
-                        <option value="@label">@label</option>
-                    }
-                </select>
-            </div>
-
-            <div class="search-field">
-                <label>Nhận xe</label>
+                <label>Ngày nhận xe</label>
                 <input type="date" @bind="pickupDate" />
             </div>
 
             <div class="search-field">
-                <label>Trả xe</label>
+                <label>Ngày trả xe</label>
                 <input type="date" @bind="returnDate" />
+            </div>
+
+            <div class="search-field pickup-time-field">
+                <label>Giờ nhận xe</label>
+                <div class="pickup-time-control">
+                    <span class="pickup-time-icon">◷</span>
+                    <select class="pickup-time-select" @bind="pickupTime">
+                        @foreach (var slot in Enumerable.Range(0, 19).Select(i => TimeSpan.FromHours(8).Add(TimeSpan.FromMinutes(30 * i))))
+                        {
+                            var label = DateTime.Today.Add(slot).ToString("HH:mm");
+                            <option value="@label">@label</option>
+                        }
+                    </select>
+                    <span class="pickup-time-hint">30 phút / khung</span>
+                </div>
             </div>
 
             <button class="search-btn" @onclick="ApplyFilters">
                 <span>⌕</span> Tìm xe ngay
             </button>
         </section>
+
+        <style>
+            .search-panel-refined {
+                grid-template-columns: minmax(170px, 1fr) minmax(170px, 1fr) minmax(190px, 1.05fr) auto;
+                align-items: end;
+                gap: 14px;
+            }
+            .search-panel-refined .search-field {
+                min-width: 0;
+                display: flex;
+                flex-direction: column;
+                gap: 9px;
+            }
+            .search-panel-refined .search-field label {
+                color: #183044;
+                font-size: 13px;
+                font-weight: 700;
+                letter-spacing: .01em;
+            }
+            .search-panel-refined .search-field > input,
+            .pickup-time-control {
+                width: 100%;
+                min-height: 48px;
+                box-sizing: border-box;
+                border: 1px solid #d8e2e9;
+                border-radius: 12px;
+                background: #fff;
+                transition: border-color .18s ease, box-shadow .18s ease;
+            }
+            .search-panel-refined .search-field > input {
+                padding: 0 13px;
+                color: #183044;
+                font: inherit;
+            }
+            .pickup-time-control {
+                display: flex;
+                align-items: center;
+                gap: 9px;
+                padding: 0 11px;
+            }
+            .pickup-time-control:focus-within,
+            .search-panel-refined .search-field > input:focus {
+                border-color: #20bcd2;
+                box-shadow: 0 0 0 3px rgba(32, 188, 210, .14);
+                outline: none;
+            }
+            .pickup-time-icon {
+                color: #11a9c0;
+                font-size: 21px;
+                line-height: 1;
+            }
+            .pickup-time-select {
+                flex: 1;
+                min-width: 0;
+                height: 44px;
+                border: 0;
+                outline: 0;
+                background: transparent;
+                color: #183044;
+                font-size: 15px;
+                font-weight: 650;
+                cursor: pointer;
+            }
+            .pickup-time-hint {
+                color: #8293a0;
+                font-size: 10px;
+                white-space: nowrap;
+            }
+            @media (max-width: 900px) {
+                .search-panel-refined {
+                    grid-template-columns: repeat(2, minmax(0, 1fr));
+                }
+            }
+            @media (max-width: 560px) {
+                .search-panel-refined {
+                    grid-template-columns: 1fr;
+                }
+                .search-panel-refined .search-btn {
+                    width: 100%;
+                    justify-content: center;
+                }
+            }
+        </style>
 
         <div class="cars-content">
 

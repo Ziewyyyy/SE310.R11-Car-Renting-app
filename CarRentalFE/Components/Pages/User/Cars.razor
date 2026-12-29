@@ -303,7 +303,7 @@
                                             <small>/ ngày</small>
                                         </div>
 
-                                        <a href="@($"/user/cars/{car.Id}")"
+                                        <a href="@($"/user/cars/{car.Id}?pickupDate={pickupDate:yyyy-MM-dd}&returnDate={returnDate:yyyy-MM-dd}&pickupTime={Uri.EscapeDataString(pickupTime)}")"
                                            class="detail-link">
                                             Xem chi tiết <span>›</span>
                                         </a>

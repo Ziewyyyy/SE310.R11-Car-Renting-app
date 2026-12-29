@@ -2,31 +2,221 @@
 @inject CarApiService Api
 @inject IJSRuntime JS
 
-<div class="d-flex flex-wrap align-items-center gap-2">
-    @if (DraftAvailable || CanPrepare)
+<div class="contract-document-panel">
+    <div class="contract-document-header">
+        <div class="contract-document-icon">PDF</div>
+        <div class="contract-document-heading-text">
+            <strong>Hợp đồng thuê xe</strong>
+            <small>PDF · Tối đa 10 MB</small>
+        </div>
+    </div>
+
+    @if (DraftAvailable || CanPrepare || SignedAvailable)
     {
-        <button type="button" class="contract-action-btn" disabled="@busy" @onclick='() => DownloadAsync(DraftAvailable ? "draft" : "export")'>
-            @(DraftAvailable ? "Tải hợp đồng PDF" : "Xuất hợp đồng PDF")
-        </button>
-    }
-    @if (SignedAvailable)
-    {
-        <button type="button" class="contract-action-btn" disabled="@busy" @onclick='() => DownloadAsync("signed")'>Tải PDF đã ký</button>
-    }
-    else if (CanPrepare && DraftAvailable)
-    {
-        <div class="d-flex flex-column gap-1">
-            <label class="small">Bản hợp đồng đã ký (PDF, tối đa 10 MB)</label>
-            <InputFile OnChange="ChooseFile" accept=".pdf,application/pdf" disabled="@busy" />
-            <label><input type="checkbox" @bind="confirmed" disabled="@busy" /> Hai bên đã ký đúng hợp đồng của đơn này</label>
-            <button type="button" class="contract-action-btn primary" disabled="@(busy || selected == null || !confirmed)" @onclick="UploadAsync">Tải hợp đồng lên</button>
+        <div class="contract-document-buttons">
+            @if (DraftAvailable || CanPrepare)
+            {
+                <button type="button"
+                        class="contract-action-btn"
+                        disabled="@busy"
+                        @onclick='() => DownloadAsync(DraftAvailable ? "draft" : "export")'>
+                    @(DraftAvailable ? "Tải hợp đồng PDF" : "Xuất hợp đồng PDF")
+                </button>
+            }
+            @if (SignedAvailable)
+            {
+                <button type="button"
+                        class="contract-action-btn"
+                        disabled="@busy"
+                        @onclick='() => DownloadAsync("signed")'>
+                    Tải PDF đã ký
+                </button>
+            }
         </div>
     }
-    @if (!string.IsNullOrEmpty(message))
+
+    @if (CanPrepare && DraftAvailable && !SignedAvailable)
     {
-        <span role="status" class="small">@message</span>
+        <div class="contract-upload-panel">
+            <label class="contract-upload-label">Bản hợp đồng đã ký</label>
+            <InputFile class="contract-upload-input"
+                       OnChange="ChooseFile"
+                       accept=".pdf,application/pdf"
+                       disabled="@busy" />
+
+            @if (selected is not null)
+            {
+                <div class="contract-selected-file">
+                    <span class="contract-selected-name">📄 @selected.Name</span>
+                    <small>@((selected.Size / 1024.0).ToString("N0")) KB</small>
+                </div>
+            }
+
+            <label class="contract-confirm-sign">
+                <input type="checkbox" @bind="confirmed" disabled="@busy" />
+                <span>Hai bên đã ký đúng hợp đồng của đơn này</span>
+            </label>
+
+            <button type="button"
+                    class="contract-action-btn primary contract-upload-submit"
+                    disabled="@(busy || selected is null || !confirmed)"
+                    @onclick="UploadAsync">
+                @(busy ? "Đang xử lý..." : "Tải hợp đồng lên")
+            </button>
+        </div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(message))
+    {
+        <div role="status" class="contract-upload-message">@message</div>
     }
 </div>
+
+<style>
+    .contract-document-panel {
+        width: 100%;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        margin-top: 10px;
+        padding: 16px;
+        box-sizing: border-box;
+        background: #14232f;
+        border: 1px solid #354c5c;
+        border-radius: 10px;
+    }
+
+    .contract-document-header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .contract-document-icon {
+        width: 40px;
+        height: 40px;
+        flex: 0 0 40px;
+        display: grid;
+        place-items: center;
+        border-radius: 9px;
+        color: #ffaaaa;
+        background: rgba(239, 100, 100, .12);
+        font-size: 12px;
+        font-weight: 800;
+    }
+
+    .contract-document-heading-text strong,
+    .contract-document-heading-text small {
+        display: block;
+    }
+
+    .contract-document-heading-text strong {
+        color: #e7f1f8;
+        font-size: 13px;
+        font-weight: 700;
+    }
+
+    .contract-document-heading-text small {
+        margin-top: 4px;
+        color: #819caf;
+        font-size: 11px;
+    }
+
+    .contract-document-buttons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .contract-upload-panel {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding: 14px;
+        background: #192c39;
+        border: 1px solid #30495b;
+        border-radius: 8px;
+    }
+
+    .contract-upload-label {
+        color: #dceaf4;
+        font-size: 12px;
+        font-weight: 700;
+    }
+
+    .contract-upload-input {
+        display: block;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        padding: 11px;
+        box-sizing: border-box;
+        color: #b9cbd8;
+        background: #14232f;
+        border: 1px dashed #456276;
+        border-radius: 7px;
+        font-size: 12px;
+    }
+
+    .contract-selected-file {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 10px;
+        color: #dceaf4;
+        background: #203746;
+        border-radius: 6px;
+        font-size: 12px;
+    }
+
+    .contract-selected-name {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .contract-selected-file small {
+        color: #8ca6ba;
+        white-space: nowrap;
+    }
+
+    .contract-confirm-sign {
+        display: flex;
+        align-items: flex-start;
+        gap: 9px;
+        color: #c6d8e5;
+        font-size: 12px;
+        line-height: 1.5;
+        cursor: pointer;
+    }
+
+    .contract-confirm-sign input {
+        flex: 0 0 auto;
+        margin: 3px 0 0;
+        accent-color: #17c5e2;
+    }
+
+    .contract-upload-submit {
+        width: 100%;
+        min-height: 40px;
+        justify-content: center;
+        font-size: 12px;
+    }
+
+    .contract-upload-message {
+        color: #f2b94b;
+        font-size: 12px;
+    }
+
+    @@media (max-width: 560px) {
+        .contract-document-panel { padding: 11px; }
+        .contract-upload-panel { padding: 10px; }
+        .contract-document-buttons { flex-direction: column; }
+        .contract-document-buttons .contract-action-btn { width: 100%; }
+    }
+</style>
 
 @code {
     [Parameter] public Guid BookingId { get; set; }
@@ -34,6 +224,7 @@
     [Parameter] public bool SignedAvailable { get; set; }
     [Parameter] public bool CanPrepare { get; set; }
     [Parameter] public EventCallback Changed { get; set; }
+
     private const long MaxBytes = 10 * 1024 * 1024;
     private IBrowserFile? selected;
     private bool confirmed;
@@ -46,9 +237,15 @@
         confirmed = false;
         message = null;
         var file = args.File;
-        if (file.Size > MaxBytes || !file.Name.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
-            message = "Vui lòng chọn PDF không vượt quá 10 MB.";
-        else selected = file;
+
+        if (file.Size <= 0 || file.Size > MaxBytes ||
+            !file.Name.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+        {
+            message = "Vui lòng chọn PDF hợp lệ, không vượt quá 10 MB.";
+            return;
+        }
+
+        selected = file;
     }
 
     private async Task DownloadAsync(string kind)
@@ -59,29 +256,51 @@
         try
         {
             var result = await Api.DownloadContractDocumentAsync(BookingId, kind);
-            if (result.Bytes == null) { message = result.Error ?? "Không tải được tệp."; return; }
+            if (result.Bytes == null)
+            {
+                message = result.Error ?? "Không tải được tệp.";
+                return;
+            }
+
             using var stream = new MemoryStream(result.Bytes);
             using var reference = new DotNetStreamReference(stream);
             await JS.InvokeVoidAsync("downloadRentoFile", result.Name ?? "hop-dong.pdf", reference, result.MediaType);
             if (kind == "export") await Changed.InvokeAsync();
         }
-        catch (Exception) { message = "Không tải được hợp đồng. Hãy tải lại trang."; }
-        finally { busy = false; }
+        catch (Exception)
+        {
+            message = "Không tải được hợp đồng. Hãy tải lại trang.";
+        }
+        finally
+        {
+            busy = false;
+        }
     }
 
     private async Task UploadAsync()
     {
-        if (busy || selected == null || !confirmed || !CanPrepare || SignedAvailable) return;
+        if (busy || selected is null || !confirmed || !CanPrepare || SignedAvailable) return;
         busy = true;
         message = null;
         try
         {
             await using var stream = selected.OpenReadStream(MaxBytes);
             var result = await Api.UploadSignedContractAsync(BookingId, stream, confirmed);
-            message = result.Ok ? "" : result.Error;
-            if (result.Ok) { selected = null; confirmed = false; await Changed.InvokeAsync(); }
+            message = result.Ok ? null : result.Error;
+            if (result.Ok)
+            {
+                selected = null;
+                confirmed = false;
+                await Changed.InvokeAsync();
+            }
         }
-        catch (Exception) { message = "Không tải được PDF. Hãy thử lại."; }
-        finally { busy = false; }
+        catch (Exception)
+        {
+            message = "Không tải được PDF. Hãy thử lại.";
+        }
+        finally
+        {
+            busy = false;
+        }
     }
 }

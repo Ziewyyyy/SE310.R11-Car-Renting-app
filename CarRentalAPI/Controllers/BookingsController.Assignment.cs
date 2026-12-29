@@ -4,6 +4,7 @@ using CarRentalAPI.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using CarRentalAPI.Data;
 
 namespace CarRentalAPI.Controllers;
 

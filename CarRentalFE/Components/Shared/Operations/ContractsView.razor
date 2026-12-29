@@ -324,12 +324,7 @@
                                         {
                                             var remaining = Math.Max(0, settlement.TotalAmount + settlement.ReturnFees.Value - settlement.PaidAmount);
                                             var refund = settlement.SettlementRefundAmount ?? Math.Max(0, settlement.PaidAmount - settlement.TotalAmount - settlement.ReturnFees.Value);
-                                            <div class="w-100 small">
-                                                <div>Gia hạn (đã gồm trong tiền thuê): @settlement.ApprovedExtensionAmount.ToString("N0") đ</div>
-                                                <div>Phí trả xe: @settlement.ReturnFees.Value.ToString("N0") đ</div>
-                                                <div>Đã thu: @settlement.PaidAmount.ToString("N0") đ</div>
-                                                <div>Còn thu: @remaining.ToString("N0") đ · Phải hoàn: @refund.ToString("N0") đ</div>
-                                            </div>
+                                        
                                             @if (IsOperationsStaff && settlement.Status == "ReturnRequested")
                                             {
                                                 <button type="button" class="contract-action-btn primary" disabled="@(returning || remaining > 0 || settlement.HasPendingPayment)" @onclick="() => FinishReturnAsync(contract.BookingId)">Hoàn tất trả xe</button>

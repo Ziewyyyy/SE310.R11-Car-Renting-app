@@ -8,8 +8,6 @@ namespace CarRentalAPI.Controllers;
 
 public record CreateReviewRequest(Guid BookingId, int Rating, string Content);
 public record EditReviewRequest(int Rating, string Content);
-public record ReplyReviewRequest(string Content);
-public record ReviewStatusRequest(string Status);
 
 [ApiController]
 [Route("reviews")]
@@ -65,7 +63,7 @@ public class ReviewsController : ControllerBase
             return Conflict(new { message = "Đơn thuê này đã được đánh giá." });
 
         var review = new Review { CustomerId = userId, CarId = booking.CarId,
-            BookingId = booking.Id, Rating = input.Rating, Content = content, Status = "Pending" };
+            BookingId = booking.Id, Rating = input.Rating, Content = content, Status = "Approved" };
         _db.Reviews.Add(review);
         try { await _db.SaveChangesAsync(); }
         catch (DbUpdateException) { return Conflict(new { message = "Đơn thuê đã được đánh giá hoặc dữ liệu bị trùng." }); }
@@ -87,7 +85,7 @@ public class ReviewsController : ControllerBase
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(r => r.Rating, input.Rating)
                 .SetProperty(r => r.Content, content)
-                .SetProperty(r => r.Status, "Pending")
+                .SetProperty(r => r.Status, "Approved")
                 .SetProperty(r => r.AdminReply, "")
                 .SetProperty(r => r.RepliedAt, (DateTime?)null));
         return updated == 0 ? NotFound(new { message = "Không tìm thấy đánh giá có thể sửa." }) : NoContent();
@@ -109,9 +107,10 @@ public class ReviewsController : ControllerBase
     public async Task<IActionResult> All()
     {
         var rows = await _db.Reviews.AsNoTracking().OrderByDescending(r => r.CreatedAt)
-            .Select(r => new { r.Id, r.BookingId, r.CustomerId,
+            .Select(r => new { r.Id, r.BookingId, r.CarId, r.CustomerId,
                 CustomerName = _db.Users.Where(u => u.Id == r.CustomerId).Select(u => u.FullName).FirstOrDefault(),
                 CarName = _db.Cars.Where(c => c.Id == r.CarId).Select(c => c.Name).FirstOrDefault(),
+                LicensePlate = _db.Cars.Where(c => c.Id == r.CarId).Select(c => c.LicensePlate).FirstOrDefault(),
                 r.Rating, r.Content, r.CreatedAt, r.Status, r.AdminReply, r.RepliedAt })
             .ToListAsync();
         return Ok(rows);
@@ -132,39 +131,12 @@ public class ReviewsController : ControllerBase
         return File(avatar.AvatarImage, avatar.AvatarContentType);
     }
 
-    [HttpPut("{id:guid}/reply")]
-    [Authorize(Roles = UserRoles.Admin)]
-    public async Task<IActionResult> Reply(Guid id, ReplyReviewRequest input)
-    {
-        var content = input.Content?.Trim() ?? "";
-        if (content.Length is < 2 or > 2000) return BadRequest(new { message = "Phản hồi cần 2-2000 ký tự." });
-        var review = await _db.Reviews.FindAsync(id);
-        if (review == null) return NotFound();
-        review.AdminReply = content;
-        review.RepliedAt = DateTime.UtcNow;
-        await _db.SaveChangesAsync();
-        return NoContent();
-    }
-
-    [HttpPut("{id:guid}/status")]
-    [Authorize(Roles = UserRoles.Admin)]
-    public async Task<IActionResult> ChangeStatus(Guid id, ReviewStatusRequest input)
-    {
-        if (input.Status is not ("Pending" or "Approved" or "Hidden"))
-            return BadRequest(new { message = "Trạng thái không hợp lệ." });
-        var review = await _db.Reviews.FindAsync(id);
-        if (review == null) return NotFound();
-        review.Status = input.Status;
-        await _db.SaveChangesAsync();
-        return NoContent();
-    }
-
     [AllowAnonymous]
     [HttpGet("car/{carId:guid}")]
     public async Task<IActionResult> PublicByCar(Guid carId)
     {
         var reviews = await _db.Reviews.AsNoTracking()
-            .Where(r => r.CarId == carId && r.Status == "Approved")
+            .Where(r => r.CarId == carId && r.Status != "Hidden")
             .OrderByDescending(r => r.CreatedAt)
             .Select(r => new { r.Rating, r.Content, r.CreatedAt, r.AdminReply,
                 CustomerName = _db.Users.Where(u => u.Id == r.CustomerId).Select(u => u.FullName).FirstOrDefault() })

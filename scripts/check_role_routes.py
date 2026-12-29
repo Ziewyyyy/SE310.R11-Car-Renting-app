@@ -91,8 +91,6 @@ for f, method, role in [
     ("ContractsController.cs", "UpdateStatus", "Staff"),
     ("RentalExtensionsController.cs", "Review", "Staff"),
     ("TestDrivesController.cs", "Review", "Staff"),
-    ("ReviewsController.cs", "Reply", "Admin"),
-    ("ReviewsController.cs", "ChangeStatus", "Admin"),
     ("NotificationsController.cs", "Create", "Admin"),
     ("PaymentsController.VnPayRefund.cs", "RefundViaVnPay", "Admin"),
     ("PaymentsController.VnPayRefund.cs", "ReconcileGatewayRefund", "Admin"),
@@ -107,6 +105,8 @@ for m in ("GetAll", "GetAssignees", "GetById", "UpdateStatus", "Assign", "AddRep
 action_roles("UsersController.cs", "ChangeMyPassword", 'UserRoles.Admin + "," + UserRoles.Customer')
 action_roles("ReviewsController.cs", "Delete", 'UserRoles.Customer + "," + UserRoles.Admin')
 action_roles("ReviewsController.cs", "All", 'UserRoles.Admin + "," + UserRoles.Staff')
+reviews = read(API / "ReviewsController.cs")
+require('[HttpPut("{id:guid}/reply")]' not in reviews and '[HttpPut("{id:guid}/status")]' not in reviews, "Review moderation endpoints must not exist")
 require('[Authorize(Roles = UserRoles.Admin)]' in read(API / "AdminCustomersController.cs"), "Customer management auth")
 require('[Authorize(Roles = UserRoles.Admin + "," + UserRoles.Customer)]' in read(API / "NotificationsController.cs"), "Notification auth")
 require('payment.Method == "Cash" ? !User.IsInRole(UserRoles.Staff) : !User.IsInRole(UserRoles.Admin)' in read(API / "PaymentsController.cs"), "Refund role guard")

@@ -39,14 +39,4 @@ public class ReviewApiService
         await EnsureAsync(response);
     }
 
-    public async Task ReplyAsync(Guid id, string content)
-    {
-        using var response = await (await ClientAsync()).PutAsJsonAsync($"reviews/{id}/reply", new { content });
-        await EnsureAsync(response);
-    }
-    public async Task ChangeStatusAsync(Guid id, string status)
-    {
-        using var response = await (await ClientAsync()).PutAsJsonAsync($"reviews/{id}/status", new { status });
-        await EnsureAsync(response);
-    }
 }

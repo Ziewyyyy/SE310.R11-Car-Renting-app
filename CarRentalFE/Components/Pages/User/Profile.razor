@@ -234,6 +234,7 @@
             <p><b>Mã đơn:</b> @SelectedBooking.Id</p>
             <p><b>Xe:</b> @SelectedBooking.CarName</p>
             <p><b>Thời gian:</b> @SelectedBooking.DateText</p>
+            @if (SelectedBooking.PickupAppointmentAt is DateTime pickup) { <p><b>Hẹn nhận xe:</b> @pickup.AddHours(7).ToString("dd/MM/yyyy HH:mm") (GMT+7)</p> }
             <p><b>Trạng thái:</b> @SelectedBooking.Status</p>
             <p><b>Tiền thuê:</b> @SelectedBooking.RentalAmount.ToString("N0") ₫</p>
             @if (SelectedBooking.DepositAmount is decimal deposit)
@@ -246,24 +247,28 @@
                 var paid = PaidOf(SelectedBooking.BookingId);
                 <p><b>Đã thanh toán:</b> @paid.ToString("N0") ₫</p>
                 var chosen = payments.FirstOrDefault(p => p.BookingId == SelectedBooking.BookingId &&
-                    (p.Status == "Verified" || (p.Status == "Pending" && p.Method != "VNPay")));
+                    (p.Status == "Verified" || p.Status == "Pending"));
                 var remaining = Math.Max(0, SelectedBooking.Price - paid);
-                var activeVnPay = payments.FirstOrDefault(p => p.BookingId == SelectedBooking.BookingId &&
-                    p.Method == "VNPay" && p.Status == "Pending" && p.VnPayExpiresAt > DateTime.UtcNow);
                 <p><b>Còn phải thanh toán:</b> @remaining.ToString("N0") ₫</p>
-                @if (chosen is not null)
+                @if (chosen is null && remaining > 0)
                 {
-                    <p>Đã chọn phương thức thanh toán. Chờ @(chosen.Method == "Cash" ? "nhân viên" : "quản trị viên") xác nhận đã nhận tiền.</p>
-                    <button disabled="@paying" @onclick="RefreshPaymentsAsync">Cập nhật trạng thái</button>
-                }
-                @if (activeVnPay is not null && chosen is null && remaining > 0)
-                {
-                    <p>Giao dịch VNPay đang chờ. Hết hạn lúc @(activeVnPay.VnPayExpiresAt?.AddHours(7).ToString("HH:mm:ss")) (GMT+7).</p>
-                    <button disabled="@paying" @onclick='() => PayAsync("VNPay")'>Tiếp tục VNPay</button>
-                    <button disabled="@paying" @onclick="RefreshPaymentsAsync">Cập nhật trạng thái</button>
-                }
-                else if (chosen is null && remaining > 0)
-                {
+                    @if (SelectedBooking.RawStatus == "Confirmed" && SelectedBooking.PickupAppointmentAt is null)
+                    {
+                        <label for="pickup-time">Giờ nhận xe (GMT+7) – @SelectedBooking.StartDate.AddHours(7).ToString("dd/MM/yyyy")</label>
+                        <select id="pickup-time" class="form-control" @bind="pickupTime">
+                            <option value="">Chọn giờ nhận xe</option>
+                            @foreach (var slot in Enumerable.Range(0, 19).Select(i => TimeSpan.FromHours(8).Add(TimeSpan.FromMinutes(30 * i))))
+                            {
+                                var local = SelectedBooking.StartDate.AddHours(7).Date + slot;
+                                var utc = DateTime.SpecifyKind(local.AddHours(-7), DateTimeKind.Utc);
+                                if (utc > DateTime.UtcNow && utc >= SelectedBooking.StartDate && SelectedBooking.CurrentReturnDate is DateTime end && utc < end)
+                                {
+                                    var label = local.ToString("HH:mm");
+                                    <option value="@label">@label</option>
+                                }
+                            }
+                        </select>
+                    }
                     <div class="pm-grid">
                         @foreach (var m in PayMethods)
                         {
@@ -281,7 +286,7 @@
                     <p>Sau khi thanh toán, hãy đến nhận xe. Nhân viên sẽ kiểm tra nhận xe trước khi giao xe và lập hợp đồng.</p>
                 }
             }
-            <p>@payMessage</p>
+            @if (!string.IsNullOrWhiteSpace(payMessage)) { <p>@payMessage</p> }
             <div class="profile-return-actions profile-booking-actions">
                 <button type="button" class="profile-close-button" @onclick="CloseBooking">Đóng</button>
                 @if (SelectedBooking.RawStatus is "Active" or "InProgress")
@@ -537,6 +542,7 @@
                     CarName = b.CarName,
                     DateText = $"{b.PickupDate:dd/MM/yyyy} – {b.ReturnDate:dd/MM/yyyy}",
                     StartDate = b.PickupDate,
+                    PickupAppointmentAt = b.PickupAppointmentAt,
                     CurrentReturnDate = b.ReturnDate,
                     ReturnAppointmentAt = b.ReturnAppointmentAt,
                     Price = b.AmountDue ?? b.TotalAmount,
@@ -588,39 +594,44 @@
     private void SelectStatus(string status) => SelectedStatus = status;
     private void ToggleDateFilter() => ShowDateFilter = !ShowDateFilter;
     private void ClearDates() { FromDate = null; ToDate = null; }
-    private void ShowBooking(BookingItem booking) { SelectedBooking = booking; payMessage = ""; }
+    private void ShowBooking(BookingItem booking) { SelectedBooking = booking; payMessage = ""; pickupTime = ""; }
 
     private List<PaymentInfo> payments = new();
     private bool paying;
     private string payMessage = "";
     private decimal PaidOf(Guid id) => payments.Where(p => p.BookingId == id && p.Status == "Success").Sum(p => p.Amount);
 
-    private string payMethod = "VNPay";
+    private string pickupTime = "";
+    private string payMethod = "Cash";
     private static readonly (string Value, string Icon, string Title, string Note)[] PayMethods =
     {
-        ("VNPay", "💳", "VNPay", "Thanh toán trực tuyến qua VNPay · hiệu lực 2 phút"),
+        ("BankTransfer", "💳", "Chuyển khoản", "Chờ quản trị viên xác nhận"),
         ("Cash", "💵", "Trả tại chỗ", "Thanh toán khi nhận xe")
     };
-
-    private async Task RefreshPaymentsAsync()
-    {
-        try { payments = await Api.GetPaymentsAsync(true); }
-        catch (Exception) { payMessage = "Không tải được trạng thái thanh toán."; }
-    }
 
     private async Task PayAsync(string method)
     {
         if (SelectedBooking is null || paying) return;
+        DateTimeOffset? appointment = null;
+        payMessage = "";
+        if (SelectedBooking.RawStatus == "Confirmed" && SelectedBooking.PickupAppointmentAt is null)
+        {
+            if (!TimeSpan.TryParseExact(pickupTime, @"hh\:mm", System.Globalization.CultureInfo.InvariantCulture, out var time))
+            { payMessage = "Vui lòng chọn giờ nhận xe."; return; }
+            appointment = new DateTimeOffset(DateTime.SpecifyKind(SelectedBooking.StartDate.AddHours(7).Date + time, DateTimeKind.Unspecified), TimeSpan.FromHours(7));
+        }
         paying = true;
         try
         {
-            var r = await Api.CreatePaymentAsync(SelectedBooking.BookingId, method, payFull: true);
+            var r = await Api.CreatePaymentAsync(SelectedBooking.BookingId, method, payFull: true, pickupAppointmentAt: appointment);
             if (!r.Ok) payMessage = r.Error ?? "Không thể thanh toán.";
             else if (r.Url != null) Navigation.NavigateTo(r.Url, forceLoad: true);
             else
             {
-                payments = await Api.GetPaymentsAsync(true);
-                payMessage = "Đã tạo yêu cầu thanh toán. Vui lòng chờ xác nhận.";
+                var id = SelectedBooking.BookingId;
+                await LoadBookingsAsync();
+                SelectedBooking = Bookings.FirstOrDefault(b => b.BookingId == id);
+                payMessage = "";
             }
         }
         catch (Exception ex) { payMessage = "Lỗi thanh toán: " + ex.Message; }
@@ -638,6 +649,7 @@
         public string CarId { get; set; } = "";
         public string DateText { get; set; } = "";
         public DateTime StartDate { get; set; }
+        public DateTime? PickupAppointmentAt { get; set; }
         public DateTime? CurrentReturnDate { get; set; }
         public DateTime? ReturnAppointmentAt { get; set; }
         public decimal Price { get; set; }

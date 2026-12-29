@@ -82,7 +82,7 @@ public partial class BookingsController : ControllerBase
             .OrderByDescending(b => b.CreatedAt)
             .Select(b => new
             {
-                b.Id, b.PickupDate, b.ReturnDate, b.ReturnAppointmentAt, b.TotalAmount, b.DepositAmount, AmountDue = b.TotalAmount + (b.DepositAmount ?? 0), b.Status, b.CreatedAt,
+                b.Id, b.PickupDate, b.ReturnDate, b.PickupAppointmentAt, b.ReturnAppointmentAt, b.TotalAmount, b.DepositAmount, AmountDue = b.TotalAmount + (b.DepositAmount ?? 0), b.Status, b.CreatedAt,
                 CarId = b.CarId, CarName = b.Car.Name, LicensePlate = b.Car.LicensePlate,
                 CustomerName = b.Customer.FullName, CustomerPhone = b.Customer.Phone,
                 CustomerEmail = b.Customer.Email,
@@ -106,7 +106,7 @@ public partial class BookingsController : ControllerBase
         var list = await query.OrderByDescending(b => b.CreatedAt)
             .Select(b => new
             {
-                b.Id, b.PickupDate, b.ReturnDate, b.ReturnAppointmentAt, b.TotalAmount, b.DepositAmount, AmountDue = b.TotalAmount + (b.DepositAmount ?? 0), b.Status, b.CreatedAt,
+                b.Id, b.PickupDate, b.ReturnDate, b.PickupAppointmentAt, b.ReturnAppointmentAt, b.TotalAmount, b.DepositAmount, AmountDue = b.TotalAmount + (b.DepositAmount ?? 0), b.Status, b.CreatedAt,
                 CustomerId = b.CustomerId, CustomerName = b.Customer.FullName,
                 Phone = b.Customer.Phone, Email = b.Customer.Email,
                 CarId = b.CarId, CarName = b.Car.Name, PlateNumber = b.Car.LicensePlate, CarMileage = b.Car.Mileage,

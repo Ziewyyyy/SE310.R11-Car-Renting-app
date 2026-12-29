@@ -26,8 +26,8 @@
         else
         {
             <div class="test-drive-table-wrap"><table class="test-drive-table">
-                <thead><tr><th>PHƯƠNG TIỆN</th><th>NGÀY LÁI THỬ</th><th>GIỜ HẸN</th><th>TRẠNG THÁI</th></tr></thead>
-                <tbody>@foreach(var item in items){<tr @key="item.Id"><td><strong>@item.CarName</strong></td><td>@item.ScheduledAt.ToUniversalTime().AddHours(7).ToString("dd/MM/yyyy")</td><td>@item.ScheduledAt.ToUniversalTime().AddHours(7).ToString("HH:mm")</td><td><span class="test-drive-status @StatusClass(item.Status)">@StatusLabel(item.Status)</span></td></tr>}</tbody>
+                <thead><tr><th>PHƯƠNG TIỆN</th>@if (Operations) { <th>KHÁCH HÀNG</th> }<th>NGÀY LÁI THỬ</th><th>GIỜ HẸN</th><th>TRẠNG THÁI</th>@if (Operations && IsOperationsStaff) { <th>THAO TÁC</th> }</tr></thead>
+                <tbody>@foreach(var item in items){<tr @key="item.Id"><td><strong>@item.CarName</strong></td>@if (Operations) { <td>@item.CustomerName</td> }<td>@item.ScheduledAt.ToUniversalTime().AddHours(7).ToString("dd/MM/yyyy")</td><td>@item.ScheduledAt.ToUniversalTime().AddHours(7).ToString("HH:mm")</td><td><span class="test-drive-status @StatusClass(item.Status)">@StatusLabel(item.Status)</span></td>@if (Operations && IsOperationsStaff) { <td>@if (item.Status == "Pending") { <button disabled="@busy" @onclick='() => ReviewAsync(item.Id, "Confirmed")'>Duyệt</button> <button disabled="@busy" @onclick='() => ReviewAsync(item.Id, "Rejected")'>Từ chối</button> } else if (item.Status == "Confirmed") { <button disabled="@(busy || item.ScheduledAt.ToUniversalTime() > DateTime.UtcNow)" @onclick='() => ReviewAsync(item.Id, "Completed")'>Hoàn tất</button> <button disabled="@busy" @onclick='() => ReviewAsync(item.Id, "Cancelled")'>Hủy</button> }</td> }</tr>}</tbody>
             </table></div>
         }
     </section>
@@ -88,8 +88,8 @@
     private bool loading=true;
     private bool busy;
     private string? message;
-    private static string StatusLabel(string s)=>s switch{"Confirmed"=>"Đã xác nhận","Completed"=>"Đã hoàn tất","Cancelled"=>"Đã hủy",_=>"Chờ xử lý"};
-    private static string StatusClass(string s)=>s switch{"Confirmed"=>"confirmed","Completed"=>"completed","Cancelled"=>"cancelled",_=>"pending"};
+    private static string StatusLabel(string s)=>s switch{"Confirmed"=>"Đã xác nhận","Completed"=>"Đã hoàn tất","Cancelled"=>"Đã hủy","Rejected"=>"Đã từ chối",_=>"Chờ duyệt"};
+    private static string StatusClass(string s)=>s switch{"Confirmed"=>"confirmed","Completed"=>"completed","Cancelled" or "Rejected"=>"cancelled",_=>"pending"};
     protected override async Task OnAfterRenderAsync(bool firstRender){if(!firstRender)return;await RunAsync(LoadAsync);loading=false;StateHasChanged();}
     private async Task LoadAsync(HttpClient client)=>items=await client.GetFromJsonAsync<List<Drive>>(Operations?"test-drives":"test-drives/mine")??[];
     private Task ScheduleAsync()=>RunAsync(async client=>{
@@ -97,7 +97,7 @@
         var scheduledAt=new DateTimeOffset(local,TimeSpan.FromHours(7)).UtcDateTime;
         if(scheduledAt<=DateTime.UtcNow){message="Vui lòng chọn thời gian lái thử trong tương lai.";return;}
         using var response=await client.PostAsJsonAsync("test-drives",new{CarId,scheduledAt});
-        message=await ReadMessageAsync(response,"Đã đăng ký lịch lái thử.");if(response.IsSuccessStatusCode)await LoadAsync(client);
+        message=await ReadMessageAsync(response,"Đã gửi đăng ký, chờ nhân viên duyệt.");if(response.IsSuccessStatusCode)await LoadAsync(client);
     });
     private Task ReviewAsync(Guid id,string status)=>Operations&&IsOperationsStaff?RunAsync(async client=>{
         using var response=await client.PatchAsJsonAsync($"test-drives/{id}",new{status});

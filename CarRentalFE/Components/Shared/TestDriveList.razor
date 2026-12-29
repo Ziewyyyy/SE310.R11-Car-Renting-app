@@ -5,104 +5,357 @@
     @if (!Operations && CarId.HasValue)
     {
         <form class="test-drive-booking-card" @onsubmit="ScheduleAsync" @onsubmit:preventDefault>
-            <div class="test-drive-card-heading"><div><span class="test-drive-section-kicker">ĐẶT LỊCH TRẢI NGHIỆM</span><h2>Đăng ký lái thử</h2></div><span class="test-drive-duration">01 giờ</span></div>
+            <div class="test-drive-card-heading">
+                <div>
+                    <span class="test-drive-section-kicker">ĐẶT LỊCH TRẢI NGHIỆM</span>
+                    <h2>Đăng ký lái thử</h2>
+                </div>
+                <span class="test-drive-duration">01 giờ</span>
+            </div>
             <p>Chọn ngày và khung giờ phù hợp. Nhân viên sẽ xác nhận lịch hẹn của bạn.</p>
             <div class="test-drive-form-grid">
-                <label>Ngày lái thử<input type="date" min="@DateTime.UtcNow.AddHours(7).ToString("yyyy-MM-dd")" @bind="date" required /></label>
-                <label>Giờ bắt đầu (GMT+7)<select @bind="hour">@for (var h=8;h<=16;h++){<option value="@h">@($"{h:00}:00")</option>}</select></label>
+                <label>Ngày lái thử
+                    <input type="date" min="@DateTime.UtcNow.AddHours(7).ToString("yyyy-MM-dd")" @bind="date" required />
+                </label>
+                <label>Giờ bắt đầu (GMT+7)
+                    <select @bind="hour">
+                        @for (var h = 8; h <= 16; h++)
+                        {
+                            <option value="@h">@($"{h:00}:00")</option>
+                        }
+                    </select>
+                </label>
             </div>
-            <div class="test-drive-form-footer"><span>Thời lượng mỗi lịch lái thử là 1 giờ.</span><button type="submit" disabled="@busy">@(busy ? "Đang gửi..." : "Đặt lịch lái thử")</button></div>
+            <div class="test-drive-form-footer">
+                <span>Thời lượng mỗi lịch lái thử là 1 giờ.</span>
+                <button type="submit" disabled="@busy">@(busy ? "Đang gửi..." : "Đặt lịch lái thử")</button>
+            </div>
         </form>
     }
     else if (!Operations)
     {
-        <div class="test-drive-hint"><span class="test-drive-hint-icon">🚘</span><div><strong>Bạn muốn đăng ký lái thử?</strong><p>Chọn một mẫu xe trong danh sách xe để bắt đầu đặt lịch lái thử.</p></div><a href="/user/cars">Chọn xe</a></div>
+        <div class="test-drive-hint">
+            <span class="test-drive-hint-icon">🚘</span>
+            <div>
+                <strong>Bạn muốn đăng ký lái thử?</strong>
+                <p>Chọn một mẫu xe trong danh sách xe để bắt đầu đặt lịch lái thử.</p>
+            </div>
+            <a href="/user/cars">Chọn xe</a>
+        </div>
     }
-    @if (message is not null) { <div class="test-drive-message" role="status">@message</div> }
+
+    @if (message is not null)
+    {
+        <div class="test-drive-message" role="status">@message</div>
+    }
+
     <section class="test-drive-list-card">
-        <div class="test-drive-list-heading"><div><h2>@(Operations ? "Danh sách lịch lái thử" : "Lịch lái thử của tôi")</h2><p>@(Operations ? "Theo dõi lịch hẹn của khách hàng." : "Danh sách các lịch hẹn đã đăng ký.")</p></div><span class="test-drive-count">@items.Count lịch hẹn</span></div>
-        @if (loading) { <div class="test-drive-empty"><span class="test-drive-spinner"></span><p>Đang tải lịch lái thử...</p></div> }
-        else if (items.Count==0) { <div class="test-drive-empty"><span class="test-drive-empty-icon">▤</span><strong>Chưa có lịch lái thử</strong><p>@(Operations ? "Chưa có khách hàng đăng ký lịch lái thử." : "Các lịch hẹn của bạn sẽ xuất hiện tại đây sau khi đăng ký.")</p>@if (!Operations) { <a href="/user/cars">Khám phá danh sách xe</a> }</div> }
+        <div class="test-drive-list-heading">
+            <div>
+                <h2>@(Operations ? "Danh sách lịch lái thử" : "Lịch lái thử của tôi")</h2>
+                <p>@(Operations ? "Theo dõi lịch hẹn của khách hàng." : "Danh sách các lịch hẹn đã đăng ký.")</p>
+            </div>
+            <span class="test-drive-count">@items.Count lịch hẹn</span>
+        </div>
+
+        @if (loading)
+        {
+            <div class="test-drive-empty">
+                <span class="test-drive-spinner"></span>
+                <p>Đang tải lịch lái thử...</p>
+            </div>
+        }
+        else if (items.Count == 0)
+        {
+            <div class="test-drive-empty">
+                <span class="test-drive-empty-icon">▤</span>
+                <strong>Chưa có lịch lái thử</strong>
+                <p>@(Operations ? "Chưa có khách hàng đăng ký lịch lái thử." : "Các lịch hẹn của bạn sẽ xuất hiện tại đây sau khi đăng ký.")</p>
+                @if (!Operations)
+                {
+                    <a href="/user/cars">Khám phá danh sách xe</a>
+                }
+            </div>
+        }
         else
         {
-            <div class="test-drive-table-wrap"><table class="test-drive-table">
-                <thead><tr><th>PHƯƠNG TIỆN</th>@if (Operations) { <th>KHÁCH HÀNG</th> }<th>NGÀY LÁI THỬ</th><th>GIỜ HẸN</th><th>TRẠNG THÁI</th>@if (Operations && IsOperationsStaff) { <th>THAO TÁC</th> }</tr></thead>
-                <tbody>@foreach(var item in items){<tr @key="item.Id"><td><strong>@item.CarName</strong></td>@if (Operations) { <td>@item.CustomerName</td> }<td>@item.ScheduledAt.ToUniversalTime().AddHours(7).ToString("dd/MM/yyyy")</td><td>@item.ScheduledAt.ToUniversalTime().AddHours(7).ToString("HH:mm")</td><td><span class="test-drive-status @StatusClass(item.Status)">@StatusLabel(item.Status)</span></td>@if (Operations && IsOperationsStaff) { <td>@if (item.Status == "Pending") { <button disabled="@busy" @onclick='() => ReviewAsync(item.Id, "Confirmed")'>Duyệt</button> <button disabled="@busy" @onclick='() => ReviewAsync(item.Id, "Rejected")'>Từ chối</button> } else if (item.Status == "Confirmed") { <button disabled="@(busy || item.ScheduledAt.ToUniversalTime() > DateTime.UtcNow)" @onclick='() => ReviewAsync(item.Id, "Completed")'>Hoàn tất</button> <button disabled="@busy" @onclick='() => ReviewAsync(item.Id, "Cancelled")'>Hủy</button> }</td> }</tr>}</tbody>
-            </table></div>
+            <div class="test-drive-table-wrap">
+                <table class="test-drive-table">
+                    <thead>
+                        <tr>
+                            <th>PHƯƠNG TIỆN</th>
+                            @if (Operations) { <th>KHÁCH HÀNG</th> }
+                            <th>NGÀY LÁI THỬ</th>
+                            <th>GIỜ HẸN</th>
+                            <th>TRẠNG THÁI</th>
+                            @if (Operations && IsOperationsStaff) { <th>THAO TÁC</th> }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in items)
+                        {
+                            var localScheduledAt = item.ScheduledAt.ToUniversalTime().AddHours(7);
+                            var canComplete = localScheduledAt.AddHours(1) <= DateTime.UtcNow.AddHours(7);
+                            <tr @key="item.Id">
+                                <td><strong>@item.CarName</strong></td>
+                                @if (Operations) { <td>@item.CustomerName</td> }
+                                <td>@localScheduledAt.ToString("dd/MM/yyyy")</td>
+                                <td>@localScheduledAt.ToString("HH:mm")</td>
+                                <td>
+                                    <span class="test-drive-status @StatusClass(item.Status)">@StatusLabel(item.Status)</span>
+                                </td>
+                                @if (Operations && IsOperationsStaff)
+                                {
+                                    <td class="test-drive-actions">
+                                        @if (item.Status == "Pending")
+                                        {
+                                            <button class="test-drive-action-btn approve" disabled="@busy"
+                                                    @onclick='() => ReviewAsync(item.Id, "Confirmed")'>Duyệt</button>
+                                            <button class="test-drive-action-btn reject" disabled="@busy"
+                                                    @onclick='() => ReviewAsync(item.Id, "Rejected")'>Từ chối</button>
+                                        }
+                                        else if (item.Status == "Confirmed")
+                                        {
+                                            <button class="test-drive-action-btn complete" disabled="@(busy || !canComplete)"
+                                                    title="Chỉ hoàn tất sau khi kết thúc buổi lái thử"
+                                                    @onclick='() => ReviewAsync(item.Id, "Completed")'>
+                                                ✓ Hoàn tất lái thử
+                                            </button>
+                                            <button class="test-drive-action-btn cancel" disabled="@busy"
+                                                    @onclick='() => ReviewAsync(item.Id, "Cancelled")'>Hủy</button>
+                                        }
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         }
     </section>
 </section>
+
 <style>
-.test-drive-content{display:grid;gap:20px}
-.test-drive-booking-card,.test-drive-list-card{background:#fff;border:1px solid #e4ebf0;border-radius:16px;padding:22px;box-shadow:0 8px 24px rgba(22,45,66,.045)}
-.test-drive-card-heading,.test-drive-list-heading{display:flex;justify-content:space-between;align-items:center;gap:14px}
-.test-drive-section-kicker{color:#11aeca;font-size:10px;font-weight:800;letter-spacing:1.2px}
-.test-drive-booking-card h2,.test-drive-list-heading h2{font-size:19px;font-weight:800;margin:5px 0;color:#142331}
-.test-drive-booking-card>p,.test-drive-list-heading p{margin:0;color:#788897;font-size:13px}
-.test-drive-duration,.test-drive-count{background:#e8f8fb;color:#078da5;border-radius:20px;padding:7px 12px;font-size:12px;font-weight:750}
-.test-drive-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:20px}
-.test-drive-form-grid label{display:grid;gap:7px;color:#425466;font-size:12px;font-weight:700}
-.test-drive-form-grid input,.test-drive-form-grid select{width:100%;min-height:44px;border:1px solid #dbe4ea;border-radius:9px;padding:9px 12px;color:#203344;background:#fff}
-.test-drive-form-footer{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:18px}
-.test-drive-form-footer span{color:#8a98a5;font-size:11px}
-.test-drive-form-footer button,.test-drive-hint>a,.test-drive-empty>a{border:0;border-radius:9px;padding:11px 17px;background:#12bad3;color:#06232c;text-decoration:none;font-weight:750;cursor:pointer}
-.test-drive-form-footer button:disabled{opacity:.6;cursor:wait}
-.test-drive-hint{display:flex;align-items:center;gap:14px;padding:18px 20px;background:#eaf9fc;border:1px solid #d4f0f5;border-radius:14px}
-.test-drive-hint-icon{font-size:27px}.test-drive-hint strong{color:#17384a}.test-drive-hint p{margin:3px 0 0;color:#718596;font-size:12px}.test-drive-hint>a{margin-left:auto;white-space:nowrap}
-.test-drive-message{padding:12px 15px;border-radius:9px;background:#eef9f5;color:#167451}
-.test-drive-list-heading{margin-bottom:18px}.test-drive-table-wrap{overflow-x:auto}.test-drive-table{width:100%;border-collapse:collapse}
-.test-drive-table th{padding:13px 12px;color:#8293a2;text-align:left;font-size:10px;letter-spacing:.5px;border-bottom:1px solid #e8edf1}
-.test-drive-table td{padding:16px 12px;border-bottom:1px solid #edf1f4;color:#405365;font-size:13px}
-.test-drive-status{display:inline-flex;padding:6px 10px;border-radius:20px;font-size:11px;font-weight:750}
-.test-drive-status.confirmed{color:#087e9b;background:#e3f7fb}.test-drive-status.completed{color:#16845f;background:#e5f7ef}.test-drive-status.cancelled{color:#bd4c4c;background:#fff0f0}.test-drive-status.pending{color:#a16b13;background:#fff6e4}
-.test-drive-empty{min-height:180px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:28px 12px;color:#81909e}
-.test-drive-empty-icon{font-size:32px;color:#a9bac6;margin-bottom:10px}.test-drive-empty strong{color:#314657}.test-drive-empty p{margin:5px 0 15px;font-size:12px}.test-drive-empty>a{font-size:12px}
-.test-drive-spinner{width:22px;height:22px;border:2px solid #dce9ed;border-top-color:#12bad3;border-radius:50%;animation:testDriveSpin .8s linear infinite}
-@@keyframes testDriveSpin{to{transform:rotate(360deg)}}
-@@media(max-width:650px){.test-drive-form-grid{grid-template-columns:1fr}.test-drive-form-footer,.test-drive-hint{align-items:flex-start;flex-direction:column}.test-drive-hint>a{margin-left:0}}
-.test-drive-operations .test-drive-list-card{background:#172733;border:1px solid #344650;border-radius:14px;padding:20px;box-shadow:none;color:#dce9f3}
-.test-drive-operations .test-drive-list-heading h2{color:#e5f1fa;font-size:16px}
-.test-drive-operations .test-drive-list-heading p,.test-drive-operations .test-drive-empty p{color:#8ba5b8}
-.test-drive-operations .test-drive-count{background:#123743;color:#38cbe3}
-.test-drive-operations .test-drive-table{background:transparent}
-.test-drive-operations .test-drive-table th{color:#8ba5b8;border-bottom-color:#344650}
-.test-drive-operations .test-drive-table td{color:#dce9f3;border-bottom-color:#344650}
-.test-drive-operations .test-drive-empty strong{color:#e5f1fa}
-.test-drive-operations .test-drive-empty-icon{color:#7896a9}
-.test-drive-operations .test-drive-status.confirmed{background:#123743;color:#38cbe3}
-.test-drive-operations .test-drive-status.completed{background:#183c39;color:#65d6ae}
-.test-drive-operations .test-drive-status.cancelled{background:#452b32;color:#ff9da7}
-.test-drive-operations .test-drive-status.pending{background:#403923;color:#f2ca77}
-.test-drive-operations .test-drive-message{background:#172733;color:#dce9f3;border:1px solid #344650}
+    .test-drive-content { display: grid; gap: 20px; }
+    .test-drive-booking-card, .test-drive-list-card {
+        padding: 22px; background: #fff; border: 1px solid #e4ebf0;
+        border-radius: 16px; box-shadow: 0 8px 24px rgba(22,45,66,.045);
+    }
+    .test-drive-card-heading, .test-drive-list-heading {
+        display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    }
+    .test-drive-section-kicker { color: #11aeca; font-size: 10px; font-weight: 800; letter-spacing: 1.2px; }
+    .test-drive-booking-card h2, .test-drive-list-heading h2 {
+        margin: 5px 0; color: #142331; font-size: 19px; font-weight: 800;
+    }
+    .test-drive-booking-card > p, .test-drive-list-heading p { margin: 0; color: #788897; font-size: 13px; }
+    .test-drive-duration, .test-drive-count {
+        padding: 7px 12px; color: #078da5; background: #e8f8fb; border-radius: 20px;
+        font-size: 12px; font-weight: 750;
+    }
+    .test-drive-form-grid {
+        display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; margin-top: 20px;
+    }
+    .test-drive-form-grid label { display: grid; gap: 7px; color: #425466; font-size: 12px; font-weight: 700; }
+    .test-drive-form-grid input, .test-drive-form-grid select {
+        width: 100%; min-height: 44px; padding: 9px 12px; color: #203344;
+        background: #fff; border: 1px solid #dbe4ea; border-radius: 9px;
+    }
+    .test-drive-form-footer {
+        display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 18px;
+    }
+    .test-drive-form-footer span { color: #8a98a5; font-size: 11px; }
+    .test-drive-form-footer button, .test-drive-hint > a, .test-drive-empty > a {
+        padding: 11px 17px; color: #06232c; background: #12bad3; border: 0;
+        border-radius: 9px; font-weight: 750; text-decoration: none; cursor: pointer;
+    }
+    .test-drive-form-footer button:disabled { opacity: .6; cursor: wait; }
+    .test-drive-hint {
+        display: flex; align-items: center; gap: 14px; padding: 18px 20px;
+        background: #eaf9fc; border: 1px solid #d4f0f5; border-radius: 14px;
+    }
+    .test-drive-hint-icon { font-size: 27px; }
+    .test-drive-hint strong { color: #17384a; }
+    .test-drive-hint p { margin: 3px 0 0; color: #718596; font-size: 12px; }
+    .test-drive-hint > a { margin-left: auto; white-space: nowrap; }
+    .test-drive-message { padding: 12px 15px; color: #167451; background: #eef9f5; border-radius: 9px; }
+    .test-drive-list-heading { margin-bottom: 18px; }
+    .test-drive-table-wrap { overflow-x: auto; }
+    .test-drive-table { width: 100%; border-collapse: collapse; }
+    .test-drive-table th {
+        padding: 13px 12px; color: #8293a2; text-align: left; font-size: 10px;
+        letter-spacing: .5px; border-bottom: 1px solid #e8edf1;
+    }
+    .test-drive-table td {
+        padding: 16px 12px; color: #405365; font-size: 13px;
+        border-bottom: 1px solid #edf1f4; vertical-align: middle;
+    }
+    .test-drive-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+    .test-drive-action-btn {
+        display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+        min-height: 34px; padding: 7px 11px; border: 0; border-radius: 8px;
+        font-size: 12px; font-weight: 750; white-space: nowrap; cursor: pointer;
+        transition: opacity .15s ease, transform .15s ease;
+    }
+    .test-drive-action-btn:hover:not(:disabled) { transform: translateY(-1px); }
+    .test-drive-action-btn:disabled { opacity: .4; cursor: not-allowed; }
+    .test-drive-action-btn.approve, .test-drive-action-btn.complete { color: #087653; background: #e3f7ef; }
+    .test-drive-action-btn.reject, .test-drive-action-btn.cancel { color: #b54752; background: #fff0f1; }
+    .test-drive-status { display: inline-flex; padding: 6px 10px; border-radius: 20px; font-size: 11px; font-weight: 750; }
+    .test-drive-status.confirmed { color: #087e9b; background: #e3f7fb; }
+    .test-drive-status.completed { color: #16845f; background: #e5f7ef; }
+    .test-drive-status.cancelled { color: #bd4c4c; background: #fff0f0; }
+    .test-drive-status.pending { color: #a16b13; background: #fff6e4; }
+    .test-drive-empty {
+        display: flex; min-height: 180px; flex-direction: column; align-items: center;
+        justify-content: center; padding: 28px 12px; color: #81909e; text-align: center;
+    }
+    .test-drive-empty-icon { margin-bottom: 10px; color: #a9bac6; font-size: 32px; }
+    .test-drive-empty strong { color: #314657; }
+    .test-drive-empty p { margin: 5px 0 15px; font-size: 12px; }
+    .test-drive-empty > a { font-size: 12px; }
+    .test-drive-spinner {
+        width: 22px; height: 22px; border: 2px solid #dce9ed; border-top-color: #12bad3;
+        border-radius: 50%; animation: testDriveSpin .8s linear infinite;
+    }
+    @@keyframes testDriveSpin { to { transform: rotate(360deg); } }
+    @@media (max-width: 650px) {
+        .test-drive-form-grid { grid-template-columns: 1fr; }
+        .test-drive-form-footer, .test-drive-hint { align-items: flex-start; flex-direction: column; }
+        .test-drive-hint > a { margin-left: 0; }
+    }
+    .test-drive-operations .test-drive-list-card {
+        padding: 20px; color: #dce9f3; background: #172733;
+        border: 1px solid #344650; border-radius: 14px; box-shadow: none;
+    }
+    .test-drive-operations .test-drive-list-heading h2 { color: #e5f1fa; font-size: 16px; }
+    .test-drive-operations .test-drive-list-heading p, .test-drive-operations .test-drive-empty p { color: #8ba5b8; }
+    .test-drive-operations .test-drive-count { color: #38cbe3; background: #123743; }
+    .test-drive-operations .test-drive-table { background: transparent; }
+    .test-drive-operations .test-drive-table th { color: #8ba5b8; border-bottom-color: #344650; }
+    .test-drive-operations .test-drive-table td { color: #dce9f3; border-bottom-color: #344650; }
+    .test-drive-operations .test-drive-empty strong { color: #e5f1fa; }
+    .test-drive-operations .test-drive-empty-icon { color: #7896a9; }
+    .test-drive-operations .test-drive-status.confirmed { color: #38cbe3; background: #123743; }
+    .test-drive-operations .test-drive-status.completed { color: #65d6ae; background: #183c39; }
+    .test-drive-operations .test-drive-status.cancelled { color: #ff9da7; background: #452b32; }
+    .test-drive-operations .test-drive-status.pending { color: #f2ca77; background: #403923; }
+    .test-drive-operations .test-drive-message { color: #dce9f3; background: #172733; border: 1px solid #344650; }
 </style>
+
 @code {
-    [CascadingParameter(Name="OperationsRole")] private string? OperationsRole { get; set; }
-    private bool IsOperationsStaff => OperationsRole=="Staff";
-    [Parameter] public bool Operations { get; set; }
-    [Parameter] public Guid? CarId { get; set; }
-    private sealed record Drive(Guid Id,string CarName,string CustomerName,DateTime ScheduledAt,string Status);
+    [CascadingParameter(Name = "OperationsRole")]
+    private string? OperationsRole { get; set; }
+
+    private bool IsOperationsStaff => OperationsRole == "Staff";
+
+    [Parameter]
+    public bool Operations { get; set; }
+
+    [Parameter]
+    public Guid? CarId { get; set; }
+
+    private sealed record Drive(Guid Id, string CarName, string CustomerName, DateTime ScheduledAt, string Status);
     private sealed record ApiMessage(string Message);
-    private List<Drive> items=[];
-    private DateTime date=DateTime.UtcNow.AddHours(7).Date.AddDays(1);
-    private int hour=9;
-    private bool loading=true;
+
+    private List<Drive> items = [];
+    private DateTime date = DateTime.UtcNow.AddHours(7).Date.AddDays(1);
+    private int hour = 9;
+    private bool loading = true;
     private bool busy;
     private string? message;
-    private static string StatusLabel(string s)=>s switch{"Confirmed"=>"Đã xác nhận","Completed"=>"Đã hoàn tất","Cancelled"=>"Đã hủy","Rejected"=>"Đã từ chối",_=>"Chờ duyệt"};
-    private static string StatusClass(string s)=>s switch{"Confirmed"=>"confirmed","Completed"=>"completed","Cancelled" or "Rejected"=>"cancelled",_=>"pending"};
-    protected override async Task OnAfterRenderAsync(bool firstRender){if(!firstRender)return;await RunAsync(LoadAsync);loading=false;StateHasChanged();}
-    private async Task LoadAsync(HttpClient client)=>items=await client.GetFromJsonAsync<List<Drive>>(Operations?"test-drives":"test-drives/mine")??[];
-    private Task ScheduleAsync()=>RunAsync(async client=>{
-        var local=DateTime.SpecifyKind(date.Date.AddHours(hour),DateTimeKind.Unspecified);
-        var scheduledAt=new DateTimeOffset(local,TimeSpan.FromHours(7)).UtcDateTime;
-        if(scheduledAt<=DateTime.UtcNow){message="Vui lòng chọn thời gian lái thử trong tương lai.";return;}
-        using var response=await client.PostAsJsonAsync("test-drives",new{CarId,scheduledAt});
-        message=await ReadMessageAsync(response,"Đã gửi đăng ký, chờ nhân viên duyệt.");if(response.IsSuccessStatusCode)await LoadAsync(client);
+
+    private static string StatusLabel(string status) => status switch
+    {
+        "Confirmed" => "Đã xác nhận",
+        "Completed" => "Đã hoàn tất",
+        "Cancelled" => "Đã hủy",
+        "Rejected" => "Đã từ chối",
+        _ => "Chờ duyệt"
+    };
+
+    private static string StatusClass(string status) => status switch
+    {
+        "Confirmed" => "confirmed",
+        "Completed" => "completed",
+        "Cancelled" or "Rejected" => "cancelled",
+        _ => "pending"
+    };
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        await RunAsync(LoadAsync);
+        loading = false;
+        StateHasChanged();
+    }
+
+    private async Task LoadAsync(HttpClient client)
+    {
+        items = await client.GetFromJsonAsync<List<Drive>>(
+            Operations ? "test-drives" : "test-drives/mine") ?? [];
+    }
+
+    private Task ScheduleAsync() => RunAsync(async client =>
+    {
+        var local = DateTime.SpecifyKind(date.Date.AddHours(hour), DateTimeKind.Unspecified);
+        var scheduledAt = new DateTimeOffset(local, TimeSpan.FromHours(7)).UtcDateTime;
+
+        if (scheduledAt <= DateTime.UtcNow)
+        {
+            message = "Vui lòng chọn thời gian lái thử trong tương lai.";
+            return;
+        }
+
+        using var response = await client.PostAsJsonAsync("test-drives", new { CarId, scheduledAt });
+        message = await ReadMessageAsync(response, "Đã gửi đăng ký, chờ nhân viên duyệt.");
+
+        if (response.IsSuccessStatusCode)
+            await LoadAsync(client);
     });
-    private Task ReviewAsync(Guid id,string status)=>Operations&&IsOperationsStaff?RunAsync(async client=>{
-        using var response=await client.PatchAsJsonAsync($"test-drives/{id}",new{status});
-        message=await ReadMessageAsync(response,"Đã cập nhật lịch lái thử.");await LoadAsync(client);
-    }):Task.CompletedTask;
-    private static async Task<string> ReadMessageAsync(HttpResponseMessage r,string success)=>r.IsSuccessStatusCode?success:(await r.Content.ReadFromJsonAsync<ApiMessage>())?.Message??"Không thể cập nhật lịch lái thử.";
-    private async Task RunAsync(Func<HttpClient,Task> action){if(busy)return;busy=true;try{await action(await Auth.GetAuthorizedClientAsync());}catch(Exception ex)when(ex is HttpRequestException or InvalidOperationException or TaskCanceledException or System.Text.Json.JsonException){message="Không thể xử lý lịch lái thử. Vui lòng kiểm tra phiên đăng nhập và thử lại.";}finally{busy=false;}}
+
+    private Task ReviewAsync(Guid id, string status) =>
+        Operations && IsOperationsStaff
+            ? RunAsync(async client =>
+            {
+                using var response = await client.PatchAsJsonAsync($"test-drives/{id}", new { status });
+                message = await ReadMessageAsync(response, "Đã cập nhật lịch lái thử.");
+                await LoadAsync(client);
+            })
+            : Task.CompletedTask;
+
+    private static async Task<string> ReadMessageAsync(HttpResponseMessage response, string successMessage)
+    {
+        if (response.IsSuccessStatusCode)
+            return successMessage;
+
+        var result = await response.Content.ReadFromJsonAsync<ApiMessage>();
+        return result?.Message ?? "Không thể cập nhật lịch lái thử.";
+    }
+
+    private async Task RunAsync(Func<HttpClient, Task> action)
+    {
+        if (busy)
+            return;
+
+        busy = true;
+        try
+        {
+            await action(await Auth.GetAuthorizedClientAsync());
+        }
+        catch (Exception ex) when (
+            ex is HttpRequestException
+            or InvalidOperationException
+            or TaskCanceledException
+            or System.Text.Json.JsonException)
+        {
+            message = "Không thể xử lý lịch lái thử. Vui lòng kiểm tra phiên đăng nhập và thử lại.";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
 }

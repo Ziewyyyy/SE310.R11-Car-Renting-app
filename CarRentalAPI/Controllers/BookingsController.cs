@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CarRentalAPI.Controllers;
 
-public record BookingCreateDto(Guid CarId, DateTime PickupDate, DateTime ReturnDate);
+public record BookingCreateDto(Guid CarId, DateTime PickupDate, DateTime ReturnDate, string PickupTime = "09:00");
 public record BookingStatusDto(string Status);
 public record ReturnRequestDto(DateTimeOffset AppointmentAt);
 public record ReturnCarDto(int Mileage, string? ConditionNotes, DateTime? ActualReturnDate, string CarStatus = "Available", decimal LateFee = 0, decimal DamageFee = 0);
@@ -28,8 +28,12 @@ public partial class BookingsController : ControllerBase
         var currentUserId = GetCurrentUserId();
         if (!currentUserId.HasValue) return Unauthorized();
 
-        var from = Common.Utc(dto.PickupDate);
-        var to = Common.Utc(dto.ReturnDate);
+        if (!TimeSpan.TryParse(dto.PickupTime, System.Globalization.CultureInfo.InvariantCulture, out var pickupTime) || pickupTime < TimeSpan.FromHours(8) || pickupTime > TimeSpan.FromHours(17))
+            return BadRequest(new { message = "Giờ nhận xe phải từ 08:00 đến 17:00." });
+        var from = Common.Utc(dto.PickupDate.Date);
+        var to = Common.Utc(dto.ReturnDate.Date);
+        var localPickup = DateTime.SpecifyKind(dto.PickupDate.Date + pickupTime, DateTimeKind.Unspecified);
+        var pickupAppointmentUtc = new DateTimeOffset(localPickup, TimeSpan.FromHours(7)).UtcDateTime;
         if (to <= from) return BadRequest(new { message = "Ngày trả xe phải sau ngày nhận xe." });
         if (from.Date < DateTime.UtcNow.Date) return BadRequest(new { message = "Ngày nhận xe không thể ở quá khứ." });
 
@@ -39,7 +43,7 @@ public partial class BookingsController : ControllerBase
         if (car.Status != "Available") return Conflict(new { message = "Xe hiện không sẵn sàng cho thuê." });
 
         var overlap = await BookingSchedule.OverlappingBookings(_db, from, to).AnyAsync(b => b.CarId == dto.CarId);
-        if (overlap || await BookingSchedule.HasTestDriveAsync(_db, car.Id, from, to))
+        if (overlap || await BookingSchedule.HasTestDriveAsync(_db, car.Id, pickupAppointmentUtc, to))
             return Conflict(new { message = "Xe đã có lịch thuê hoặc lái thử trong khoảng thời gian này." });
 
         var days = Math.Max(1, (int)Math.Ceiling((to - from).TotalDays));
@@ -49,6 +53,7 @@ public partial class BookingsController : ControllerBase
             CustomerId = currentUserId.Value,
             CarId = dto.CarId,
             PickupDate = from,
+            PickupAppointmentAt = pickupAppointmentUtc,
             ReturnDate = to,
             TotalAmount = rentalAmount,
             DepositAmount = Booking.CalculateDeposit(rentalAmount),

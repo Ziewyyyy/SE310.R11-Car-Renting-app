@@ -26,7 +26,8 @@
             <div class="confirmation-card">
                 <div><span>Mã đặt xe</span><b>@BookingFormat.Code(booking.Id, booking.CreatedAt)</b></div>
                 <div><span>Xe đã chọn</span><b>@booking.CarName</b></div>
-                <div><span>Thời gian thuê</span><b>@BookingFormat.Date(booking.PickupDate) – @BookingFormat.Date(booking.ReturnDate)</b></div>
+                <div><span>Nhận xe</span><b>@(booking.PickupAppointmentAt?.AddHours(7).ToString("dd/MM/yyyy HH:mm") ?? BookingFormat.Date(booking.PickupDate))</b></div>
+                <div><span>Trả xe</span><b>@BookingFormat.Date(booking.ReturnDate)</b></div>
                 <div><span>Chi phí dự kiến</span><b>@BookingFormat.Money(booking.TotalAmount)</b></div>
             </div>
         }

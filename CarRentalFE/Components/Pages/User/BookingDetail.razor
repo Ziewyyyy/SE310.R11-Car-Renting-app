@@ -77,7 +77,7 @@
                 <div class="bd-schedule">
                     <div>
                         <Icon Name="pin" />
-                        <span><small>NHẬN XE</small><b>@BookingFormat.DateTimeText(booking.PickupDate)</b><p>Rento Central — Quận 1, TP.HCM</p></span>
+                        <span><small>NHẬN XE</small><b>@(booking.PickupAppointmentAt is DateTime pickupAt ? BookingFormat.DateTimeText(pickupAt) : BookingFormat.DateTimeText(booking.PickupDate))</b><p>12 Linh Xuân, TP. Hồ Chí Minh</p></span>
                     </div>
                     <div>
                         <Icon Name="pin" />

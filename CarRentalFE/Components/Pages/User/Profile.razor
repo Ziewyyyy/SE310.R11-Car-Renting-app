@@ -247,16 +247,38 @@
             {
                 <p><b>Đặt cọc:</b> @deposit.ToString("N0") ₫</p>
             }
-            <p><b>Tổng phải thu:</b> @SelectedBooking.Price.ToString("N0") ₫</p>
+            <p><b>Phí gia hạn (đã gồm trong tiền thuê):</b> @SelectedBooking.ApprovedExtensionAmount.ToString("N0") ₫</p>
+            @if (SelectedBooking.ReturnFees is decimal fees)
+            {
+                <p><b>Phí trả muộn / hư hỏng:</b> @fees.ToString("N0") ₫</p>
+                <p><b>Tổng quyết toán (không tính cọc riêng):</b> @((SelectedBooking.RentalAmount + fees).ToString("N0")) ₫</p>
+                @if (SelectedBooking.SettlementRefundAmount is decimal refund)
+                { <p><b>Số tiền phải hoàn theo quyết toán:</b> @refund.ToString("N0") ₫</p> }
+            }
+            else
+            { <p><b>Tổng tiền thuê và cọc:</b> @SelectedBooking.Price.ToString("N0") ₫</p> }
             @if (SelectedBooking.RawStatus is "Confirmed" or "Active" or "InProgress" or "ReturnRequested")
             {
                 var paid = PaidOf(SelectedBooking.BookingId);
                 <p><b>Đã thanh toán:</b> @paid.ToString("N0") ₫</p>
                 var chosen = payments.FirstOrDefault(p => p.BookingId == SelectedBooking.BookingId &&
                     (p.Status == "Verified" || p.Status == "Pending"));
-                var remaining = Math.Max(0, SelectedBooking.Price - paid);
-                <p><b>Còn phải thanh toán:</b> @remaining.ToString("N0") ₫</p>
-                @if (chosen is null && remaining > 0)
+                var hasQuote = SelectedBooking.ReturnFees.HasValue && SelectedBooking.RawStatus == "ReturnRequested";
+                var target = hasQuote ? SelectedBooking.RentalAmount + SelectedBooking.ReturnFees.GetValueOrDefault() : SelectedBooking.Price;
+                var remaining = Math.Max(0, target - paid);
+                @if (SelectedBooking.RawStatus == "Confirmed" || hasQuote)
+                {
+                    <p><b>Còn phải thanh toán:</b> @remaining.ToString("N0") ₫</p>
+                    @if (hasQuote)
+                    { <p><b>Dự kiến hoàn:</b> @(Math.Max(0, paid - target).ToString("N0")) ₫</p> }
+                }
+                else
+                {
+                    <p>Phí gia hạn sẽ được quyết toán khi nhân viên kiểm tra trả xe, có bù trừ tiền cọc.</p>
+                }
+                @if (chosen is not null)
+                { <p>Giao dịch @chosen.Amount.ToString("N0") ₫ đang chờ xác nhận.</p> }
+                @if (chosen is null && remaining > 0 && (SelectedBooking.RawStatus == "Confirmed" || hasQuote))
                 {
                     @if (SelectedBooking.RawStatus == "Confirmed" && SelectedBooking.PickupAppointmentAt is null)
                     {
@@ -295,6 +317,7 @@
             @if (!string.IsNullOrWhiteSpace(payMessage)) { <p>@payMessage</p> }
             <div class="profile-return-actions profile-booking-actions @(canPayBooking ? "profile-payment-actions" : "")">
                 <button type="button" class="profile-close-button" @onclick="CloseBooking">Đóng</button>
+                <button type="button" class="profile-close-button" disabled="@paying" @onclick="RefreshSelectedBookingAsync">Cập nhật</button>
                 @if (canPayBooking)
                 {
                     <button type="button" class="profile-pay-button" disabled="@paying" @onclick="() => PayAsync(payMethod)">Thanh toán</button>
@@ -306,7 +329,7 @@
                 }
                 else if (SelectedBooking.RawStatus == "ReturnRequested")
                 {
-                    <span class="profile-return-pending">Đang chờ nhân viên nhận xe
+                    <span class="profile-return-pending">@(SelectedBooking.ReturnFees.HasValue ? "Đã kiểm tra xe · Chờ quyết toán" : "Đang chờ nhân viên nhận xe")
                         @if (SelectedBooking.ReturnAppointmentAt is DateTime appointment)
                         { <span> · Hẹn trả @appointment.AddHours(7).ToString("dd/MM/yyyy HH:mm") (GMT+7)</span> }
                     </span>
@@ -331,7 +354,7 @@
             {
                 <label for="extension-date">Ngày trả mới</label>
                 <input id="extension-date" class="form-control" type="date" min="@(SelectedBooking.CurrentReturnDate?.AddHours(7).AddDays(1).ToString("yyyy-MM-dd"))" @bind="extensionDay" />
-                <p class="profile-extension-hint">Phí gia hạn được hệ thống tính theo giá thuê xe/ngày và số ngày gia hạn. Yêu cầu cần nhân viên phê duyệt.</p>
+                <p class="profile-extension-hint">Phí gia hạn được hệ thống tính theo giá thuê xe/ngày và số ngày gia hạn. Yêu cầu cần nhân viên phê duyệt. Phí gia hạn được quyết toán khi trả xe.</p>
             }
             @if (extensionItems.Count > 0)
             {
@@ -561,6 +584,9 @@
                     ReturnAppointmentAt = b.ReturnAppointmentAt,
                     Price = b.AmountDue ?? b.TotalAmount,
                     RentalAmount = b.TotalAmount,
+                    ApprovedExtensionAmount = b.ApprovedExtensionAmount,
+                    ReturnFees = b.ReturnFees,
+                    SettlementRefundAmount = b.SettlementRefundAmount,
                     DepositAmount = b.DepositAmount,
                     Status = text,
                     StatusClass = css,
@@ -620,12 +646,21 @@
     private static readonly (string Value, string Icon, string Title, string Note)[] PayMethods =
     {
         ("BankTransfer", "💳", "Chuyển khoản", "Chờ quản trị viên xác nhận"),
-        ("Cash", "💵", "Trả tại chỗ", "Thanh toán khi nhận xe")
+        ("Cash", "💵", "Trả tại chỗ", "Nhân viên phụ trách xác nhận")
     };
+
+    private async Task RefreshSelectedBookingAsync()
+    {
+        if (SelectedBooking is null || paying) return;
+        var id = SelectedBooking.BookingId;
+        await LoadBookingsAsync();
+        SelectedBooking = Bookings.FirstOrDefault(b => b.BookingId == id);
+    }
 
     private async Task PayAsync(string method)
     {
-        if (SelectedBooking is null || paying) return;
+        if (SelectedBooking is null || paying || (SelectedBooking.RawStatus != "Confirmed" &&
+            (SelectedBooking.RawStatus != "ReturnRequested" || !SelectedBooking.ReturnFees.HasValue))) return;
         DateTimeOffset? appointment = null;
         payMessage = "";
         if (SelectedBooking.RawStatus == "Confirmed" && SelectedBooking.PickupAppointmentAt is null)
@@ -669,6 +704,9 @@
         public DateTime? ReturnAppointmentAt { get; set; }
         public decimal Price { get; set; }
         public decimal RentalAmount { get; set; }
+        public decimal ApprovedExtensionAmount { get; set; }
+        public decimal? ReturnFees { get; set; }
+        public decimal? SettlementRefundAmount { get; set; }
         public decimal? DepositAmount { get; set; }
         public string Status { get; set; } = "";
         public string StatusClass { get; set; } = "";

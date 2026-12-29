@@ -1,3 +1,4 @@
+using CarRentalAPI.Data;
 using CarRentalAPI.Models;
 using CarRentalAPI.Services;
 using Microsoft.AspNetCore.Authorization;

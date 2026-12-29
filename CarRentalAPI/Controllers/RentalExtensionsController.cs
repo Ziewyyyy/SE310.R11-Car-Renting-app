@@ -114,7 +114,7 @@ public class RentalExtensionsController : ControllerBase
         _publisher.Add(booking.CustomerId, "booking",
             dto.Approve ? "Đã duyệt gia hạn thuê xe" : "Yêu cầu gia hạn bị từ chối",
             dto.Approve
-                ? $"Đơn {booking.Id} được gia hạn. Phí gia hạn {extension.ExtraAmount:N0} VND đã được cộng vào đơn. Vui lòng thanh toán số dư trước khi trả xe."
+                ? $"Đơn {booking.Id} được gia hạn. Phí gia hạn {extension.ExtraAmount:N0} VND đã được cộng vào đơn. Phí gia hạn sẽ được quyết toán khi trả xe."
                 : $"Yêu cầu gia hạn cho đơn {booking.Id} đã được xử lý.");
         return Ok(new { extension.Id, extension.Status });
     });

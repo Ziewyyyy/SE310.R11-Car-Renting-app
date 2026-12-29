@@ -34,7 +34,7 @@ public partial class BookingsController
         var (photos, error) = await ReadPhotosAsync(form, token);
         if (error is not null) return BadRequest(new { message = error });
 
-        return await CompleteReturnAsync(id, new ReturnCarDto(form.Mileage, form.ConditionNotes,
+        return await InspectReturnAsync(id, new ReturnCarDto(form.Mileage, form.ConditionNotes,
             null, form.CarStatus, form.LateFee, form.DamageFee), photos);
     }
 

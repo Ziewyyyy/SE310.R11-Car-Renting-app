@@ -56,6 +56,8 @@ public class CarApiService
     public Task<(bool Ok, string? Error)> AssignBookingStaffAsync(Guid bookingId, Guid staffId) =>
         AuthSendAsync(HttpMethod.Patch, $"bookings/{bookingId}/assign-staff", new { staffId });
 
+    public Task<(bool Ok, string? Error)> CompleteReturnAsync(Guid bookingId) =>
+        AuthSendAsync(HttpMethod.Post, $"bookings/{bookingId}/complete-return", null);
     public Task<(bool Ok, string? Error)> CreateContractAsync(Guid bookingId) =>
         AuthSendAsync(HttpMethod.Post, "contracts", new { bookingId });
     public Task<(bool Ok, string? Error)> ConfirmPaymentAsync(Guid id) =>
@@ -212,7 +214,7 @@ public class CarApiService
 
 public record BookingCreateRequest(Guid CarId, DateTime PickupDate, DateTime ReturnDate, string PickupTime = "09:00");
 public record BookingCreated(Guid Id, decimal TotalAmount, string Status);
-public record MyBookingItem(Guid Id, DateTime PickupDate, DateTime ReturnDate, decimal TotalAmount, string Status, DateTime CreatedAt, Guid CarId, string CarName, string? LicensePlate, string? PrimaryImage, decimal? DepositAmount = null, decimal? AmountDue = null, int? PickupMileage = null, int? ReturnMileage = null, DateTime? ReturnAppointmentAt = null, int CarMileage = 0, DateTime? PickupAppointmentAt = null, Guid? AssignedStaffId = null, string? AssignedStaffName = null);
+public record MyBookingItem(Guid Id, DateTime PickupDate, DateTime ReturnDate, decimal TotalAmount, string Status, DateTime CreatedAt, Guid CarId, string CarName, string? LicensePlate, string? PrimaryImage, decimal? DepositAmount = null, decimal? AmountDue = null, int? PickupMileage = null, int? ReturnMileage = null, DateTime? ReturnAppointmentAt = null, int CarMileage = 0, DateTime? PickupAppointmentAt = null, Guid? AssignedStaffId = null, string? AssignedStaffName = null, decimal ApprovedExtensionAmount = 0, decimal? ReturnFees = null, decimal? SettlementRefundAmount = null, decimal PaidAmount = 0, bool HasPendingPayment = false);
 public record AdminBookingItem(
     Guid Id,
     DateTime PickupDate,
@@ -240,7 +242,12 @@ public record AdminBookingItem(
     bool HasDrivingLicense = false,
     Guid? AssignedStaffId = null,
     string? AssignedStaffName = null,
-    bool CanAssignStaff = false
+    bool CanAssignStaff = false,
+    decimal ApprovedExtensionAmount = 0,
+    decimal? ReturnFees = null,
+    decimal? SettlementRefundAmount = null,
+    decimal PaidAmount = 0,
+    bool HasPendingPayment = false
 );
 public record PaymentInfo(Guid Id, Guid BookingId, decimal Amount, string Method, string Status, DateTime? PaidAt = null, string? TransactionCode = null, string? CustomerName = null, Guid? ContractId = null,
     decimal RefundedAmount = 0, string? BookingStatus = null, bool CanRefundViaVnPay = false,

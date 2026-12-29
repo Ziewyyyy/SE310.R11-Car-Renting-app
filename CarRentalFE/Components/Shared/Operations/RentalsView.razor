@@ -159,7 +159,7 @@
                     }
                 </section>
 
-                @if (selectedRental.Status is "Confirmed" or "Active")
+                @if (selectedRental.Status is "Confirmed" or "Active" or "InProgress" or "ReturnRequested")
                 {
                     <section class="rentals-payment-action-card">
                         <div class="rentals-payment-summary">

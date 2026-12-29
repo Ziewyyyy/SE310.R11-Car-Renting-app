@@ -128,17 +128,18 @@ public class PaymentsController : ControllerBase
             if (p.Method == "Cash" ? !User.IsInRole(UserRoles.Staff) : !User.IsInRole(UserRoles.Admin))
                 return Forbid();
             var booking = await _db.Bookings.FindAsync(p.BookingId);
-            if (booking == null || booking.Status == "Cancelled")
+            if (booking == null || booking.Status is ("Cancelled" or "Completed"))
                 return BadRequest(new { message = "Đơn thuê không hợp lệ." });
             if (User.IsInRole(UserRoles.Staff) && !BookingAccess.IsAssigned(booking, User)) return Forbid();
             if (!(p.Method is "Cash" or "BankTransfer") || p.Status != "Pending")
                 return BadRequest(new { message = "Giao dịch không ở trạng thái có thể xác nhận." });
             if (await _db.Refunds.AnyAsync(r => r.PaymentId == p.Id && (r.Status == "PendingGateway" || r.Status == "QueuedGateway" || r.Status == "Success")))
                 return Conflict(new { message = "Giao dịch đã có yêu cầu hoàn tiền." });
-            if (await PaidAsync(p.BookingId) + p.Amount > booking.AmountDue)
+            var limit = await ReturnSettlement.LockedTotalAsync(_db, booking) ?? booking.AmountDue;
+            if (await PaidAsync(p.BookingId) + p.Amount > limit)
                 return BadRequest(new { message = "Số tiền vượt quá tổng đơn." });
             p.Status = "Success";
-            p.PaidAt ??= DateTime.UtcNow;
+            p.PaidAt = DateTime.UtcNow;
             _publisher.Add(booking.CustomerId, "payment", "Thanh toán thành công", $"Đã xác nhận giao dịch {p.Id} với số tiền {p.Amount:N0} VND.");
             await _db.SaveChangesAsync();
 
@@ -168,6 +169,10 @@ public class PaymentsController : ControllerBase
         if (booking.Status is not ("Confirmed" or "Active" or "InProgress" or "ReturnRequested"))
             return BadRequest(new { message = "Đơn chưa được xác nhận hoặc đã kết thúc." });
 
+        var lockedTotal = await ReturnSettlement.LockedTotalAsync(_db, booking);
+        if (booking.Status != "Confirmed" && (booking.Status != "ReturnRequested" || lockedTotal is null))
+            return Conflict(new { message = "Phí gia hạn sẽ được thanh toán sau khi nhân viên lưu kiểm tra trả xe." });
+
         if (await _db.Payments.AnyAsync(x => x.BookingId == booking.Id && (x.Status == "Pending" || x.Status == "Verified")))
             return Conflict(new { message = "Bạn đã có khoản thanh toán đang chờ xác nhận hoặc đối soát." });
 
@@ -185,10 +190,10 @@ public class PaymentsController : ControllerBase
             booking.PickupAppointmentAt = utc;
         }
         var paid = await PaidAsync(booking.Id);
-        var remaining = booking.AmountDue - paid;
+        var remaining = (lockedTotal ?? booking.AmountDue) - paid;
         if (remaining <= 0) return BadRequest(new { message = "Đơn đã thanh toán đủ." });
         var deposit = Booking.CalculateDeposit(booking.TotalAmount);
-        var amount = booking.DepositAmount.HasValue || dto.PayFull || paid > 0 || deposit <= 0 ? remaining : deposit;
+        var amount = lockedTotal.HasValue || booking.DepositAmount.HasValue || dto.PayFull || paid > 0 || deposit <= 0 ? remaining : deposit;
 
         var contract = await _db.Contracts.FirstOrDefaultAsync(x => x.BookingId == booking.Id);
         var payment = new Payment

@@ -36,6 +36,10 @@
                 <span class="bd-badge bd-badge-@BookingFormat.StatusTone(booking.Status)">@BookingFormat.StatusText(booking.Status)</span>
                 <b>@BannerTitle</b>
                 <p>@BannerText</p>
+                @if (booking.Status == "Pending" && booking.PendingExpiresAt is DateTime deadline)
+                {
+                    <p>Hạn xác nhận: @deadline.AddHours(7).ToString("dd/MM/yyyy HH:mm") (GMT+7). Đơn chưa được xác nhận sẽ tự động hủy khi hết hạn.</p>
+                }
             </div>
             <Icon Name="clock" Size="38" />
         </div>

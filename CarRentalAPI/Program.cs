@@ -33,6 +33,8 @@ builder.Services.AddRateLimiter(options =>
 });
 builder.Services.AddScoped<NotificationPublisher>();
 builder.Services.AddHostedService<CarReturnReminderWorker>();
+builder.Services.AddSingleton(new PendingBookingExpiry(builder.Configuration.GetValue<int>("BookingExpiry:PendingMinutes", 1440)));
+builder.Services.AddHostedService<PendingBookingExpiryWorker>();
 
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(

@@ -116,7 +116,7 @@
 
                             <label class="bk-upload-btn">
                                 Chọn tệp
-                                <InputFile OnChange="OnLicenseSelected" accept=".png,.jpg,.jpeg,.pdf" hidden />
+                                <InputFile OnChange="OnLicenseSelected" accept=".png,.jpg,.jpeg,.pdf" disabled="@isSubmitting" hidden />
                             </label>
 
                         </div>
@@ -320,6 +320,8 @@
 
 
     private string? licenseName;
+    private IBrowserFile? licenseFile;
+    private const long MaxLicenseSize = 5 * 1024 * 1024;
 
     private string? uploadError;
 
@@ -814,6 +816,7 @@
         uploadError = null;
 
         licenseName = null;
+        licenseFile = null;
 
 
 
@@ -821,15 +824,11 @@
 
 
 
-        const long maxSize = 5 * 1024 * 1024;
-
-
-
-        if (file.Size > maxSize)
+        if (file.Size == 0 || file.Size > MaxLicenseSize)
 
         {
 
-            uploadError = "Tệp vượt quá dung lượng 5MB.";
+            uploadError = "Tệp trống hoặc vượt quá dung lượng 5 MB.";
 
             return;
 
@@ -865,6 +864,7 @@
 
 
         licenseName = file.Name;
+        licenseFile = file;
 
     }
 
@@ -889,6 +889,7 @@
     private async Task Submit()
 
     {
+        if (isSubmitting) return;
 
         message = "";
 
@@ -908,7 +909,7 @@
 
 
 
-        if (string.IsNullOrWhiteSpace(licenseName))
+        if (licenseFile is not IBrowserFile selectedLicense)
 
         {
 
@@ -942,9 +943,10 @@
 
 
 
+            await using var licenseStream = selectedLicense.OpenReadStream(MaxLicenseSize);
             var (ok, error, booking) = await Api.CreateBookingAsync(
-
-            new BookingCreateRequest(response!.Car!.Id, Pickup.Date, Return.Date, Pickup.ToString("HH:mm")));
+                new BookingCreateRequest(response!.Car!.Id, Pickup.Date, Return.Date, Pickup.ToString("HH:mm", CultureInfo.InvariantCulture)),
+                licenseStream, selectedLicense.Name);
 
 
 

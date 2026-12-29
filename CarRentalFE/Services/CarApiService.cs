@@ -10,10 +10,18 @@ public class CarApiService
     private readonly AuthService _auth;
     public CarApiService(HttpClient http, AuthService auth) { _http = http; _auth = auth; }
 
-    public async Task<(bool Ok, string? Error, BookingCreated? Booking)> CreateBookingAsync(BookingCreateRequest r)
+    public async Task<(bool Ok, string? Error, BookingCreated? Booking)> CreateBookingAsync(BookingCreateRequest r, Stream licenseStream, string licenseName)
     {
         var client = await _auth.GetAuthorizedClientAsync();
-        using var res = await client.PostAsJsonAsync("bookings", r);
+        using var form = new MultipartFormDataContent();
+        form.Add(new StringContent(r.CarId.ToString()), "CarId");
+        form.Add(new StringContent(r.PickupDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)), "PickupDate");
+        form.Add(new StringContent(r.ReturnDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)), "ReturnDate");
+        form.Add(new StringContent(r.PickupTime), "PickupTime");
+        using var file = new StreamContent(licenseStream);
+        file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/octet-stream");
+        form.Add(file, "license", licenseName);
+        using var res = await client.PostAsync("bookings", form);
         if (res.IsSuccessStatusCode) return (true, null, await res.Content.ReadFromJsonAsync<BookingCreated>());
         return (false, await ReadErrorAsync(res), null);
     }
@@ -85,6 +93,18 @@ public class CarApiService
         if (body != null) req.Content = JsonContent.Create(body);
         using var res = await client.SendAsync(req);
         return res.IsSuccessStatusCode ? (true, null) : (false, await ReadErrorAsync(res));
+    }
+
+    public async Task<(byte[]? Bytes, string? Name, string? MediaType, string? Error)> GetDrivingLicenseAsync(Guid bookingId)
+    {
+        var client = await _auth.GetAuthorizedClientAsync();
+        using var res = await client.GetAsync($"bookings/{bookingId}/driving-license");
+        if (!res.IsSuccessStatusCode)
+            return (null, null, null, await ReadErrorAsync(res));
+
+        return (await res.Content.ReadAsByteArrayAsync(),
+            res.Content.Headers.ContentDisposition?.FileNameStar ?? res.Content.Headers.ContentDisposition?.FileName?.Trim('"'),
+            res.Content.Headers.ContentType?.MediaType, null);
     }
 
     public async Task<(byte[]? Bytes, string? Name, string? MediaType, string? Error)> DownloadContractDocumentAsync(Guid bookingId, string kind)
@@ -208,7 +228,8 @@ public record AdminBookingItem(
     int CarMileage = 0,
     bool HasContractDraft = false,
     bool HasSignedContract = false,
-    DateTime? PickupAppointmentAt = null
+    DateTime? PickupAppointmentAt = null,
+    bool HasDrivingLicense = false
 );
 public record PaymentInfo(Guid Id, Guid BookingId, decimal Amount, string Method, string Status, DateTime? PaidAt = null, string? TransactionCode = null, string? CustomerName = null, Guid? ContractId = null,
     decimal RefundedAmount = 0, string? BookingStatus = null, bool CanRefundViaVnPay = false,
@@ -220,4 +241,5 @@ public record AdminCustomerInfo(Guid Id, string Name, string Email, string Phone
     bool IsDisabled, int OrderCount, decimal TotalSpent, DateTime? LastOrderDate);
 public record AdminCustomerBooking(Guid Id, DateTime CreatedAt, DateTime PickupDate, DateTime ReturnDate,
     decimal TotalAmount, string Status, string CarName, string? LicensePlate);
+
 

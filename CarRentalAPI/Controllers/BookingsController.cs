@@ -18,13 +18,7 @@ public partial class BookingsController : ControllerBase
 {
     private readonly AppDbContext _db;
     private readonly NotificationPublisher _publisher;
-    private readonly PendingBookingExpiry _expiry;
-    public BookingsController(AppDbContext db, NotificationPublisher publisher, PendingBookingExpiry expiry)
-    {
-        _db = db;
-        _publisher = publisher;
-        _expiry = expiry;
-    }
+    public BookingsController(AppDbContext db, NotificationPublisher publisher) { _db = db; _publisher = publisher; }
 
     // Khách hàng tạo đơn; CustomerId luôn lấy từ JWT, không nhận từ client.
     [Authorize(Roles = UserRoles.Customer)]
@@ -86,7 +80,7 @@ public partial class BookingsController : ControllerBase
             return Conflict(new { message = "Lịch xe vừa thay đổi. Vui lòng chọn lại thời gian." });
         }
 
-        return Created($"/bookings/{booking.Id}", new { booking.Id, booking.TotalAmount, booking.DepositAmount, booking.AmountDue, booking.Status, PendingExpiresAt = booking.CreatedAt.AddMinutes(_expiry.Minutes) });
+        return Created($"/bookings/{booking.Id}", new { booking.Id, booking.TotalAmount, booking.DepositAmount, booking.AmountDue, booking.Status });
     }
 
     // Khách hàng chỉ xem được đơn của chính mình.
@@ -97,15 +91,12 @@ public partial class BookingsController : ControllerBase
         var currentUserId = GetCurrentUserId();
         if (!currentUserId.HasValue) return Unauthorized();
 
-        var expiryMinutes = _expiry.Minutes;
         var list = await _db.Bookings.AsNoTracking()
             .Where(b => b.CustomerId == currentUserId.Value)
             .OrderByDescending(b => b.CreatedAt)
             .Select(b => new
             {
                 b.Id, b.PickupDate, b.ReturnDate, b.PickupAppointmentAt, b.ReturnAppointmentAt, b.TotalAmount, b.DepositAmount, AmountDue = b.TotalAmount + (b.DepositAmount ?? 0), b.Status, b.CreatedAt,
-                PendingExpiresAt = b.Status == "Pending" && b.AssignedStaffId == null && !_db.Payments.Any(p => p.BookingId == b.Id)
-                    ? (DateTime?)b.CreatedAt.AddMinutes(expiryMinutes) : null,
                 ApprovedExtensionAmount = _db.RentalExtensions.Where(e => e.BookingId == b.Id && e.Status == "Approved").Sum(e => (decimal?)e.ExtraAmount) ?? 0m,
                 ReturnFees = _db.CarHandoverRecords.Where(r => r.BookingId == b.Id && r.RecordType == "Return" && r.ReturnCarStatus != null)
                     .Select(r => (decimal?)(r.LateFee + r.DamageFee)).FirstOrDefault(),
@@ -134,13 +125,10 @@ public partial class BookingsController : ControllerBase
     {
         var query = BookingAccess.VisibleTo(_db.Bookings.AsNoTracking(), User, includePending: true);
         if (!string.IsNullOrWhiteSpace(status)) query = query.Where(b => b.Status == status);
-        var expiryMinutes = _expiry.Minutes;
         var list = await query.OrderByDescending(b => b.CreatedAt)
             .Select(b => new
             {
                 b.Id, b.PickupDate, b.ReturnDate, b.PickupAppointmentAt, b.ReturnAppointmentAt, b.TotalAmount, b.DepositAmount, AmountDue = b.TotalAmount + (b.DepositAmount ?? 0), b.Status, b.CreatedAt,
-                PendingExpiresAt = b.Status == "Pending" && b.AssignedStaffId == null && !_db.Payments.Any(p => p.BookingId == b.Id)
-                    ? (DateTime?)b.CreatedAt.AddMinutes(expiryMinutes) : null,
                 ApprovedExtensionAmount = _db.RentalExtensions.Where(e => e.BookingId == b.Id && e.Status == "Approved").Sum(e => (decimal?)e.ExtraAmount) ?? 0m,
                 ReturnFees = _db.CarHandoverRecords.Where(r => r.BookingId == b.Id && r.RecordType == "Return" && r.ReturnCarStatus != null)
                     .Select(r => (decimal?)(r.LateFee + r.DamageFee)).FirstOrDefault(),
@@ -206,14 +194,11 @@ public partial class BookingsController : ControllerBase
                     return Conflict(new { message = "Xe đã có đơn thuê hoặc lịch lái thử được xác nhận trùng thời gian." });
             }
 
-            // Recheck the deadline at the conditional write.
-            var cutoff = _expiry.Cutoff(DateTime.UtcNow);
-            var changed = await _db.Bookings.Where(b => b.Id == id && b.Status == "Pending" && b.AssignedStaffId == null &&
-                    (status != "Confirmed" || b.CreatedAt > cutoff || _db.Payments.Any(p => p.BookingId == b.Id)))
+            var changed = await _db.Bookings.Where(b => b.Id == id && b.Status == "Pending" && b.AssignedStaffId == null)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(b => b.Status, status)
                     .SetProperty(b => b.AssignedStaffId, status == "Confirmed" ? (Guid?)staffId : null));
             if (changed == 0)
-                return Conflict(new { message = "Đơn đã hết hạn hoặc trạng thái vừa thay đổi. Vui lòng tải lại." });
+                return Conflict(new { message = "Trạng thái đơn vừa thay đổi. Vui lòng tải lại." });
 
             if (status == "Confirmed")
             {

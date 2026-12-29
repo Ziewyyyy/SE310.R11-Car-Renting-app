@@ -213,8 +213,8 @@ public class CarApiService
 }
 
 public record BookingCreateRequest(Guid CarId, DateTime PickupDate, DateTime ReturnDate, string PickupTime = "09:00");
-public record BookingCreated(Guid Id, decimal TotalAmount, string Status, DateTime? PendingExpiresAt = null);
-public record MyBookingItem(Guid Id, DateTime PickupDate, DateTime ReturnDate, decimal TotalAmount, string Status, DateTime CreatedAt, Guid CarId, string CarName, string? LicensePlate, string? PrimaryImage, decimal? DepositAmount = null, decimal? AmountDue = null, int? PickupMileage = null, int? ReturnMileage = null, DateTime? ReturnAppointmentAt = null, int CarMileage = 0, DateTime? PickupAppointmentAt = null, Guid? AssignedStaffId = null, string? AssignedStaffName = null, decimal ApprovedExtensionAmount = 0, decimal? ReturnFees = null, decimal? SettlementRefundAmount = null, decimal PaidAmount = 0, bool HasPendingPayment = false, DateTime? PendingExpiresAt = null);
+public record BookingCreated(Guid Id, decimal TotalAmount, string Status);
+public record MyBookingItem(Guid Id, DateTime PickupDate, DateTime ReturnDate, decimal TotalAmount, string Status, DateTime CreatedAt, Guid CarId, string CarName, string? LicensePlate, string? PrimaryImage, decimal? DepositAmount = null, decimal? AmountDue = null, int? PickupMileage = null, int? ReturnMileage = null, DateTime? ReturnAppointmentAt = null, int CarMileage = 0, DateTime? PickupAppointmentAt = null, Guid? AssignedStaffId = null, string? AssignedStaffName = null, decimal ApprovedExtensionAmount = 0, decimal? ReturnFees = null, decimal? SettlementRefundAmount = null, decimal PaidAmount = 0, bool HasPendingPayment = false);
 public record AdminBookingItem(
     Guid Id,
     DateTime PickupDate,

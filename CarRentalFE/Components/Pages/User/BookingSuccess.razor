@@ -29,10 +29,6 @@
                 <div><span>Nhận xe</span><b>@(booking.PickupAppointmentAt?.AddHours(7).ToString("dd/MM/yyyy HH:mm") ?? BookingFormat.Date(booking.PickupDate))</b></div>
                 <div><span>Trả xe</span><b>@BookingFormat.Date(booking.ReturnDate)</b></div>
                 <div><span>Chi phí dự kiến</span><b>@BookingFormat.Money(booking.TotalAmount)</b></div>
-                @if (booking.Status == "Pending" && booking.PendingExpiresAt is DateTime deadline)
-                {
-                    <div><span>Hạn xác nhận (GMT+7)</span><b>@deadline.AddHours(7).ToString("dd/MM/yyyy HH:mm")</b></div>
-                }
             </div>
         }
 

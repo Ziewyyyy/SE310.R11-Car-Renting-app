@@ -40,7 +40,7 @@ else
         <article class="stat-card">
             <div class="stat-card-top"><span>Doanh thu tháng này</span><span class="stat-icon cyan">▱</span></div>
             <strong class="stat-value">@Money(data.RevenueThisMonth)</strong>
-            <div class="stat-change"><span>Sau quyết toán tiền cọc</span></div>
+            <div class="stat-change"><span>Theo bàn giao và hoàn tất trả xe</span></div>
         </article>
         <article class="stat-card">
             <div class="stat-card-top"><span>Đơn thuê mới</span><span class="stat-icon blue">▣</span></div>
@@ -62,8 +62,8 @@ else
     <div class="dashboard-middle-grid">
         <section class="panel revenue-panel">
             <div class="panel-heading">
-                <div><h2>Doanh thu theo ngày</h2><p>Gồm cọc trước trả xe, trừ cọc phải hoàn khi hoàn tất</p></div>
-                <div class="chart-legend"><span><i></i> Doanh thu</span><span>Đỏ: khoản giảm</span></div>
+                <div><h2>Doanh thu theo ngày</h2><p>Tiền thuê khi giao xe; gia hạn và phụ phí khi hoàn tất trả xe, không gồm cọc</p></div>
+                <div class="chart-legend"><span><i></i> Doanh thu</span></div>
             </div>
             <div class="revenue-summary"><strong>@Money(data.TotalRevenue)</strong></div>
             @if (data.DailyRevenue.All(d => d.Revenue == 0))

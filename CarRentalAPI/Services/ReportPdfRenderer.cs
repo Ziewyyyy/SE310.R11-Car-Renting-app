@@ -56,6 +56,7 @@ public static class ReportPdfRenderer
                         k.Item().Text("Số liệu tại thời điểm lập báo cáo.").FontSize(9);
                     });
                     c.Item().Text("1. Doanh thu theo tháng").FontSize(13).Bold();
+                    c.Item().Text("Tiền thuê khi giao xe; gia hạn và phụ phí khi hoàn tất trả xe. Không gồm cọc.").FontSize(9);
                     if (data.RevenueByMonth.Count == 0) c.Item().Text("Chưa có dữ liệu.");
                     foreach (var row in data.RevenueByMonth)
                     {

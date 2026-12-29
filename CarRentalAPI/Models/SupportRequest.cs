@@ -6,6 +6,8 @@ public class SupportRequest
 
     public Guid CustomerId { get; set; }
 
+    public Guid? BookingId { get; set; }
+
     public Guid? StaffId { get; set; }
 
     public string Title { get; set; } = "";

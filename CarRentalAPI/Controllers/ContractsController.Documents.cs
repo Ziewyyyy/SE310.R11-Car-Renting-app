@@ -31,6 +31,7 @@ public partial class ContractsController
         {
             var b = await _db.Bookings.Include(b => b.Customer).Include(b => b.Car).SingleOrDefaultAsync(b => b.Id == bookingId);
             if (b is null) return NotFound();
+            if (!BookingAccess.IsAssigned(b, User)) return Forbid();
             if (!await CanPrepareDocument(b)) return Conflict(new { message = "Cần xác nhận thanh toán và lưu kiểm tra nhận xe trước khi xuất hợp đồng." });
             var document = await _db.BookingContractDocuments.FindAsync(bookingId);
             if (document == null)
@@ -72,6 +73,7 @@ public partial class ContractsController
         {
             var b = await _db.Bookings.FindAsync(bookingId);
             if (b == null) return NotFound();
+            if (!BookingAccess.IsAssigned(b, User)) return Forbid();
             if (!await CanPrepareDocument(b)) return Conflict(new { message = "Đơn không còn đủ điều kiện tải hợp đồng." });
             var document = await _db.BookingContractDocuments.FindAsync(bookingId);
             if (document == null) return Conflict(new { message = "Phải xuất hợp đồng PDF trước." });
@@ -94,6 +96,7 @@ public partial class ContractsController
     public async Task<IActionResult> DownloadDraft(Guid bookingId)
     {
         Response.Headers.CacheControl = "no-store";
+        if (!await BookingAccess.VisibleTo(_db.Bookings, User).AnyAsync(b => b.Id == bookingId)) return Forbid();
         var d = await _db.BookingContractDocuments.AsNoTracking().Where(d => d.BookingId == bookingId)
             .Select(d => new { d.ContractId, d.Draft }).SingleOrDefaultAsync();
         if (d == null) return NotFound();
@@ -110,6 +113,7 @@ public partial class ContractsController
     public async Task<IActionResult> DownloadSigned(Guid bookingId)
     {
         Response.Headers.CacheControl = "no-store";
+        if (!await BookingAccess.VisibleTo(_db.Bookings, User).AnyAsync(b => b.Id == bookingId)) return Forbid();
         var d = await _db.BookingContractDocuments.AsNoTracking().Where(d => d.BookingId == bookingId && d.UploadedAt != null)
             .Select(d => new { d.ContractId, d.SignedPdf }).SingleOrDefaultAsync();
         return d?.SignedPdf == null ? NotFound() : File(d.SignedPdf, "application/pdf", $"HD-{d.ContractId.ToString("N")[..8].ToUpperInvariant()}-signed.pdf");

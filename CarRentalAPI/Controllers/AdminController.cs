@@ -29,14 +29,16 @@ public class AdminController : ControllerBase
         var from = today.AddDays(1 - days).AddHours(-7);
         var to = today.AddDays(1).AddHours(-7);
         var monthStart = new DateTime(today.Year, today.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddHours(-7);
-        var orders = _db.Bookings.AsNoTracking().Where(b => b.CreatedAt >= from && b.CreatedAt < to);
-        var pending = await _db.Bookings.CountAsync(b => b.Status == "Pending");
+        var visibleBookings = BookingAccess.VisibleTo(_db.Bookings.AsNoTracking(), User, includePending: true);
+        var orders = visibleBookings.Where(b => b.CreatedAt >= from && b.CreatedAt < to);
+        var pending = await visibleBookings.CountAsync(b => b.Status == "Pending");
         var renting = await _db.Bookings.Where(b => BookingSchedule.ActiveRentalStatuses.Contains(b.Status))
             .Select(b => b.CarId).Distinct().CountAsync();
         var availableCars = await _db.Cars.CountAsync(c => c.Status == "Available");
         var totalCars = await _db.Cars.CountAsync(c => c.Status != "Inactive");
-        var pendingExt = await _db.RentalExtensions.CountAsync(e => e.Status == "Pending");
-        var openSupport = await _db.SupportRequests.CountAsync(s => s.Status != "Closed" && s.Status != "Resolved");
+        var pendingExt = await _db.RentalExtensions.CountAsync(e => e.Status == "Pending" && visibleBookings.Any(b => b.Id == e.BookingId));
+        var support = User.IsInRole(UserRoles.Staff) ? BookingAccess.StaffTickets(_db, Common.UserId(User)) : _db.SupportRequests.AsQueryable();
+        var openSupport = await support.CountAsync(s => s.Status != "Closed" && s.Status != "Resolved");
         var start = from < monthStart ? from : monthStart;
         var entries = await OperationalRevenue.ReadAsync(_db, start, now.AddTicks(1));
         var revenueMonth = entries.Where(e => e.At >= monthStart).Sum(e => e.Amount);
@@ -60,7 +62,7 @@ public class AdminController : ControllerBase
                 b.Id, b.CreatedAt, CustomerName = b.Customer.FullName, CarName = b.Car.Name,
                 Plate = b.Car.LicensePlate, b.PickupDate, b.ReturnDate, b.TotalAmount, b.Status
             }).ToListAsync();
-        var latestPending = await _db.Bookings.AsNoTracking().Where(b => b.Status == "Pending")
+        var latestPending = await visibleBookings.Where(b => b.Status == "Pending")
             .OrderBy(b => b.PickupDate).Take(5)
             .Select(b => new
             {

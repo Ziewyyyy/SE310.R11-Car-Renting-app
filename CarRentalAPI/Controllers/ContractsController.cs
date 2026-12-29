@@ -45,7 +45,7 @@ public partial class ContractsController : ControllerBase
 
     private IQueryable<ContractListItem> ContractRows(IQueryable<Contract> contracts, Guid? customerId = null) =>
         from c in contracts
-        join b in _db.Bookings on c.BookingId equals b.Id
+        join b in BookingAccess.VisibleTo(_db.Bookings, User) on c.BookingId equals b.Id
         where customerId == null || b.CustomerId == customerId
         orderby c.SignedAt descending
         select new ContractListItem(c.Id, c.BookingId, c.SignedAt, c.StartDate, c.EndDate, c.DepositAmount,
@@ -58,7 +58,7 @@ public partial class ContractsController : ControllerBase
     public async Task<IActionResult> Get(Guid id)
     {
         var q = from c in _db.Contracts.AsNoTracking()
-                join b in _db.Bookings on c.BookingId equals b.Id
+                join b in BookingAccess.VisibleTo(_db.Bookings, User) on c.BookingId equals b.Id
                 where c.Id == id
                 select new
                 {
@@ -68,7 +68,6 @@ public partial class ContractsController : ControllerBase
                     Car = new { b.Car.Id, b.Car.Name, b.Car.LicensePlate, b.Car.PricePerDay }
                 };
         var result = await q.FirstOrDefaultAsync();
-        if (result != null && !CanView(result.Customer.Id)) return Forbid();
         return result == null ? NotFound(new { message = "Không tìm thấy hợp đồng." }) : Ok(result);
     }
 
@@ -79,7 +78,7 @@ public partial class ContractsController : ControllerBase
     {
         var booking = await _db.Bookings.FindAsync(bookingId);
         if (booking == null) return NotFound();
-        if (!CanView(booking.CustomerId)) return Forbid();
+        if (!BookingAccess.CanRead(booking, User)) return Forbid();
         var c = await _db.Contracts.AsNoTracking().FirstOrDefaultAsync(x => x.BookingId == bookingId);
         return c == null ? NotFound(new { message = "Đơn này chưa có hợp đồng." }) : Ok(c);
     }
@@ -92,6 +91,7 @@ public partial class ContractsController : ControllerBase
         await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
         var booking = await _db.Bookings.FindAsync(dto.BookingId);
         if (booking == null) return NotFound(new { message = "Không tìm thấy đơn thuê." });
+        if (!BookingAccess.IsAssigned(booking, User)) return Forbid();
         if (booking.Status != "Confirmed")
             return BadRequest(new { message = "Chỉ tạo hợp đồng cho đơn đã được xác nhận (Confirmed)." });
         if (await _db.Contracts.AnyAsync(c => c.BookingId == dto.BookingId))
@@ -161,7 +161,9 @@ public partial class ContractsController : ControllerBase
             var c = await _db.Contracts.FindAsync(id);
             if (c == null) return NotFound(new { message = "Không tìm thấy hợp đồng." });
             var booking = await _db.Bookings.AsNoTracking().SingleOrDefaultAsync(b => b.Id == c.BookingId);
-            var expected = booking?.Status switch
+            if (booking is null) return NotFound();
+            if (!BookingAccess.IsAssigned(booking, User)) return Forbid();
+            var expected = booking.Status switch
             {
                 "Active" or "InProgress" or "ReturnRequested" => "Active",
                 "Completed" => "Completed",
@@ -184,6 +186,5 @@ public partial class ContractsController : ControllerBase
 
     private Guid? GetCurrentUserId() => Common.UserId(User);
 
-    private bool CanView(Guid customerId) => Common.CanViewCustomer(User, customerId);
 }
 

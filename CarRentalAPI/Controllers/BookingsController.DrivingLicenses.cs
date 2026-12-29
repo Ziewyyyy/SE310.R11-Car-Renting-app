@@ -1,4 +1,5 @@
 using CarRentalAPI.Models;
+using CarRentalAPI.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -13,6 +14,7 @@ public partial class BookingsController
     public async Task<IActionResult> GetDrivingLicense(Guid id, CancellationToken cancellationToken)
     {
         if (!GetCurrentUserId().HasValue) return Unauthorized();
+        if (!await BookingAccess.VisibleTo(_db.Bookings, User, includePending: true).AnyAsync(b => b.Id == id, cancellationToken)) return Forbid();
 
         var document = await _db.BookingDrivingLicenses.AsNoTracking()
             .SingleOrDefaultAsync(x => x.BookingId == id, cancellationToken);

@@ -8,7 +8,7 @@ namespace CarRentalFE.Services;
 public record SupportTicketItem(
     Guid Id, string Code, string Title, string Category, string Priority, string Status,
     DateTime CreatedAt, Guid? StaffId, string? StaffName,
-    Guid CustomerId, string CustomerName, string CustomerEmail);
+    Guid CustomerId, string CustomerName, string CustomerEmail, Guid? BookingId = null);
 
 public record SupportReplyItem(
     Guid Id, Guid StaffId, string StaffName, string Content, bool IsInternal, bool IsFromCustomer, DateTime CreatedAt);
@@ -21,7 +21,7 @@ public record SupportTicketDetail(
     DateTime CreatedAt, Guid? StaffId, string? StaffName,
     Guid CustomerId, string CustomerName, string CustomerEmail, string CustomerPhone,
     SupportBookingInfo? LatestBooking,
-    int TotalOrders, int PreviousTickets, List<SupportReplyItem> Replies, bool HasAttachment = false);
+    int TotalOrders, int PreviousTickets, List<SupportReplyItem> Replies, bool HasAttachment = false, Guid? BookingId = null);
 
 public record AssigneeItem(Guid Id, string FullName);
 

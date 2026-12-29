@@ -14,7 +14,7 @@
         <div>
             <div class="rentals-eyebrow">VẬN HÀNH ĐƠN THUÊ</div>
             <h1>Quản lý đơn thuê</h1>
-            <p>Theo dõi và xử lý toàn bộ đơn thuê xe trong hệ thống.</p>
+            <p>@(IsOperationsStaff ? "Đơn chờ xác nhận và các đơn do bạn phụ trách." : "Theo dõi toàn bộ đơn thuê xe và nhân viên phụ trách.")</p>
         </div>
         <button class="rentals-clear-btn" @onclick="LoadRentalsAsync" disabled="isLoading">↻ Làm mới</button>
     </div>
@@ -81,7 +81,7 @@
                                 <td>@rental.PickupDate.AddHours(7).ToString("dd/MM/yyyy") @if (rental.PickupAppointmentAt is DateTime appointment) { <small class="d-block">Hẹn @appointment.AddHours(7).ToString("HH:mm")</small> }</td>
                                 <td>@rental.ReturnDate.ToLocalTime().ToString("dd/MM/yyyy")</td>
                                 <td class="rental-total">@((rental.AmountDue ?? rental.TotalAmount).ToString("N0")) đ</td>
-                                <td><span class="rental-status @GetStatusClass(rental.Status)"><span class="status-dot"></span>@StatusText(rental.Status)</span></td>
+                                <td><span class="rental-status @GetStatusClass(rental.Status)"><span class="status-dot"></span>@StatusText(rental.Status)</span><div class="rental-subtext">@(rental.AssignedStaffName ?? "Chưa phân công")</div></td>
                                 <td><button class="rental-more-btn" title="Xem thông tin" @onclick="() => ViewRental(rental)">···</button></td>
                             </tr>
                         }
@@ -126,6 +126,21 @@
                 <div><span>Ngày trả</span><strong>@selectedRental.ReturnDate.AddHours(7).ToString("dd/MM/yyyy")</strong></div>
                 <div><span>Tổng phải thu</span><strong>@((selectedRental.AmountDue ?? selectedRental.TotalAmount).ToString("N0")) đ</strong></div>
                 <div><span>Trạng thái</span><strong>@StatusText(selectedRental.Status)</strong></div>
+                <div><span>Nhân viên phụ trách</span><strong>@(selectedRental.AssignedStaffName ?? "Chưa phân công")</strong></div>
+                @if (IsOperationsAdmin && selectedRental.CanAssignStaff)
+                {
+                    <div>
+                        <span>Phân công đơn cũ / nhân viên đã khóa</span>
+                        <select @bind="assignmentStaffId" disabled="@isProcessing">
+                            <option value="">Chọn nhân viên</option>
+                            @foreach (var staff in assignmentStaff)
+                            {
+                                <option value="@staff.Id">@staff.FullName</option>
+                            }
+                        </select>
+                        <button class="rentals-submit-btn" disabled="@(isProcessing || !assignmentStaffId.HasValue)" @onclick="AssignBookingStaffAsync">Lưu phân công</button>
+                    </div>
+                }
             </div>
 
             <div class="rentals-license-payment-row">
@@ -354,6 +369,8 @@
     private string? pageError;
     private string? message;
     private AdminBookingItem? selectedRental;
+    private Guid? assignmentStaffId;
+    private List<AssigneeItem> assignmentStaff = new();
     private bool isLoadingLicense;
     private string? licenseError;
     private string? licensePreviewUrl;
@@ -423,13 +440,26 @@
 
     private async Task ViewRental(AdminBookingItem rental)
     {
-        selectedRental = rental; message = null; pageError = null; payments = new();
+        selectedRental = rental; assignmentStaffId = null; message = null; pageError = null; payments = new();
         await ClearLicensePreviewAsync();
         try
         {
             var rows = (await Api.GetPaymentsAsync(false)).Where(x => x.BookingId == rental.Id).ToList();
             var fresh = (await Api.GetAdminBookingsAsync()).FirstOrDefault(b => b.Id == rental.Id);
-            if (selectedRental?.Id == rental.Id) { payments = rows; selectedRental = fresh ?? rental; }
+            if (selectedRental?.Id == rental.Id)
+            {
+                if (fresh == null)
+                {
+                    await CloseDetails();
+                    await LoadRentalsAsync();
+                    pageError = "Đơn thuê đã được nhân viên khác tiếp nhận.";
+                    return;
+                }
+                payments = rows;
+                selectedRental = fresh;
+                if (IsOperationsAdmin && fresh.CanAssignStaff)
+                    assignmentStaff = await Api.GetBookingAssignmentStaffAsync();
+            }
         }
         catch (Exception ex)
         {
@@ -509,9 +539,13 @@
         if (!IsOperationsStaff || selectedRental?.Status != "Pending") return Task.CompletedTask;
         var id = selectedRental.Id;
         return status == "Confirmed"
-            ? RunAsync(() => Api.ConfirmBookingAsync(id), "Đã xác nhận đơn. Chờ khách thanh toán.")
+            ? RunAsync(() => Api.ConfirmBookingAsync(id), "Đã xác nhận và giao đơn cho bạn phụ trách. Chờ khách thanh toán.")
             : RunAsync(() => Api.UpdateBookingStatusAsync(id, status), "Đã từ chối đơn thuê.");
     }
+
+    private Task AssignBookingStaffAsync() => IsOperationsAdmin && selectedRental is { CanAssignStaff: true } rental && assignmentStaffId is Guid staffId
+        ? RunAsync(() => Api.AssignBookingStaffAsync(rental.Id, staffId), "Đã lưu nhân viên phụ trách.")
+        : Task.CompletedTask;
 
     private Task CreateContractAsync() => CanCreateContract && selectedRental is not null
         ? RunAsync(() => Api.CreateContractAsync(selectedRental.Id), "Đã tạo hợp đồng và giao xe.")

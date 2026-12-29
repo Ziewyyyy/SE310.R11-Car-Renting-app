@@ -7,6 +7,8 @@ public class Booking
     public Guid CustomerId { get; set; }
     public User Customer { get; set; } = null!;
 
+    public Guid? AssignedStaffId { get; set; }
+
     public Guid CarId { get; set; }
     public Car Car { get; set; } = null!;
 

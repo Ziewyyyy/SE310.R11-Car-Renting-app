@@ -7,6 +7,7 @@
 @using System.Text.Json
 @implements IDisposable
 @inject AuthService AuthService
+@inject CarApiService CarApi
 @layout CustomerLayout
 @inject NavigationManager Navigation
 
@@ -155,6 +156,18 @@
                         </div>
 
                         <div class="support-field">
+                            <label for="support-booking">Đơn thuê liên quan</label>
+                            <select id="support-booking" @bind="SelectedBookingId" disabled="@IsSubmitting">
+                                <option value="">Tự động theo đơn đang xử lý / hỗ trợ chung</option>
+                                @foreach (var booking in SupportBookings)
+                                {
+                                    <option value="@booking.Id">@booking.CarName · @("DH-" + booking.Id.ToString("N")[..8].ToUpperInvariant()) · @(booking.AssignedStaffName ?? "Chưa phân công")</option>
+                                }
+                            </select>
+                            <small>Yêu cầu của đơn thuê được chuyển đến nhân viên xác nhận đơn. Nếu có nhiều đơn, hãy chọn đúng đơn.</small>
+                        </div>
+
+                        <div class="support-field">
                             <label for="support-description">Nội dung <span>*</span></label>
                             <textarea id="support-description" required rows="5" placeholder="Mô tả chi tiết vấn đề của bạn..." @bind="Description"
                                       @bind:event="oninput"></textarea>
@@ -199,8 +212,26 @@
                                         @GetStatusText(Detail.Status)
                                     </span>
                                 </small>
+                                @if (Detail.BookingId is Guid bookingId)
+                                {
+                                    <p>Đơn @("DH-" + bookingId.ToString("N")[..8].ToUpperInvariant()) · @(Detail.StaffName ?? "Chờ nhân viên phụ trách")</p>
+                                }
                             </div>
 
+                            @if (Detail.BookingId == null && Detail.Status != "Closed" && SupportBookings.Count > 0)
+                            {
+                                <div class="support-field">
+                                    <label>Liên kết yêu cầu với đơn thuê (nếu cần)</label>
+                                    <select @bind="LinkBookingId" disabled="@IsLinking">
+                                        <option value="">Chọn đơn thuê</option>
+                                        @foreach (var booking in SupportBookings)
+                                        {
+                                            <option value="@booking.Id">@booking.CarName · @("DH-" + booking.Id.ToString("N")[..8].ToUpperInvariant())</option>
+                                        }
+                                    </select>
+                                    <button type="button" class="support-submit" disabled="@(IsLinking || !LinkBookingId.HasValue)" @onclick="LinkTicketAsync">Liên kết đơn</button>
+                                </div>
+                            }
                             @if (Detail.HasAttachment)
                             {
                                 <SupportAttachmentDownload TicketId="Detail.Id" />
@@ -282,6 +313,11 @@
 
     private string Subject = "";
     private string Category = "";
+    [SupplyParameterFromQuery(Name = "bookingId")] public Guid? BookingFromQuery { get; set; }
+    private Guid? SelectedBookingId;
+    private Guid? LinkBookingId;
+    private bool IsLinking;
+    private List<MyBookingItem> SupportBookings = new();
     private string Description = "";
     private string SelectedFileName => attachment?.Name ?? "";
     private IBrowserFile? attachment;
@@ -350,6 +386,8 @@
         if (!string.IsNullOrWhiteSpace(name))
             fullName = name;
 
+        await LoadSupportBookingsAsync();
+        if (BookingFromQuery is Guid id && SupportBookings.Any(b => b.Id == id)) SelectedBookingId = id;
         await LoadTickets();
         StateHasChanged();
 
@@ -358,13 +396,38 @@
             TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(15));
     }
 
+    private async Task LoadSupportBookingsAsync()
+    {
+        try { SupportBookings = (await CarApi.GetMyBookingsAsync()).Where(b => b.Status != "Cancelled" || b.AssignedStaffId != null).ToList(); }
+        catch { /* Backend still validates and routes submitted tickets. */ }
+    }
+
+    private async Task LinkTicketAsync()
+    {
+        if (IsLinking || SelectedId is not Guid ticketId || LinkBookingId is not Guid bookingId) return;
+        IsLinking = true;
+        ChatError = "";
+        try
+        {
+            var client = await AuthService.GetAuthorizedClientAsync();
+            using var response = await client.PatchAsJsonAsync($"support-requests/mine/{ticketId}/booking", new { bookingId });
+            if (!response.IsSuccessStatusCode) { ChatError = await response.Content.ReadAsStringAsync(); return; }
+            LinkBookingId = null;
+            await LoadTickets();
+            await LoadDetail(ticketId);
+        }
+        catch (Exception ex) { ChatError = "Không thể liên kết đơn thuê: " + ex.Message; }
+        finally { IsLinking = false; }
+    }
+
     private async Task RefreshAsync()
     {
-        if (IsSending || IsSubmitting || IsClosing || Refreshing) return;
+        if (IsSending || IsSubmitting || IsClosing || IsLinking || Refreshing) return;
         Refreshing = true;
 
         try
         {
+            await LoadSupportBookingsAsync();
             await LoadTickets(silent: true);
             if (SelectedId is not null)
                 await LoadDetail(SelectedId.Value, silent: true);
@@ -402,6 +465,7 @@
         detailRevision++;
         ConfirmClose = false;
         SelectedId = id;
+        LinkBookingId = null;
         Detail = null;
         ChatDraft = "";
         ChatError = "";
@@ -543,7 +607,8 @@
             {
                 Title = Subject.Trim(),
                 Category = Category,
-                Content = Description.Trim()
+                Content = Description.Trim(),
+                BookingId = SelectedBookingId
             };
 
             using var response = await SendTicketAsync(client, request);
@@ -553,6 +618,7 @@
                 Subject = "";
                 Category = "";
                 Description = "";
+                SelectedBookingId = null;
                 ClearAttachment();
 
                 await LoadTickets();
@@ -730,6 +796,7 @@
         form.Add(new StringContent(request.Title), "Title");
         form.Add(new StringContent(request.Category), "Category");
         form.Add(new StringContent(request.Content), "Content");
+        if (request.BookingId is Guid bookingId) form.Add(new StringContent(bookingId.ToString()), "BookingId");
         await using var stream = attachment.OpenReadStream(MaxAttachmentBytes);
         using var buffer = new MemoryStream();
         await stream.CopyToAsync(buffer);
@@ -739,6 +806,8 @@
 
     private class SupportDetailDto
     {
+        public Guid? BookingId { get; set; }
+        public string? StaffName { get; set; }
         public Guid Id { get; set; }
         public string Code { get; set; } = "";
         public string Title { get; set; } = "";
@@ -761,6 +830,7 @@
 
     private class CreateSupportRequestDto
     {
+        public Guid? BookingId { get; set; }
         public string Title { get; set; } = "";
         public string Category { get; set; } = "";
         public string Content { get; set; } = "";

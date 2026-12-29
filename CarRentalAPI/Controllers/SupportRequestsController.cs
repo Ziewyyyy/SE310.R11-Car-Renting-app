@@ -10,8 +10,9 @@ namespace CarRentalAPI.Controllers;
 public record SupportStatusDto(string Status, Guid? StaffId);
 public record AssignSupportDto(Guid? StaffId);
 public record CreateSupportReplyDto(string Content, bool IsInternal);
-public record CreateSupportRequestDto(string Title, string Category, string Content);
+public record CreateSupportRequestDto(string Title, string Category, string Content, Guid? BookingId = null);
 public record CreateCustomerMessageDto(string Content);
+public record LinkSupportBookingDto(Guid BookingId);
 
 [ApiController]
 [Route("support-requests")]
@@ -39,7 +40,8 @@ public class SupportRequestsController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> GetAll([FromQuery] string? status)
     {
-        var query = _db.SupportRequests.AsNoTracking().AsQueryable();
+        if (GetCurrentUserId() is not Guid staffId) return Unauthorized();
+        var query = BookingAccess.StaffTickets(_db, staffId).AsNoTracking();
 
         if (!string.IsNullOrWhiteSpace(status))
             query = query.Where(ticket => ticket.Status == status);
@@ -58,6 +60,7 @@ public class SupportRequestsController : ControllerBase
                     s.Status,
                     s.CreatedAt,
                     s.StaffId,
+                    s.BookingId,
                     StaffName = st != null ? st.FullName : null,
                     CustomerId = c.Id,
                     CustomerName = c.FullName,
@@ -76,6 +79,7 @@ public class SupportRequestsController : ControllerBase
             r.Status,
             r.CreatedAt,
             r.StaffId,
+            r.BookingId,
             r.StaffName,
             r.CustomerId,
             r.CustomerName,
@@ -102,7 +106,8 @@ public class SupportRequestsController : ControllerBase
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetById(Guid id)
     {
-        var s = await _db.SupportRequests.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
+        if (GetCurrentUserId() is not Guid actor) return Unauthorized();
+        var s = await BookingAccess.StaffTickets(_db, actor).AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
         if (s == null) return NotFound(new { message = "Không tìm thấy yêu cầu hỗ trợ." });
 
         var customer = await _db.Users.AsNoTracking()
@@ -133,12 +138,13 @@ public class SupportRequestsController : ControllerBase
                 r.CreatedAt
             }).ToListAsync();
 
-        var totalOrders = await _db.Bookings.CountAsync(b => b.CustomerId == s.CustomerId);
-        var totalTickets = await _db.SupportRequests.CountAsync(x => x.CustomerId == s.CustomerId);
+        var visibleBookings = BookingAccess.ForStaff(_db.Bookings, actor);
+        var totalOrders = await visibleBookings.CountAsync(b => b.CustomerId == s.CustomerId);
+        var totalTickets = await BookingAccess.StaffTickets(_db, actor).CountAsync(x => x.CustomerId == s.CustomerId);
 
-        // Đơn thuê gần nhất của khách (ticket chưa liên kết trực tiếp với đơn nào)
-        var latestBooking = await _db.Bookings.AsNoTracking()
-            .Where(b => b.CustomerId == s.CustomerId)
+        // Never show another employee's booking in the support sidebar.
+        var latestBooking = await visibleBookings.AsNoTracking()
+            .Where(b => b.CustomerId == s.CustomerId && (s.BookingId == null || b.Id == s.BookingId))
             .OrderByDescending(b => b.CreatedAt)
             .Select(b => new
             {
@@ -162,6 +168,7 @@ public class SupportRequestsController : ControllerBase
             s.Status,
             s.CreatedAt,
             s.StaffId,
+            s.BookingId,
             StaffName = staffName,
             CustomerId = s.CustomerId,
             CustomerName = customer?.FullName ?? "(Đã xoá)",
@@ -187,7 +194,8 @@ public class SupportRequestsController : ControllerBase
     [ResponseCache(NoStore = true)]
     public async Task<IActionResult> CustomerAvatar(Guid id)
     {
-        var avatar = await (from ticket in _db.SupportRequests.AsNoTracking()
+        if (GetCurrentUserId() is not Guid actor) return Unauthorized();
+        var avatar = await (from ticket in BookingAccess.StaffTickets(_db, actor).AsNoTracking()
                             join customer in _db.Users.AsNoTracking() on ticket.CustomerId equals customer.Id
                             where ticket.Id == id
                             select new { customer.AvatarImage, customer.AvatarContentType }).SingleOrDefaultAsync();
@@ -206,13 +214,13 @@ public class SupportRequestsController : ControllerBase
             return BadRequest(new { message = $"Trạng thái hợp lệ: {string.Join(", ", AllowedStatuses)}" });
 
         if (GetCurrentUserId() is not Guid currentUserId) return Unauthorized();
-        var updated = await _db.SupportRequests
+        var updated = await BookingAccess.StaffTickets(_db, currentUserId)
             .Where(ticket => ticket.Id == id && ticket.Status != "Closed")
             .ExecuteUpdateAsync(setters => setters.SetProperty(ticket => ticket.Status, dto.Status).SetProperty(ticket => ticket.StaffId, currentUserId));
         if (updated != 0) return NoContent();
-        return await _db.SupportRequests.AnyAsync(ticket => ticket.Id == id)
+        return await BookingAccess.StaffTickets(_db, currentUserId).AnyAsync(ticket => ticket.Id == id)
             ? Conflict(new { message = "Yêu cầu đã đóng." })
-            : NotFound(new { message = "Không tìm thấy yêu cầu hỗ trợ." });
+            : NotFound(new { message = "Bạn không phụ trách yêu cầu này." });
     }
 
     // PATCH /support-requests/{id}/assign
@@ -220,14 +228,16 @@ public class SupportRequestsController : ControllerBase
     [HttpPatch("{id:guid}/assign")]
     public async Task<IActionResult> Assign(Guid id, [FromBody] AssignSupportDto dto)
     {
-        var s = await _db.SupportRequests.FindAsync(id);
-        if (s == null) return NotFound(new { message = "Không tìm thấy yêu cầu hỗ trợ." });
+        if (GetCurrentUserId() is not Guid actor) return Unauthorized();
+        var s = await BookingAccess.StaffTickets(_db, actor).AsNoTracking().SingleOrDefaultAsync(t => t.Id == id);
+        if (s == null) return NotFound(new { message = "Bạn không phụ trách yêu cầu này." });
+        if (s.BookingId != null) return Conflict(new { message = "Hỗ trợ đơn thuê luôn do nhân viên phụ trách đơn xử lý, không được chuyển giao tại đây." });
 
         if (dto.StaffId is Guid staffId &&
             !await _db.Users.AnyAsync(u => u.Id == staffId && u.Role == UserRoles.Staff && !u.IsDisabled))
             return BadRequest(new { message = "Chỉ gán được cho nhân viên đang hoạt động." });
 
-        var updated = await _db.SupportRequests.Where(ticket => ticket.Id == id && ticket.Status != "Closed")
+        var updated = await BookingAccess.StaffTickets(_db, actor).Where(ticket => ticket.Id == id && ticket.BookingId == null && ticket.Status != "Closed")
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(ticket => ticket.StaffId, dto.StaffId)
                 .SetProperty(ticket => ticket.Status, ticket => dto.StaffId.HasValue && ticket.Status == "Open" ? "InProgress" : ticket.Status));
@@ -248,37 +258,44 @@ public class SupportRequestsController : ControllerBase
         if (staffId == null)
             return Unauthorized(new { message = "Không xác định được tài khoản đăng nhập." });
 
-        var s = await _db.SupportRequests.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
+        var s = await BookingAccess.StaffTickets(_db, staffId).AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
         if (s == null) return NotFound(new { message = "Không tìm thấy yêu cầu hỗ trợ." });
 
 
         if (s.Status == "Closed")
             return BadRequest(new { message = "Yêu cầu đã đóng, không thể phản hồi thêm." });
 
-        await using var transaction = await _db.Database.BeginTransactionAsync();
-        var updated = await _db.SupportRequests.Where(ticket => ticket.Id == id && ticket.Status != "Closed")
-            .ExecuteUpdateAsync(setters => setters
-                .SetProperty(ticket => ticket.StaffId, ticket => dto.IsInternal ? ticket.StaffId : staffId)
-                .SetProperty(ticket => ticket.Status, ticket => dto.IsInternal ? ticket.Status : "Waiting"));
-        if (updated == 0) return Conflict(new { message = "Yêu cầu đã đóng." });
-
-        var reply = new SupportReply
+        await using var transaction = await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        try
         {
-            SupportRequestId = id,
-            StaffId = staffId.Value,
-            Content = dto.Content.Trim(),
-            IsInternal = dto.IsInternal
-        };
-        _db.SupportReplies.Add(reply);
+            var updated = await BookingAccess.StaffTickets(_db, staffId).Where(ticket => ticket.Id == id && ticket.Status != "Closed")
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(ticket => ticket.StaffId, staffId)
+                    .SetProperty(ticket => ticket.Status, ticket => dto.IsInternal ? ticket.Status : "Waiting"));
+            if (updated == 0) return Conflict(new { message = "Yêu cầu đã đóng." });
 
-        if (!dto.IsInternal)
-        {
-            _publisher.Add(s.CustomerId, "support", "Hỗ trợ đã phản hồi", "Yêu cầu hỗ trợ " + MakeCode(s.Id) + " có phản hồi mới.");
+            var reply = new SupportReply
+            {
+                SupportRequestId = id,
+                StaffId = staffId.Value,
+                Content = dto.Content.Trim(),
+                IsInternal = dto.IsInternal
+            };
+            _db.SupportReplies.Add(reply);
+
+            if (!dto.IsInternal)
+            {
+                _publisher.Add(s.CustomerId, "support", "Hỗ trợ đã phản hồi", "Yêu cầu hỗ trợ " + MakeCode(s.Id) + " có phản hồi mới.");
+            }
+
+            await _db.SaveChangesAsync();
+            await transaction.CommitAsync();
+            return Ok(new { reply.Id, reply.CreatedAt });
         }
-
-        await _db.SaveChangesAsync();
-        await transaction.CommitAsync();
-        return Ok(new { reply.Id, reply.CreatedAt });
+        catch (Exception ex) when (DatabaseConflicts.IsSerializationFailure(ex))
+        {
+            return Conflict(new { message = "Yêu cầu vừa thay đổi. Vui lòng tải lại." });
+        }
     }
 
     // ───────────────────────── CUSTOMER ─────────────────────────
@@ -317,10 +334,11 @@ public class SupportRequestsController : ControllerBase
     {
         if (GetCurrentUserId() is not Guid userId) return Unauthorized();
         var isStaff = User.IsInRole(UserRoles.Staff);
-        var file = await (from ticket in _db.SupportRequests.AsNoTracking()
+        var visibleTickets = isStaff ? BookingAccess.StaffTickets(_db, userId) : _db.SupportRequests.Where(t => t.CustomerId == userId);
+        var file = await (from ticket in visibleTickets.AsNoTracking()
                           join attachment in _db.SupportAttachments.AsNoTracking()
                             on ticket.Id equals attachment.SupportRequestId
-                          where ticket.Id == id && (isStaff || ticket.CustomerId == userId)
+                          where ticket.Id == id
                           select attachment).SingleOrDefaultAsync();
         if (file is null) return NotFound();
 
@@ -345,34 +363,71 @@ public class SupportRequestsController : ControllerBase
         if (customerId == null)
             return Unauthorized(new { message = "Không xác định được tài khoản đăng nhập." });
 
-        var request = new SupportRequest
+        await using var transaction = await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        try
         {
-            CustomerId = customerId.Value,
-            Title = dto.Title.Trim(),
-            Category = dto.Category.Trim(),
-            Content = dto.Content.Trim(),
-            Status = "Open",
-            Priority = "Medium",
-            CreatedAt = DateTime.UtcNow
-        };
+            Booking? booking = null;
+            if (dto.BookingId is Guid bookingId)
+            {
+                booking = await _db.Bookings.AsNoTracking().SingleOrDefaultAsync(b => b.Id == bookingId && b.CustomerId == customerId.Value);
+                if (booking is null) return NotFound(new { message = "Không tìm thấy đơn thuê của bạn." });
+                if (booking.Status == "Cancelled" && booking.AssignedStaffId == null)
+                    return BadRequest(new { message = "Đơn đã hủy chưa có nhân viên phụ trách. Hãy gửi hỗ trợ chung." });
+            }
+            else
+            {
+                var open = await BookingAccess.OpenBookings(_db, customerId.Value).AsNoTracking().Take(2).ToListAsync();
+                if (open.Count > 1)
+                    return BadRequest(new { message = "Bạn có nhiều đơn đang xử lý. Vui lòng chọn đơn cần hỗ trợ." });
+                booking = open.SingleOrDefault();
+                if (booking is null && dto.Category.Trim() != "Khác")
+                {
+                    var historical = await _db.Bookings.AsNoTracking()
+                        .Where(b => b.CustomerId == customerId.Value && b.Status != "Cancelled")
+                        .OrderByDescending(b => b.CreatedAt).Take(2).ToListAsync();
+                    if (historical.Count > 1)
+                        return BadRequest(new { message = "Vui lòng chọn đơn thuê cần hỗ trợ." });
+                    booking = historical.SingleOrDefault();
+                }
+            }
 
-        _db.SupportRequests.Add(request);
-        if (attachment is not null)
-        {
-            attachment.SupportRequestId = request.Id;
-            _db.SupportAttachments.Add(attachment);
+            var request = new SupportRequest
+            {
+                CustomerId = customerId.Value,
+                BookingId = booking?.Id,
+                StaffId = booking?.AssignedStaffId,
+                Title = dto.Title.Trim(),
+                Category = dto.Category.Trim(),
+                Content = dto.Content.Trim(),
+                Status = "Open",
+                Priority = "Medium",
+                CreatedAt = DateTime.UtcNow
+            };
+
+            _db.SupportRequests.Add(request);
+            if (attachment is not null)
+            {
+                attachment.SupportRequestId = request.Id;
+                _db.SupportAttachments.Add(attachment);
+            }
+            await _db.SaveChangesAsync();
+            await transaction.CommitAsync();
+
+            return CreatedAtAction(nameof(GetMine), new { id = request.Id }, new
+            {
+                request.Id,
+                request.Title,
+                request.Category,
+                request.Content,
+                request.Status,
+                request.BookingId,
+                request.CreatedAt
+            });
         }
-        await _db.SaveChangesAsync();
-
-        return CreatedAtAction(nameof(GetMine), new { id = request.Id }, new
+        catch (Exception ex) when (DatabaseConflicts.IsSerializationFailure(ex))
         {
-            request.Id,
-            request.Title,
-            request.Category,
-            request.Content,
-            request.Status,
-            request.CreatedAt
-        });
+            return Conflict(new { message = "Đơn thuê vừa thay đổi. Vui lòng gửi lại yêu cầu hỗ trợ." });
+        }
     }
 
     // GET /support-requests/mine
@@ -395,6 +450,9 @@ public class SupportRequestsController : ControllerBase
                 s.Category,
                 s.Content,
                 s.Status,
+                s.BookingId,
+                StaffName = _db.Users.Where(u => u.Id == (s.BookingId == null ? s.StaffId :
+                    _db.Bookings.Where(b => b.Id == s.BookingId).Select(b => b.AssignedStaffId).FirstOrDefault())).Select(u => u.FullName).FirstOrDefault(),
                 s.CreatedAt,
                 LastReplyAt = _db.SupportReplies
                     .Where(r => r.SupportRequestId == s.Id && !r.IsInternal)
@@ -410,6 +468,8 @@ public class SupportRequestsController : ControllerBase
             r.Category,
             r.Content,
             r.Status,
+            r.BookingId,
+            r.StaffName,
             r.CreatedAt,
             r.LastReplyAt
         }));
@@ -451,9 +511,38 @@ public class SupportRequestsController : ControllerBase
             s.Category,
             s.Content,
             s.Status,
+            s.BookingId,
+            StaffName = await _db.Users.Where(u => u.Id == (s.BookingId == null ? s.StaffId :
+                _db.Bookings.Where(b => b.Id == s.BookingId).Select(b => b.AssignedStaffId).FirstOrDefault())).Select(u => u.FullName).FirstOrDefaultAsync(),
             s.CreatedAt,
             Replies = replies
         });
+    }
+
+    [Authorize(Roles = UserRoles.Customer)]
+    [HttpPatch("mine/{id:guid}/booking")]
+    public async Task<IActionResult> LinkMine(Guid id, LinkSupportBookingDto dto)
+    {
+        if (GetCurrentUserId() is not Guid customerId) return Unauthorized();
+        await using var transaction = await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        try
+        {
+            var booking = await _db.Bookings.AsNoTracking().SingleOrDefaultAsync(b => b.Id == dto.BookingId && b.CustomerId == customerId);
+            if (booking is null) return NotFound();
+            if (booking.Status == "Cancelled" && booking.AssignedStaffId == null)
+                return BadRequest(new { message = "Đơn đã hủy chưa có nhân viên phụ trách." });
+            var changed = await _db.SupportRequests.Where(s => s.Id == id && s.CustomerId == customerId &&
+                    s.BookingId == null && s.Status != "Closed")
+                .ExecuteUpdateAsync(u => u.SetProperty(s => s.BookingId, (Guid?)booking.Id)
+                    .SetProperty(s => s.StaffId, booking.AssignedStaffId));
+            if (changed == 0) return Conflict(new { message = "Yêu cầu đã đóng hoặc đã liên kết với đơn thuê." });
+            await transaction.CommitAsync();
+            return NoContent();
+        }
+        catch (Exception ex) when (DatabaseConflicts.IsSerializationFailure(ex))
+        {
+            return Conflict(new { message = "Dữ liệu vừa thay đổi. Vui lòng thử lại." });
+        }
     }
 
     // PATCH /support-requests/mine/{id}/close - khách chỉ được đóng yêu cầu của mình.

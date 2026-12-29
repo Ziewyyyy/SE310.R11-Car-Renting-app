@@ -29,7 +29,7 @@ public class RentalExtensionsController : ControllerBase
     public async Task<IActionResult> GetAll([FromQuery] string? status)
     {
         var q = from e in _db.RentalExtensions.AsNoTracking()
-                join b in _db.Bookings on e.BookingId equals b.Id
+                join b in BookingAccess.VisibleTo(_db.Bookings, User) on e.BookingId equals b.Id
                 where status == null || e.Status == status
                 orderby e.RequestedAt descending
                 select new
@@ -49,7 +49,7 @@ public class RentalExtensionsController : ControllerBase
         var booking = await _db.Bookings.FindAsync(bookingId);
         if (booking is null) return NotFound();
 
-        if (!CanView(booking.CustomerId)) return Forbid();
+        if (!BookingAccess.CanRead(booking, User)) return Forbid();
 
         var extensions = await _db.RentalExtensions
             .AsNoTracking()
@@ -92,10 +92,11 @@ public class RentalExtensionsController : ControllerBase
     {
         var extension = await _db.RentalExtensions.FindAsync(id);
         if (extension is null) return NotFound();
-        if (extension.Status != "Pending")
-            return Conflict(new { message = "Yêu cầu này đã được xử lý." });
         var booking = await _db.Bookings.FindAsync(extension.BookingId);
         if (booking is null) return NotFound();
+        if (!BookingAccess.IsAssigned(booking, User)) return Forbid();
+        if (extension.Status != "Pending")
+            return Conflict(new { message = "Yêu cầu này đã được xử lý." });
 
         if (dto.Approve)
         {
@@ -148,5 +149,4 @@ public class RentalExtensionsController : ControllerBase
 
     private Guid? GetCurrentUserId() => Common.UserId(User);
 
-    private bool CanView(Guid customerId) => Common.CanViewCustomer(User, customerId);
 }

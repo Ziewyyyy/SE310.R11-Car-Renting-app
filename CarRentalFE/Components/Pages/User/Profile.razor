@@ -234,6 +234,11 @@
             @{ var canPayBooking = false; }
             <p><b>Mã đơn:</b> @SelectedBooking.Id</p>
             <p><b>Xe:</b> @SelectedBooking.CarName</p>
+            <p><b>Nhân viên phụ trách:</b> @(SelectedBooking.AssignedStaffName ?? "Chưa phân công")</p>
+            @if (SelectedBooking.RawStatus != "Cancelled")
+            {
+                <p><a href="@($"/user/support?bookingId={SelectedBooking.BookingId}")">Gửi hỗ trợ cho đơn thuê này</a></p>
+            }
             <p><b>Thời gian:</b> @SelectedBooking.DateText</p>
             @if (SelectedBooking.PickupAppointmentAt is DateTime pickup) { <p><b>Hẹn nhận xe:</b> @pickup.AddHours(7).ToString("dd/MM/yyyy HH:mm") (GMT+7)</p> }
             <p><b>Trạng thái:</b> @SelectedBooking.Status</p>
@@ -548,6 +553,7 @@
                     Id = "#" + b.Id.ToString("N")[..8].ToUpper(),
                     CarId = b.CarId.ToString(),
                     CarName = b.CarName,
+                    AssignedStaffName = b.AssignedStaffName,
                     DateText = $"{b.PickupDate:dd/MM/yyyy} – {b.ReturnDate:dd/MM/yyyy}",
                     StartDate = b.PickupDate,
                     PickupAppointmentAt = b.PickupAppointmentAt,
@@ -654,6 +660,7 @@
         public string RawStatus { get; set; } = "";
         public string Id { get; set; } = "";
         public string CarName { get; set; } = "";
+        public string? AssignedStaffName { get; set; }
         public string CarId { get; set; } = "";
         public string DateText { get; set; } = "";
         public DateTime StartDate { get; set; }

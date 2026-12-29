@@ -62,6 +62,9 @@ namespace CarRentalAPI.Migrations
                     b.Property<DateTime?>("ActualReturnDate")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("AssignedStaffId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("CarId")
                         .HasColumnType("uuid");
 
@@ -96,6 +99,8 @@ namespace CarRentalAPI.Migrations
                         .HasColumnType("numeric(18,2)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AssignedStaffId");
 
                     b.HasIndex("CarId");
 
@@ -780,6 +785,9 @@ namespace CarRentalAPI.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("BookingId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Category")
                         .IsRequired()
                         .HasColumnType("text");
@@ -812,6 +820,8 @@ namespace CarRentalAPI.Migrations
                         .HasColumnType("text");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BookingId");
 
                     b.HasIndex("CustomerId");
 
@@ -940,6 +950,11 @@ namespace CarRentalAPI.Migrations
                         .HasForeignKey("CarId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("CarRentalAPI.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("AssignedStaffId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("CarRentalAPI.Models.User", "Customer")
                         .WithMany("Bookings")
@@ -1162,6 +1177,11 @@ namespace CarRentalAPI.Migrations
 
             modelBuilder.Entity("CarRentalAPI.Models.SupportRequest", b =>
                 {
+                    b.HasOne("CarRentalAPI.Models.Booking", null)
+                        .WithMany()
+                        .HasForeignKey("BookingId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("CarRentalAPI.Models.User", null)
                         .WithMany()
                         .HasForeignKey("CustomerId")

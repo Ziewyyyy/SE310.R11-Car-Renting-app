@@ -44,6 +44,8 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<Booking>().Property(x => x.TotalAmount).HasPrecision(18, 2);
         modelBuilder.Entity<Booking>().HasOne(x => x.Customer).WithMany(x => x.Bookings)
             .HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<Booking>().HasOne<User>().WithMany()
+            .HasForeignKey(x => x.AssignedStaffId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<Booking>().HasOne(x => x.Car).WithMany(x => x.Bookings)
             .HasForeignKey(x => x.CarId).OnDelete(DeleteBehavior.Restrict);
 
@@ -91,6 +93,8 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<SupportAttachment>().HasKey(a => a.SupportRequestId);
         modelBuilder.Entity<SupportAttachment>().HasOne<SupportRequest>().WithOne()
             .HasForeignKey<SupportAttachment>(a => a.SupportRequestId);
+        modelBuilder.Entity<SupportRequest>().HasOne<Booking>().WithMany()
+            .HasForeignKey(x => x.BookingId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<SupportRequest>().HasOne<User>().WithMany()
             .HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<SupportRequest>().HasOne<User>().WithMany()

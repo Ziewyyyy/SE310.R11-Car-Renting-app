@@ -97,6 +97,7 @@ public partial class BookingsController : ControllerBase
             .Select(b => new
             {
                 b.Id, b.PickupDate, b.ReturnDate, b.PickupAppointmentAt, b.ReturnAppointmentAt, b.TotalAmount, b.DepositAmount, AmountDue = b.TotalAmount + (b.DepositAmount ?? 0), b.Status, b.CreatedAt,
+                b.AssignedStaffId, AssignedStaffName = _db.Users.Where(u => u.Id == b.AssignedStaffId).Select(u => u.FullName).FirstOrDefault(),
                 CarId = b.CarId, CarName = b.Car.Name, LicensePlate = b.Car.LicensePlate,
                 CustomerName = b.Customer.FullName, CustomerPhone = b.Customer.Phone,
                 CustomerEmail = b.Customer.Email,
@@ -115,12 +116,15 @@ public partial class BookingsController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> GetAll([FromQuery] string? status)
     {
-        var query = _db.Bookings.AsNoTracking().AsQueryable();
+        var query = BookingAccess.VisibleTo(_db.Bookings.AsNoTracking(), User, includePending: true);
         if (!string.IsNullOrWhiteSpace(status)) query = query.Where(b => b.Status == status);
         var list = await query.OrderByDescending(b => b.CreatedAt)
             .Select(b => new
             {
                 b.Id, b.PickupDate, b.ReturnDate, b.PickupAppointmentAt, b.ReturnAppointmentAt, b.TotalAmount, b.DepositAmount, AmountDue = b.TotalAmount + (b.DepositAmount ?? 0), b.Status, b.CreatedAt,
+                b.AssignedStaffId, AssignedStaffName = _db.Users.Where(u => u.Id == b.AssignedStaffId).Select(u => u.FullName).FirstOrDefault(),
+                CanAssignStaff = b.Status != "Pending" && b.Status != "Cancelled" &&
+                    (b.AssignedStaffId == null || _db.Users.Any(u => u.Id == b.AssignedStaffId && u.IsDisabled)),
                 CustomerId = b.CustomerId, CustomerName = b.Customer.FullName,
                 Phone = b.Customer.Phone, Email = b.Customer.Email,
                 CarId = b.CarId, CarName = b.Car.Name, PlateNumber = b.Car.LicensePlate, CarMileage = b.Car.Mileage,
@@ -155,12 +159,13 @@ public partial class BookingsController : ControllerBase
     // Kiểm tra lịch, cập nhật trạng thái và tạo thông báo trong cùng một transaction.
     private async Task<IActionResult> ChangePendingStatusAsync(Guid id, string status)
     {
+        if (GetCurrentUserId() is not Guid staffId) return Unauthorized();
         await using var transaction = await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         try
         {
             var booking = await _db.Bookings.AsNoTracking().FirstOrDefaultAsync(b => b.Id == id);
             if (booking == null) return NotFound(new { message = "Không tìm thấy đơn thuê." });
-            if (booking.Status != "Pending")
+            if (booking.Status != "Pending" || booking.AssignedStaffId != null)
                 return Conflict(new { message = "Chỉ đơn đang Chờ xác nhận mới được xử lý." });
 
             if (status == "Confirmed")
@@ -175,15 +180,23 @@ public partial class BookingsController : ControllerBase
                     return Conflict(new { message = "Xe đã có đơn thuê hoặc lịch lái thử được xác nhận trùng thời gian." });
             }
 
-            var changed = await _db.Bookings.Where(b => b.Id == id && b.Status == "Pending")
-                .ExecuteUpdateAsync(setters => setters.SetProperty(b => b.Status, status));
+            var changed = await _db.Bookings.Where(b => b.Id == id && b.Status == "Pending" && b.AssignedStaffId == null)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(b => b.Status, status)
+                    .SetProperty(b => b.AssignedStaffId, status == "Confirmed" ? (Guid?)staffId : null));
             if (changed == 0)
                 return Conflict(new { message = "Trạng thái đơn vừa thay đổi. Vui lòng tải lại." });
 
             if (status == "Confirmed")
-                _publisher.Add(booking.CustomerId, "booking", "Đơn thuê đã được xác nhận", "Đơn thuê của bạn đã được xác nhận.");
+            {
+                await BookingAccess.SyncTicketsAsync(_db, id, booking.CustomerId, staffId);
+                _db.AuditLogs.Add(new AuditLog { ActorId = staffId, Action = "ConfirmAndAssign", EntityName = nameof(Booking), EntityId = id.ToString() });
+                _publisher.Add(booking.CustomerId, "booking", "Đơn thuê đã được xác nhận", "Đơn thuê của bạn đã được xác nhận. Nhân viên xác nhận sẽ phụ trách đơn và hỗ trợ bạn.");
+            }
             else
+            {
+                await BookingAccess.ReleaseUnassignedTicketsAsync(_db, id);
                 _publisher.Add(booking.CustomerId, "booking", "Đơn thuê bị từ chối", "Đơn thuê của bạn đã bị từ chối.");
+            }
 
             await _db.SaveChangesAsync();
             await transaction.CommitAsync();
@@ -201,21 +214,29 @@ public partial class BookingsController : ControllerBase
     {
         if (GetCurrentUserId() is not Guid userId) return Unauthorized();
 
-        await using var transaction = await _db.Database.BeginTransactionAsync();
-        var ownedBooking = _db.Bookings.Where(b => b.Id == id && b.CustomerId == userId);
-        var changed = await ownedBooking
-            .Where(b => b.Status == "Pending" && !_db.Payments.Any(p => p.BookingId == id))
-            .ExecuteUpdateAsync(setters => setters.SetProperty(b => b.Status, "Cancelled"));
-        if (changed == 0)
+        await using var transaction = await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        try
         {
-            if (!await ownedBooking.AnyAsync()) return NotFound();
-            return Conflict(new { message = "Chỉ có thể tự hủy đơn đang chờ xác nhận và chưa phát sinh thanh toán." });
-        }
+            var ownedBooking = _db.Bookings.Where(b => b.Id == id && b.CustomerId == userId);
+            var changed = await ownedBooking
+                .Where(b => b.Status == "Pending" && !_db.Payments.Any(p => p.BookingId == id))
+                .ExecuteUpdateAsync(setters => setters.SetProperty(b => b.Status, "Cancelled"));
+            if (changed == 0)
+            {
+                if (!await ownedBooking.AnyAsync()) return NotFound();
+                return Conflict(new { message = "Chỉ có thể tự hủy đơn đang chờ xác nhận và chưa phát sinh thanh toán." });
+            }
 
-        _publisher.Add(userId, "booking", "Đã hủy đơn thuê", $"Bạn đã hủy đơn thuê {id}.");
-        await _db.SaveChangesAsync();
-        await transaction.CommitAsync();
-        return NoContent();
+            await BookingAccess.ReleaseUnassignedTicketsAsync(_db, id);
+            _publisher.Add(userId, "booking", "Đã hủy đơn thuê", $"Bạn đã hủy đơn thuê {id}.");
+            await _db.SaveChangesAsync();
+            await transaction.CommitAsync();
+            return NoContent();
+        }
+        catch (Exception ex) when (DatabaseConflicts.IsSerializationFailure(ex))
+        {
+            return Conflict(new { message = "Đơn thuê vừa thay đổi. Vui lòng tải lại." });
+        }
     }
 
     // Khách hàng gửi yêu cầu trả xe; chỉ thay đổi trạng thái, không tự hoàn tất hợp đồng.
@@ -279,6 +300,7 @@ public partial class BookingsController : ControllerBase
         await using var tx = await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         var booking = await _db.Bookings.Include(b => b.Car).FirstOrDefaultAsync(b => b.Id == id);
         if (booking == null) return NotFound(new { message = "Không tìm thấy đơn thuê." });
+        if (!BookingAccess.IsAssigned(booking, User)) return Forbid();
         if (booking.Status != "ReturnRequested")
             return Conflict(new { message = "Chỉ hoàn tất trả xe sau khi khách hàng gửi yêu cầu trả xe." });
         var actualPickup = await _db.CarHandoverRecords

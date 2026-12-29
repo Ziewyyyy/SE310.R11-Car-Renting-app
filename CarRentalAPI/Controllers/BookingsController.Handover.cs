@@ -56,6 +56,7 @@ public partial class BookingsController
         {
             var booking = await _db.Bookings.Include(b => b.Car).SingleOrDefaultAsync(b => b.Id == id, token);
             if (booking is null) return NotFound();
+            if (!BookingAccess.IsAssigned(booking, User)) return Forbid();
             // New workflow: check the car after confirmed payment, before signing the contract.
             // Previously delivered rentals can still record their missing legacy inspection.
             var hasContract = await _db.Contracts.AnyAsync(c => c.BookingId == id, token);
@@ -120,9 +121,7 @@ public partial class BookingsController
 
     private Task<bool> CanReadHandoverAsync(Guid id)
     {
-        var actor = GetCurrentUserId();
-        var canManage = User.IsInRole(UserRoles.Admin) || User.IsInRole(UserRoles.Staff);
-        return _db.Bookings.AnyAsync(booking => booking.Id == id && (canManage || booking.CustomerId == actor));
+        return BookingAccess.VisibleTo(_db.Bookings, User).AnyAsync(booking => booking.Id == id);
     }
 
     private void AddHandover(CarHandoverRecord record, List<HandoverPhoto> photos)

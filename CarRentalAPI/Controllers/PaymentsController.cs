@@ -24,7 +24,7 @@ public class PaymentsController : ControllerBase
     public async Task<IActionResult> GetAll([FromQuery] string? status)
     {
         var q = from p in _db.Payments.AsNoTracking()
-                join b in _db.Bookings on p.BookingId equals b.Id
+                join b in BookingAccess.VisibleTo(_db.Bookings, User) on p.BookingId equals b.Id
                 where status == null || p.Status == status
                 orderby p.PaidAt descending
                 select new
@@ -85,7 +85,9 @@ public class PaymentsController : ControllerBase
             if (payment.Method == "Cash" ? !User.IsInRole(UserRoles.Staff) : !User.IsInRole(UserRoles.Admin))
                 return Forbid();
             var booking = await _db.Bookings.AsNoTracking().SingleOrDefaultAsync(b => b.Id == payment.BookingId);
-            if (payment.Status != "Success" || booking?.Status is not ("Completed" or "Cancelled"))
+            if (booking is null) return NotFound();
+            if (User.IsInRole(UserRoles.Staff) && !BookingAccess.IsAssigned(booking, User)) return Forbid();
+            if (payment.Status != "Success" || booking.Status is not ("Completed" or "Cancelled"))
                 return Conflict(new { message = "Chỉ ghi hoàn tiền cho giao dịch đã thu của đơn đã kết thúc." });
 
             if (await PaymentAccounting.HasUnresolvedRefundAsync(_db, id))
@@ -125,11 +127,12 @@ public class PaymentsController : ControllerBase
             if (p == null) return NotFound(new { message = "Không tìm thấy giao dịch." });
             if (p.Method == "Cash" ? !User.IsInRole(UserRoles.Staff) : !User.IsInRole(UserRoles.Admin))
                 return Forbid();
-            if (!(p.Method is "Cash" or "BankTransfer") || p.Status != "Pending")
-                return BadRequest(new { message = "Giao dịch không ở trạng thái có thể xác nhận." });
             var booking = await _db.Bookings.FindAsync(p.BookingId);
             if (booking == null || booking.Status == "Cancelled")
                 return BadRequest(new { message = "Đơn thuê không hợp lệ." });
+            if (User.IsInRole(UserRoles.Staff) && !BookingAccess.IsAssigned(booking, User)) return Forbid();
+            if (!(p.Method is "Cash" or "BankTransfer") || p.Status != "Pending")
+                return BadRequest(new { message = "Giao dịch không ở trạng thái có thể xác nhận." });
             if (await _db.Refunds.AnyAsync(r => r.PaymentId == p.Id && (r.Status == "PendingGateway" || r.Status == "QueuedGateway" || r.Status == "Success")))
                 return Conflict(new { message = "Giao dịch đã có yêu cầu hoàn tiền." });
             if (await PaidAsync(p.BookingId) + p.Amount > booking.AmountDue)

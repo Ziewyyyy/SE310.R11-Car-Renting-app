@@ -8,7 +8,7 @@ public class Payment
     public decimal Amount { get; set; }
     public DateTime? PaidAt { get; set; }
     public DateTime? VnPayExpiresAt { get; set; }
-    public string Method { get; set; } = "VNPay";
+    public string Method { get; set; } = "Cash";
     public string Status { get; set; } = "Pending";
     public string? VnPayCreatedDate { get; set; }
     public string? VnPayTransactionNo { get; set; }

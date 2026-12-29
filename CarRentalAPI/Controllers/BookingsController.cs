@@ -297,9 +297,8 @@ public partial class BookingsController : ControllerBase
         };
         AddHandover(record, photos);
         // Create durable refund requests inside the same transaction as the completed return.
-        // Only separately collected deposit can be refunded automatically.
+        // Deposit refunds are recorded manually after return.
         var refundable = Math.Max(0m, (booking.DepositAmount ?? 0m) - dto.LateFee - dto.DamageFee);
-        var queued = await VnPayAutoRefund.QueueAsync(_db, booking, refundable);
         booking.ActualReturnDate = returnedAt;
         booking.Status = "Completed";
         contract.Status = "Completed";
@@ -320,7 +319,7 @@ public partial class BookingsController : ControllerBase
         }
 
         return Ok(new { booking.Id, booking.Status, booking.ActualReturnDate, booking.Car.Mileage,
-            autoRefundAmount = queued, message = "Đã ghi nhận trả xe và hoàn thành hợp đồng." });
+            autoRefundAmount = 0m, message = "Đã ghi nhận trả xe và hoàn thành hợp đồng." });
     }
 
     private Guid? GetCurrentUserId() => Common.UserId(User);

@@ -98,6 +98,7 @@ public class CarQuery
     public string? Sort { get; set; }
     public DateTime? PickupDate { get; set; }   // lọc xe còn trống trong khoảng ngày
     public DateTime? ReturnDate { get; set; }
+    public string? PickupTime { get; set; } = "09:00";
     public int Page { get; set; } = 1;
     public int PageSize { get; set; } = 9;
 }

@@ -130,7 +130,7 @@ public class CarApiService
         Add("purpose", q.Purpose); Add("keyword", q.Keyword); Add("brandId", q.BrandId); Add("categoryId", q.CategoryId);
         Add("minPrice", q.MinPrice); Add("maxPrice", q.MaxPrice); Add("seats", q.Seats);
         Add("status", q.Status); Add("sort", q.Sort);
-        Add("pickupDate", q.PickupDate?.ToString("yyyy-MM-dd")); Add("returnDate", q.ReturnDate?.ToString("yyyy-MM-dd")); Add("page", q.Page); Add("pageSize", q.PageSize);
+        Add("pickupDate", q.PickupDate?.ToString("yyyy-MM-dd")); Add("pickupTime", q.PickupTime); Add("returnDate", q.ReturnDate?.ToString("yyyy-MM-dd")); Add("page", q.Page); Add("pageSize", q.PageSize);
         var url = "cars" + (p.Count > 0 ? "?" + string.Join("&", p) : "");
         return await _http.GetFromJsonAsync<PagedResult<CarListItem>>(url) ?? new PagedResult<CarListItem>();
     }

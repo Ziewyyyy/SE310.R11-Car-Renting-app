@@ -1056,7 +1056,7 @@ body {
   }
 
   .customer-notification-content strong {
-  display: block;
+    display: block;
     font-size: 13px;
   }
 
@@ -2940,43 +2940,71 @@ body {
 
 /* Shared images: maintain a fixed-size frame for avatars and saved vehicle photos. */
 .rento-avatar-frame {
-    overflow: hidden;
-    flex-shrink: 0;
+  overflow: hidden;
+  flex-shrink: 0;
 }
 .rento-avatar-frame > .account-avatar-image {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    border-radius: inherit;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
 }
-.veh-car-avatar, .return-car-image { overflow: hidden; }
+.veh-car-avatar,
+.return-car-image {
+  overflow: hidden;
+}
 .rento-vehicle-thumbnail {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    border-radius: inherit;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
 }
 .return-inspection-preview {
-    display: block;
-    width: 100%;
-    height: 90px;
-    object-fit: contain;
-    border-radius: 5px;
+  display: block;
+  width: 100%;
+  height: 90px;
+  object-fit: contain;
+  border-radius: 5px;
 }
 .handover-photo {
-    display: inline-flex;
-    vertical-align: top;
-    flex-direction: column;
-    gap: 6px;
-    max-width: 180px;
-    margin: 6px;
+  display: inline-flex;
+  vertical-align: top;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 180px;
+  margin: 6px;
 }
 .handover-photo img {
-    display: block;
-    max-width: 100%;
-    height: 105px;
-    object-fit: contain;
-    border-radius: 6px;
+  display: block;
+  max-width: 100%;
+  height: 105px;
+  object-fit: contain;
+  border-radius: 6px;
+}
+
+.booking-modal-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  justify-content: flex-end;
+  gap: 12px;
+  width: 100%;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid #e5e7eb;
+}
+
+.booking-modal-actions button {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+  padding: 12px 20px;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 600;
+  box-sizing: border-box;
 }

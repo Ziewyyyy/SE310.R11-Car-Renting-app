@@ -12,7 +12,7 @@
             <span class="eyebrow">QUẢN LÝ PHƯƠNG TIỆN</span>
             <h1>@(Tab == "fleet" ? "Đội xe RENTO" : Tab == "categories" ? "Loại xe" : "Hãng xe")</h1>
             <p class="veh-sub">
-                @if (Tab == "fleet") { <text>Theo dõi và quản lý @Total phương tiện trong hệ thống.</text> }
+                @if (Tab == "fleet") { <text>Theo dõi và quản lý @FleetTotal phương tiện trong hệ thống.</text> }
                 else { <text>Quản lý dữ liệu phương tiện nhất quán trong toàn hệ thống.</text> }
             </p>
         </div>
@@ -27,10 +27,10 @@
     @if (Tab == "fleet")
     {
         <div class="veh-overview">
-            <div class="veh-stat"><span class="veh-stat-icon">▦</span><div><small>TỔNG PHƯƠNG TIỆN</small><strong>@Total</strong><span>Xe trong hệ thống</span></div></div>
-            <div class="veh-stat"><span class="veh-stat-icon green">✓</span><div><small>SẴN SÀNG</small><strong>@Cars.Count(c => c.Status == "Available")</strong><span>Trên trang hiện tại</span></div></div>
-            <div class="veh-stat"><span class="veh-stat-icon blue">↗</span><div><small>ĐANG THUÊ</small><strong>@Cars.Count(c => c.Status == "Rented")</strong><span>Trên trang hiện tại</span></div></div>
-            <div class="veh-stat"><span class="veh-stat-icon amber">⚙</span><div><small>BẢO TRÌ</small><strong>@Cars.Count(c => c.Status == "Maintenance")</strong><span>Trên trang hiện tại</span></div></div>
+            <div class="veh-stat"><span class="veh-stat-icon">▦</span><div><small>TỔNG PHƯƠNG TIỆN</small><strong>@FleetTotal</strong><span>Xe trong hệ thống</span></div></div>
+            <div class="veh-stat"><span class="veh-stat-icon green">✓</span><div><small>SẴN SÀNG</small><strong>@AvailableTotal</strong><span>Toàn hệ thống</span></div></div>
+            <div class="veh-stat"><span class="veh-stat-icon blue">↗</span><div><small>ĐANG THUÊ</small><strong>@RentedTotal</strong><span>Toàn hệ thống</span></div></div>
+            <div class="veh-stat"><span class="veh-stat-icon amber">⚙</span><div><small>BẢO TRÌ</small><strong>@MaintenanceTotal</strong><span>Toàn hệ thống</span></div></div>
         </div>
     }
 
@@ -337,6 +337,10 @@
     private string StatusFilter = "";
     private int Page = 1;
     private int Total;
+    private int FleetTotal;
+    private int AvailableTotal;
+    private int RentedTotal;
+    private int MaintenanceTotal;
     private bool Loading = true;
     private int TotalPages => Math.Max(1, (int)Math.Ceiling(Total / (double)PageSize));
 
@@ -389,6 +393,16 @@
             });
             Cars = r.Items;
             Total = r.Total;
+
+            // Count the entire active fleet using the API totals, not the current page.
+            var fleet = await Api.GetCarsAsync(new CarQuery { Page = 1, PageSize = 1 });
+            var available = await Api.GetCarsAsync(new CarQuery { Status = "Available", Page = 1, PageSize = 1 });
+            var rented = await Api.GetCarsAsync(new CarQuery { Status = "Rented", Page = 1, PageSize = 1 });
+            var maintenance = await Api.GetCarsAsync(new CarQuery { Status = "Maintenance", Page = 1, PageSize = 1 });
+            FleetTotal = fleet.Total;
+            AvailableTotal = available.Total;
+            RentedTotal = rented.Total;
+            MaintenanceTotal = maintenance.Total;
         }
         catch (HttpRequestException) { ApiDown(); }
         Loading = false;

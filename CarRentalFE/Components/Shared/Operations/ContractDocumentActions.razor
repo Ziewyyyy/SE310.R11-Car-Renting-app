@@ -78,7 +78,7 @@
         {
             await using var stream = selected.OpenReadStream(MaxBytes);
             var result = await Api.UploadSignedContractAsync(BookingId, stream, confirmed);
-            message = result.Ok ? "Đã lưu bản hợp đồng đã ký." : result.Error;
+            message = result.Ok ? "" : result.Error;
             if (result.Ok) { selected = null; confirmed = false; await Changed.InvokeAsync(); }
         }
         catch (Exception) { message = "Không tải được PDF. Hãy thử lại."; }

@@ -126,57 +126,110 @@
                 <div><span>Ngày trả</span><strong>@selectedRental.ReturnDate.AddHours(7).ToString("dd/MM/yyyy")</strong></div>
                 <div><span>Tổng phải thu</span><strong>@((selectedRental.AmountDue ?? selectedRental.TotalAmount).ToString("N0")) đ</strong></div>
                 <div><span>Trạng thái</span><strong>@StatusText(selectedRental.Status)</strong></div>
-                <div>
-                    <span>Giấy phép lái xe</span>
+            </div>
+
+            <div class="rentals-license-payment-row">
+                <section class="rentals-license-action-card">
+                    <span class="rentals-info-label">Giấy phép lái xe</span>
                     @if (selectedRental.HasDrivingLicense && (IsOperationsAdmin || IsOperationsStaff))
                     {
-                        <button type="button" class="rentals-submit-btn" disabled="@isLoadingLicense" @onclick="ViewDrivingLicenseAsync">
+                        <button type="button" class="rentals-submit-btn rentals-aligned-action-btn"
+                                disabled="@isLoadingLicense" @onclick="ViewDrivingLicenseAsync">
                             @(isLoadingLicense ? "Đang tải..." : "Xem giấy phép lái xe")
                         </button>
                     }
                     else
                     {
-                        <strong>Chưa có giấy phép</strong>
+                        <strong class="rentals-no-license">Chưa có giấy phép</strong>
                     }
-                </div>
+                </section>
+
+                @if (selectedRental.Status is "Confirmed" or "Active")
+                {
+                    <section class="rentals-payment-action-card">
+                        <div class="rentals-payment-summary">
+                            <span class="rentals-info-label">Đã thanh toán</span>
+                            <strong>@Paid.ToString("N0") đ</strong>
+                        </div>
+                        @foreach (var p in payments.Where(x => CanConfirm(x)))
+                        {
+                            <div class="rentals-payment-confirm-item" @key="p.Id">
+                                <span class="rentals-info-label">
+                                    @(p.Method == "Cash" ? "Tiền mặt" : p.Method == "VNPay" ? "VNPay" : "Chuyển khoản"):
+                                    @p.Amount.ToString("N0") đ
+                                </span>
+                                <button type="button" class="rentals-submit-btn rentals-aligned-action-btn"
+                                        disabled="@isProcessing" @onclick="() => ConfirmPaymentAsync(p)">
+                                    Xác nhận đã nhận tiền
+                                </button>
+                            </div>
+                        }
+                    </section>
+                }
             </div>
             @if (!string.IsNullOrWhiteSpace(licenseError))
             {
                 <div class="rentals-form-error" role="alert">@licenseError</div>
             }
-            @if (licensePreviewUrl is not null)
+            
+@if (licensePreviewUrl is not null)
+{
+    <section class="license-preview-card">
+        <div class="license-preview-heading">
+            <div>
+                <h3>Giấy phép lái xe</h3>
+                <p>Thông tin giấy tờ khách hàng đã tải lên</p>
+            </div>
+            <span class="license-file-type">
+                @(licenseMediaType == "application/pdf" ? "PDF" : "IMAGE")
+            </span>
+        </div>
+
+        <div class="license-preview-body">
+            @if (licenseMediaType is "image/png" or "image/jpeg")
             {
-                <div class="rentals-detail-content">
-                    <div style="grid-column: 1 / -1;">
-                        <span>Giấy phép lái xe</span>
-                        @if (licenseMediaType is "image/png" or "image/jpeg")
-                        {
-                            <img src="@licensePreviewUrl" alt="Giấy phép lái xe của khách hàng" style="display:block; max-width:100%; max-height:360px; object-fit:contain;" />
-                        }
-                        <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:8px;">
-                            <a class="rentals-submit-btn" href="@licensePreviewUrl" target="_blank" rel="noopener noreferrer">Mở tệp trong tab mới</a>
-                            <a class="rentals-cancel-btn" href="@licensePreviewUrl" download="@licenseFileName">Tải xuống</a>
-                            <button type="button" class="rentals-cancel-btn" @onclick="ClearLicensePreviewAsync">Đóng giấy phép</button>
-                        </div>
-                    </div>
-                </div>
+                <img src="@licensePreviewUrl"
+                     alt="Giấy phép lái xe"
+                     class="license-document-image" />
             }
+            else if (licenseMediaType == "application/pdf")
+            {
+                <iframe src="@licensePreviewUrl"
+                        class="license-document-pdf"
+                        title="Giấy phép lái xe PDF">
+                </iframe>
+            }
+        </div>
+
+        <div class="license-preview-actions">
+            <a class="license-action-btn primary"
+               href="@licensePreviewUrl"
+               target="_blank"
+               rel="noopener noreferrer">
+                <i class="bi bi-box-arrow-up-right"></i>
+                Mở tệp
+            </a>
+
+            <a class="license-action-btn"
+               href="@licensePreviewUrl"
+               download="@licenseFileName">
+                <i class="bi bi-download"></i>
+                Tải xuống
+            </a>
+
+            <button class="license-action-btn"
+                    type="button"
+                    @onclick="ClearLicensePreviewAsync">
+                <i class="bi bi-x-lg"></i>
+                Đóng
+            </button>
+        </div>
+    </section>
+}
+
             @if (!string.IsNullOrWhiteSpace(pageError))
             {
                 <div class="rentals-form-error">@pageError</div>
-            }
-            @if (selectedRental.Status is "Confirmed" or "Active")
-            {
-                <div class="rentals-detail-content">
-                    <div><span>Đã thanh toán</span><strong>@Paid.ToString("N0") đ</strong></div>
-                    @foreach (var p in payments.Where(x => CanConfirm(x)))
-                    {
-                        <div>
-                            <span>@(p.Method == "Cash" ? "Tiền mặt" : p.Method == "VNPay" ? "VNPay" : "Chuyển khoản"): @p.Amount.ToString("N0") đ</span>
-                            <button class="rentals-submit-btn" disabled="@isProcessing" @onclick='() => ConfirmPaymentAsync(p)'>Xác nhận đã nhận tiền</button>
-                        </div>
-                    }
-                </div>
             }
             <div class="rentals-modal-footer">
                 @if (IsOperationsStaff && selectedRental.Status == "Confirmed")
@@ -212,6 +265,79 @@
         </div>
     </div>
 }
+
+<style>
+    .rentals-license-payment-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        align-items: end;
+        gap: 18px;
+        margin: 8px 28px 18px;
+    }
+
+    .rentals-license-action-card,
+    .rentals-payment-action-card {
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        gap: 9px;
+        min-width: 0;
+    }
+
+    .rentals-license-action-card .rentals-info-label,
+    .rentals-payment-action-card .rentals-info-label {
+        display: block;
+        color: #91a6b5;
+        font-size: 12px;
+    }
+
+    .rentals-payment-summary {
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+        margin-bottom: 2px;
+    }
+
+    .rentals-payment-summary strong {
+        color: #e5eef5;
+        font-size: 15px;
+    }
+
+    .rentals-payment-confirm-item {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+    }
+
+    .rentals-aligned-action-btn {
+        width: 100%;
+        min-height: 42px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
+        margin: 0;
+        white-space: normal;
+        text-align: center;
+    }
+
+    .rentals-no-license {
+        min-height: 42px;
+        display: flex;
+        align-items: center;
+        color: #c4d1dc;
+    }
+
+    @@media (max-width: 560px) {
+        .rentals-license-payment-row {
+            grid-template-columns: minmax(0, 1fr);
+            gap: 16px;
+            margin-left: 16px;
+            margin-right: 16px;
+        }
+    }
+</style>
 
 @code {
     [CascadingParameter(Name = "OperationsRole")] private string? OperationsRole { get; set; }

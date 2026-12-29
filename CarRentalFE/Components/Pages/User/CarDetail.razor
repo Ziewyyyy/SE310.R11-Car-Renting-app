@@ -273,6 +273,17 @@ else
 
                     </div>
 
+                    <div class="booking-field">
+                        <label>Giờ nhận xe</label>
+                        <select @bind="pickupTime" @bind:after="CalculateTotal">
+                            @foreach (var slot in Enumerable.Range(0, 19).Select(i => TimeSpan.FromHours(8).Add(TimeSpan.FromMinutes(30 * i))))
+                            {
+                                var label = DateTime.Today.Add(slot).ToString("HH:mm");
+                                <option value="@label">@label</option>
+                            }
+                        </select>
+                    </div>
+
                     <!-- NGÀY TRẢ -->
                     <div class="booking-field">
 
@@ -384,8 +395,12 @@ else
 
     private bool loading = true;
 
+    [SupplyParameterFromQuery(Name = "pickupDate")] public string? PickupDateQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "returnDate")] public string? ReturnDateQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "pickupTime")] public string? PickupTimeQuery { get; set; }
     private DateTime pickupDate = DateTime.Today.AddDays(1);
     private DateTime returnDate = DateTime.Today.AddDays(4);
+    private string pickupTime = "09:00";
 
     private int rentalDays = 3;
     private decimal totalPrice;
@@ -396,6 +411,9 @@ else
     {
         loading = true;
         bookingMessage = null;
+        if (DateTime.TryParseExact(PickupDateQuery, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var requestedPickup)) pickupDate = requestedPickup.Date;
+        if (DateTime.TryParseExact(ReturnDateQuery, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var requestedReturn)) returnDate = requestedReturn.Date;
+        if (TimeSpan.TryParse(PickupTimeQuery, out var requestedTime)) pickupTime = requestedTime.ToString("hh\\:mm");
         selectedImage = null;
         galleryExpanded = false;
 
@@ -489,7 +507,8 @@ else
 
         var url = $"/user/confirm?carId={Id}"
         + $"&pickupDate={pickupDate:yyyy-MM-dd}"
-        + $"&returnDate={returnDate:yyyy-MM-dd}";
+        + $"&returnDate={returnDate:yyyy-MM-dd}"
+        + $"&pickupTime={Uri.EscapeDataString(pickupTime)}";
 
         Navigation.NavigateTo(url);
     }

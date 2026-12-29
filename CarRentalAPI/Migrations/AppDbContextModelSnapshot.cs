@@ -136,6 +136,33 @@ namespace CarRentalAPI.Migrations
                     b.ToTable("BookingContractDocuments");
                 });
 
+            modelBuilder.Entity("CarRentalAPI.Models.BookingDrivingLicense", b =>
+                {
+                    b.Property<Guid>("BookingId")
+                        .HasColumnType("uuid");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("UploadedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("BookingId");
+
+                    b.ToTable("BookingDrivingLicenses");
+                });
+
             modelBuilder.Entity("CarRentalAPI.Models.BookingDetail", b =>
                 {
                     b.Property<Guid>("Id")
@@ -934,6 +961,15 @@ namespace CarRentalAPI.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("CarRentalAPI.Models.BookingDrivingLicense", b =>
+                {
+                    b.HasOne("CarRentalAPI.Models.Booking", null)
+                        .WithOne()
+                        .HasForeignKey("CarRentalAPI.Models.BookingDrivingLicense", "BookingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("CarRentalAPI.Models.BookingDetail", b =>
                 {
                     b.HasOne("CarRentalAPI.Models.Booking", null)
@@ -1176,3 +1212,4 @@ namespace CarRentalAPI.Migrations
         }
     }
 }
+

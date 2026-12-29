@@ -23,7 +23,10 @@ public partial class BookingsController : ControllerBase
     // Khách hàng tạo đơn; CustomerId luôn lấy từ JWT, không nhận từ client.
     [Authorize(Roles = UserRoles.Customer)]
     [HttpPost]
-    public async Task<IActionResult> Create(BookingCreateDto dto)
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(BookingDrivingLicense.MaxFileSize + 1024 * 1024)]
+    [RequestFormLimits(MultipartBodyLengthLimit = BookingDrivingLicense.MaxFileSize)]
+    public async Task<IActionResult> Create([FromForm] BookingCreateDto dto, IFormFile? license)
     {
         var currentUserId = GetCurrentUserId();
         if (!currentUserId.HasValue) return Unauthorized();
@@ -36,6 +39,10 @@ public partial class BookingsController : ControllerBase
         var pickupAppointmentUtc = new DateTimeOffset(localPickup, TimeSpan.FromHours(7)).UtcDateTime;
         if (to <= from) return BadRequest(new { message = "Ngày trả xe phải sau ngày nhận xe." });
         if (from.Date < DateTime.UtcNow.Date) return BadRequest(new { message = "Ngày nhận xe không thể ở quá khứ." });
+
+        // Validate before opening the booking transaction; no partial booking on upload failure.
+        var (document, licenseError) = await ReadDrivingLicenseAsync(license, HttpContext.RequestAborted);
+        if (document is null) return BadRequest(new { message = licenseError });
 
         await using var tx = await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         var car = await _db.Cars.FirstOrDefaultAsync(c => c.Id == dto.CarId);
@@ -60,6 +67,8 @@ public partial class BookingsController : ControllerBase
             Status = "Pending"
         };
         _db.Bookings.Add(booking);
+        document.BookingId = booking.Id;
+        _db.BookingDrivingLicenses.Add(document);
         _publisher.Add(booking.CustomerId, "booking", "Đã tiếp nhận đơn thuê", "Đơn thuê của bạn đã được ghi nhận và đang chờ xác nhận.");
         try
         {
@@ -121,6 +130,7 @@ public partial class BookingsController : ControllerBase
                 HasPickupRecord = _db.CarHandoverRecords.Any(r => r.BookingId == b.Id && r.RecordType == "Pickup"),
                 HasContractDraft = _db.BookingContractDocuments.Any(d => d.BookingId == b.Id),
                 HasSignedContract = _db.BookingContractDocuments.Any(d => d.BookingId == b.Id && d.UploadedAt != null),
+                HasDrivingLicense = _db.BookingDrivingLicenses.Any(d => d.BookingId == b.Id),
                 HasReturnRecord = _db.CarHandoverRecords.Any(r => r.BookingId == b.Id && r.RecordType == "Return")
             }).ToListAsync();
         return Ok(list);
@@ -333,4 +343,5 @@ public partial class BookingsController : ControllerBase
 
     private Guid? GetCurrentUserId() => Common.UserId(User);
 }
+
 

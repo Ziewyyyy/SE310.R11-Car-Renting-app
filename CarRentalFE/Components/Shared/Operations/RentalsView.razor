@@ -1,5 +1,8 @@
 @using CarRentalFE.Services
 @using Microsoft.AspNetCore.Components
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
+@inject IJSRuntime JS
 @inject CarApiService Api
 @inject AuthService Auth
 @inject NavigationManager Nav
@@ -123,7 +126,41 @@
                 <div><span>Ngày trả</span><strong>@selectedRental.ReturnDate.AddHours(7).ToString("dd/MM/yyyy")</strong></div>
                 <div><span>Tổng phải thu</span><strong>@((selectedRental.AmountDue ?? selectedRental.TotalAmount).ToString("N0")) đ</strong></div>
                 <div><span>Trạng thái</span><strong>@StatusText(selectedRental.Status)</strong></div>
+                <div>
+                    <span>Giấy phép lái xe</span>
+                    @if (selectedRental.HasDrivingLicense && (IsOperationsAdmin || IsOperationsStaff))
+                    {
+                        <button type="button" class="rentals-submit-btn" disabled="@isLoadingLicense" @onclick="ViewDrivingLicenseAsync">
+                            @(isLoadingLicense ? "Đang tải..." : "Xem giấy phép lái xe")
+                        </button>
+                    }
+                    else
+                    {
+                        <strong>Chưa có giấy phép</strong>
+                    }
+                </div>
             </div>
+            @if (!string.IsNullOrWhiteSpace(licenseError))
+            {
+                <div class="rentals-form-error" role="alert">@licenseError</div>
+            }
+            @if (licensePreviewUrl is not null)
+            {
+                <div class="rentals-detail-content">
+                    <div style="grid-column: 1 / -1;">
+                        <span>Giấy phép lái xe</span>
+                        @if (licenseMediaType is "image/png" or "image/jpeg")
+                        {
+                            <img src="@licensePreviewUrl" alt="Giấy phép lái xe của khách hàng" style="display:block; max-width:100%; max-height:360px; object-fit:contain;" />
+                        }
+                        <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:8px;">
+                            <a class="rentals-submit-btn" href="@licensePreviewUrl" target="_blank" rel="noopener noreferrer">Mở tệp trong tab mới</a>
+                            <a class="rentals-cancel-btn" href="@licensePreviewUrl" download="@licenseFileName">Tải xuống</a>
+                            <button type="button" class="rentals-cancel-btn" @onclick="ClearLicensePreviewAsync">Đóng giấy phép</button>
+                        </div>
+                    </div>
+                </div>
+            }
             @if (!string.IsNullOrWhiteSpace(pageError))
             {
                 <div class="rentals-form-error">@pageError</div>
@@ -191,6 +228,12 @@
     private string? pageError;
     private string? message;
     private AdminBookingItem? selectedRental;
+    private bool isLoadingLicense;
+    private string? licenseError;
+    private string? licensePreviewUrl;
+    private string? licenseMediaType;
+    private string? licenseFileName;
+    private int licenseVersion;
     private List<AdminBookingItem> rentals = new();
 
     protected override async Task OnInitializedAsync() => await LoadRentalsAsync();
@@ -255,6 +298,7 @@
     private async Task ViewRental(AdminBookingItem rental)
     {
         selectedRental = rental; message = null; pageError = null; payments = new();
+        await ClearLicensePreviewAsync();
         try
         {
             var rows = (await Api.GetPaymentsAsync(false)).Where(x => x.BookingId == rental.Id).ToList();
@@ -266,7 +310,73 @@
             if (selectedRental?.Id == rental.Id) pageError = "Không tải được thanh toán: " + ex.Message;
         }
     }
-    private void CloseDetails() => selectedRental = null;
+    private async Task ViewDrivingLicenseAsync()
+    {
+        if (!(IsOperationsAdmin || IsOperationsStaff) || selectedRental is not { HasDrivingLicense: true } rental || isLoadingLicense)
+            return;
+
+        await ClearLicensePreviewAsync();
+        // Ignore a response arriving after another booking is selected or the modal is closed.
+        if (selectedRental?.Id != rental.Id) return;
+        var version = ++licenseVersion;
+        isLoadingLicense = true;
+        try
+        {
+            var result = await Api.GetDrivingLicenseAsync(rental.Id);
+            if (version != licenseVersion) return;
+            if (result.Bytes is null || result.MediaType is not ("image/png" or "image/jpeg" or "application/pdf"))
+            {
+                licenseError = result.Error ?? "Không thể mở giấy phép lái xe.";
+                return;
+            }
+
+            using var stream = new DotNetStreamReference(new MemoryStream(result.Bytes));
+            var url = await JS.InvokeAsync<string>("createRentoPreviewUrl", stream, result.MediaType);
+            if (version != licenseVersion)
+            {
+                await RevokeLicenseUrlAsync(url);
+                return;
+            }
+            licensePreviewUrl = url;
+            licenseMediaType = result.MediaType;
+            licenseFileName = result.Name ?? "giay-phep-lai-xe";
+        }
+        catch (Exception)
+        {
+            if (version == licenseVersion) licenseError = "Không thể tải giấy phép. Vui lòng thử lại.";
+        }
+        finally
+        {
+            if (version == licenseVersion) isLoadingLicense = false;
+        }
+    }
+
+    private async Task RevokeLicenseUrlAsync(string url)
+    {
+        try { await JS.InvokeVoidAsync("revokeRentoPreviewUrl", url); }
+        catch (JSDisconnectedException) { }
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task ClearLicensePreviewAsync()
+    {
+        ++licenseVersion;
+        var url = licensePreviewUrl;
+        licensePreviewUrl = null;
+        licenseMediaType = null;
+        licenseFileName = null;
+        licenseError = null;
+        isLoadingLicense = false;
+        if (url is not null) await RevokeLicenseUrlAsync(url);
+    }
+
+    private async Task CloseDetails()
+    {
+        selectedRental = null;
+        await ClearLicensePreviewAsync();
+    }
+
+    public async ValueTask DisposeAsync() => await ClearLicensePreviewAsync();
 
     private Task ProcessStatusAsync(string status)
     {
@@ -293,7 +403,7 @@
         {
             var result = await action();
             if (!result.Ok) { pageError = result.Error; return; }
-            selectedRental = null;
+            await CloseDetails();
             await LoadRentalsAsync();
             message = success;
         }
@@ -301,5 +411,6 @@
         finally { isProcessing = false; }
     }
 }
+
 
 

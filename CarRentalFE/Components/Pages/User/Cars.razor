@@ -24,8 +24,19 @@
                 <label>Địa điểm nhận xe</label>
                 <div class="search-input">
                     <span>⌖</span>
-                    <input value="Quận 1, TP. Hồ Chí Minh" readonly />
+                    <input value="12 Linh Xuân" readonly />
                 </div>
+            </div>
+
+            <div class="search-field">
+                <label>Giờ nhận xe</label>
+                <select @bind="pickupTime">
+                    @foreach (var slot in Enumerable.Range(0, 19).Select(i => TimeSpan.FromHours(8).Add(TimeSpan.FromMinutes(30 * i))))
+                    {
+                        var label = DateTime.Today.Add(slot).ToString("HH:mm");
+                        <option value="@label">@label</option>
+                    }
+                </select>
             </div>
 
             <div class="search-field">
@@ -261,7 +272,7 @@
     };
 
     private DateTime pickupDate = DateTime.Today.AddDays(1);
-    private DateTime returnDate = DateTime.Today.AddDays(4);
+    private DateTime returnDate = DateTime.Today.AddDays(4);\n    private string pickupTime = "09:00";
 
     private decimal? minPriceInput;
     private decimal? maxPriceInput;
@@ -391,7 +402,7 @@
         minPriceInput = null;
         maxPriceInput = null;
         pickupDate = DateTime.Today.AddDays(1);
-        returnDate = DateTime.Today.AddDays(4);
+        returnDate = DateTime.Today.AddDays(4);\n        pickupTime = "09:00";
 
         await ApplyFilters();
     }

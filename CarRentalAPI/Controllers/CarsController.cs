@@ -19,6 +19,7 @@ public class CarFilter
     public string? Status { get; set; }          // bỏ trống = mọi xe chưa ngừng hoạt động
     public DateTime? PickupDate { get; set; }    // lọc xe còn trống trong khoảng ngày
     public DateTime? ReturnDate { get; set; }
+    public string? PickupTime { get; set; }
     public string? Sort { get; set; }            // price_asc | price_desc | newest
     public int Page { get; set; } = 1;
     public int PageSize { get; set; } = 12;
@@ -77,9 +78,14 @@ public class CarsController : ControllerBase
 
         if (f.PickupDate.HasValue && f.ReturnDate.HasValue)
         {
-            var from = Common.Utc(f.PickupDate.Value);
+            if (!TimeSpan.TryParseExact(f.PickupTime ?? "09:00", @"hh\:mm",
+                System.Globalization.CultureInfo.InvariantCulture, out var pickupTime))
+                return BadRequest(new { message = "Giờ nhận xe không hợp lệ." });
+
+            var localPickup = DateTime.SpecifyKind(f.PickupDate.Value.Date + pickupTime, DateTimeKind.Unspecified);
+            var from = new DateTimeOffset(localPickup, TimeSpan.FromHours(7)).UtcDateTime;
             var to = Common.Utc(f.ReturnDate.Value);
-            if (from < DateTime.UtcNow.Date || to <= from)
+            if (from < DateTime.UtcNow || to <= from)
                 return BadRequest(new { message = "Khoảng thời gian tìm xe không hợp lệ." });
             var overlappingBookings = BookingSchedule.OverlappingBookings(_db, from, to);
             var overlappingDrives = BookingSchedule.OverlappingTestDrives(_db, from, to);

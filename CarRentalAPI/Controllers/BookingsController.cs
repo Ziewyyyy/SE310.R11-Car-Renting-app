@@ -157,7 +157,11 @@ public partial class BookingsController : ControllerBase
             {
                 var overlap = await BookingSchedule.OverlappingBookings(_db, booking.PickupDate, booking.ReturnDate, includePending: false)
                     .AnyAsync(b => b.Id != id && b.CarId == booking.CarId);
-                if (overlap || await BookingSchedule.HasTestDriveAsync(_db, booking.CarId, booking.PickupDate, booking.ReturnDate))
+                // A booking stores the calendar pickup day separately from its exact
+                // pickup appointment. Use the appointment when checking test drives;
+                // otherwise a 09:00 test drive incorrectly blocks a 10:00 pickup.
+                var actualPickupStart = booking.PickupAppointmentAt ?? booking.PickupDate;
+                if (overlap || await BookingSchedule.HasTestDriveAsync(_db, booking.CarId, actualPickupStart, booking.ReturnDate))
                     return Conflict(new { message = "Xe đã có đơn thuê hoặc lịch lái thử được xác nhận trùng thời gian." });
             }
 

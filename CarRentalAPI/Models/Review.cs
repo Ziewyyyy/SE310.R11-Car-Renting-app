@@ -9,7 +9,7 @@ public class Review
     public int Rating { get; set; }
     public string Content { get; set; } = "";
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
-    public string Status { get; set; } = "Pending"; // Pending, Approved, Hidden
+    public string Status { get; set; } = "Approved"; // Legacy storage: Pending and Approved are public; Hidden stays private.
     public string AdminReply { get; set; } = "";
     public DateTime? RepliedAt { get; set; }
 }

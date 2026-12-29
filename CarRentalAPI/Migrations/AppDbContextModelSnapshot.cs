@@ -432,6 +432,9 @@ namespace CarRentalAPI.Migrations
                     b.Property<DateTime>("EndDate")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("HandedOverAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTime>("SignedAt")
                         .HasColumnType("timestamp with time zone");
 

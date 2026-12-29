@@ -41,7 +41,7 @@
 
         <section class="reports-charts-grid">
             <article class="reports-card">
-                <div class="reports-card-heading"><div><h2>Doanh thu theo tháng</h2><p>Doanh thu theo kỳ, đơn vị VND</p></div><span class="reports-chart-badge">DOANH THU</span></div>
+                <div class="reports-card-heading"><div><h2>Doanh thu theo tháng</h2><p>Theo bàn giao và hoàn tất trả xe, không gồm cọc</p></div><span class="reports-chart-badge">DOANH THU</span></div>
                 @if (report.RevenueByMonth.Count == 0 || report.RevenueByMonth.All(x => x.Revenue == 0))
                 { <div class="reports-empty-chart">Chưa có doanh thu trong khoảng thời gian này.</div> }
                 else

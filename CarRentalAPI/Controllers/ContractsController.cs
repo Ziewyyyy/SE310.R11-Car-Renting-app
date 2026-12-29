@@ -128,6 +128,7 @@ public partial class ContractsController : ControllerBase
             Id = document.ContractId,
             BookingId = booking.Id,
             SignedAt = document.UploadedAt.Value,
+            HandedOverAt = DateTime.UtcNow,
             StartDate = booking.PickupDate,
             EndDate = booking.ReturnDate,
             DepositAmount = deposit,

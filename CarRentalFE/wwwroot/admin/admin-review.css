@@ -827,3 +827,97 @@
     color: #8ca6ba !important;
 }
 
+
+/* Vehicle-first review navigation */
+.review-car-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 245px), 1fr));
+    gap: 14px;
+}
+.review-car-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+    min-width: 0;
+    padding: 20px;
+    text-align: left;
+    font: inherit;
+    color: #e6f0f8;
+    background: #192936;
+    border: 1px solid #304657;
+    border-radius: 10px;
+    cursor: pointer;
+}
+.review-car-tile:hover,
+.review-car-tile:focus-visible {
+    border-color: #1bc5e3;
+    background: #203543;
+}
+.review-car-tile-heading {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+.review-car-tile-heading strong {
+    font-size: 16px;
+    overflow-wrap: anywhere;
+}
+.review-car-plate {
+    color: #a1b6c6;
+    font-size: 12px;
+}
+.review-car-count {
+    font-size: 14px;
+    color: #c5d7e5;
+}
+.review-car-open {
+    color: #1bc5e3;
+    font-size: 13px;
+    font-weight: 700;
+}
+.review-car-detail-heading {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 18px;
+    margin-bottom: 16px;
+}
+.review-car-detail-heading h2 {
+    margin: 0 0 4px;
+    font-size: 19px;
+    color: #f3f7fb;
+}
+.review-page .review-search input,
+.review-page .review-filter select,
+.review-page .review-filter label,
+.review-page .review-result-count,
+.review-page .review-content,
+.review-page .review-action-button,
+.review-page .review-customer-info strong,
+.review-page .review-reply-error,
+.review-page .reply-submit-button,
+.review-page .reply-cancel-button {
+    font-size: 12px;
+}
+.review-page .review-customer-info small,
+.review-page .rating-overview-detail small,
+.review-page .rating-extra-statistics small,
+.review-page .star-stat-row > span,
+.review-page .star-stat-row > small,
+.review-page .review-rating small {
+    font-size: 10px;
+}
+.review-page .review-stars {
+    font-size: 14px;
+}
+.review-page .review-delete {
+    color: #ff7180;
+}
+.review-page .review-delete:hover {
+    color: #ffacb6;
+}
+.review-page button:disabled {
+    opacity: .55;
+    cursor: not-allowed;
+}

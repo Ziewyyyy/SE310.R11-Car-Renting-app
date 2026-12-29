@@ -317,7 +317,7 @@
             @if (!string.IsNullOrWhiteSpace(payMessage)) { <p>@payMessage</p> }
             <div class="profile-return-actions profile-booking-actions @(canPayBooking ? "profile-payment-actions" : "")">
                 <button type="button" class="profile-close-button" @onclick="CloseBooking">Đóng</button>
-                <button type="button" class="profile-close-button" disabled="@paying" @onclick="RefreshSelectedBookingAsync">Cập nhật</button>
+
                 @if (canPayBooking)
                 {
                     <button type="button" class="profile-pay-button" disabled="@paying" @onclick="() => PayAsync(payMethod)">Thanh toán</button>
@@ -547,7 +547,7 @@
 
         await LoadBookingsAsync();
         if (PaymentBookingId.HasValue && Bookings.FirstOrDefault(b => b.BookingId == PaymentBookingId.Value) is { } selected)
-            ShowBooking(selected);
+            await ShowBooking(selected);
         loading = false;
         StateHasChanged();
     }
@@ -634,7 +634,11 @@
     private void SelectStatus(string status) => SelectedStatus = status;
     private void ToggleDateFilter() => ShowDateFilter = !ShowDateFilter;
     private void ClearDates() { FromDate = null; ToDate = null; }
-    private void ShowBooking(BookingItem booking) { SelectedBooking = booking; payMessage = ""; pickupTime = ""; }
+    private async Task ShowBooking(BookingItem booking)
+    {
+        SelectedBooking = booking; payMessage = ""; pickupTime = "";
+        await RefreshSelectedBookingAsync();
+    }
 
     private List<PaymentInfo> payments = new();
     private bool paying;
@@ -654,7 +658,8 @@
         if (SelectedBooking is null || paying) return;
         var id = SelectedBooking.BookingId;
         await LoadBookingsAsync();
-        SelectedBooking = Bookings.FirstOrDefault(b => b.BookingId == id);
+        if (SelectedBooking?.BookingId == id)
+            SelectedBooking = Bookings.FirstOrDefault(b => b.BookingId == id);
     }
 
     private async Task PayAsync(string method)

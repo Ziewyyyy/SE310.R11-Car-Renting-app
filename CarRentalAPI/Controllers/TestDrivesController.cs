@@ -45,10 +45,10 @@ public class TestDrivesController(AppDbContext db, NotificationPublisher publish
 
             var drive = new TestDriveBooking
             {
-                CarId = car.Id, CustomerId = customerId, ScheduledAt = start, Status = "Confirmed"
+                CarId = car.Id, CustomerId = customerId, ScheduledAt = start, Status = "Pending"
             };
             db.TestDriveBookings.Add(drive);
-            publisher.Add(customerId, "test-drive", "Đã xác nhận lịch lái thử",
+            publisher.Add(customerId, "test-drive", "Đã gửi đăng ký lái thử",
                 $"Lịch lái thử {car.Name} lúc {start.AddHours(7):HH:mm dd/MM/yyyy} (giờ Việt Nam).");
             await db.SaveChangesAsync();
             await transaction.CommitAsync();
@@ -85,20 +85,37 @@ public class TestDrivesController(AppDbContext db, NotificationPublisher publish
     [HttpPatch("{id:guid}")]
     public async Task<IActionResult> Review(Guid id, ReviewRequest input)
     {
-        if (input.Status is not ("Completed" or "Cancelled")) return BadRequest();
+        if (input.Status is not ("Confirmed" or "Rejected" or "Completed" or "Cancelled")) return BadRequest();
         var drive = await db.TestDriveBookings.AsNoTracking().SingleOrDefaultAsync(d => d.Id == id);
         if (drive is null) return NotFound();
         if (input.Status == "Completed" && drive.ScheduledAt > DateTime.UtcNow)
             return Conflict(new { message = "Chỉ hoàn tất lịch sau giờ hẹn." });
 
-        await using var transaction = await db.Database.BeginTransactionAsync();
-        var updated = await db.TestDriveBookings.Where(d => d.Id == id && d.Status == "Confirmed")
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        try
+        {
+        var expected = input.Status is "Confirmed" or "Rejected" ? "Pending" : "Confirmed";
+        if (input.Status == "Confirmed")
+        {
+            if (drive.ScheduledAt <= DateTime.UtcNow)
+                return Conflict(new { message = "Lịch đã qua." });
+            var car = await db.Cars.SingleOrDefaultAsync(c => c.Id == drive.CarId);
+            var end = drive.ScheduledAt.AddHours(1);
+            if (car is null || !car.AllowsTestDrive || car.Status != "Available" ||
+                await BookingSchedule.OverlappingBookings(db, drive.ScheduledAt, end).AnyAsync(b => b.CarId == drive.CarId) ||
+                await BookingSchedule.OverlappingTestDrives(db, drive.ScheduledAt, end).AnyAsync(d => d.CarId == drive.CarId || d.CustomerId == drive.CustomerId))
+                return Conflict(new { message = "Xe hoặc khung giờ không còn khả dụng." });
+        }
+        var updated = await db.TestDriveBookings.Where(d => d.Id == id && d.Status == expected)
             .ExecuteUpdateAsync(setters => setters.SetProperty(d => d.Status, input.Status));
         if (updated == 0) return Conflict(new { message = "Lịch này đã được xử lý." });
-        publisher.Add(drive.CustomerId, "test-drive", input.Status == "Completed" ? "Đã hoàn tất lái thử" : "Lịch lái thử đã hủy",
+        publisher.Add(drive.CustomerId, "test-drive", input.Status switch { "Confirmed" => "Đã xác nhận lịch lái thử", "Rejected" => "Lịch lái thử bị từ chối", "Completed" => "Đã hoàn tất lái thử", _ => "Lịch lái thử đã hủy" },
             $"Lịch lúc {drive.ScheduledAt.AddHours(7):HH:mm dd/MM/yyyy} (giờ Việt Nam).");
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
         return NoContent();
+        }
+        catch (Exception ex) when (DatabaseConflicts.IsSerializationFailure(ex))
+        { return Conflict(new { message = "Lịch vừa thay đổi. Vui lòng tải lại." }); }
     }
 }

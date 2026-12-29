@@ -75,7 +75,7 @@
                                 <td><span class="rental-code">@ShortCode(rental.Id)</span></td>
                                 <td><div class="rental-customer">@rental.CustomerName</div><div class="rental-subtext">@rental.Phone</div></td>
                                 <td><div class="rental-car">@rental.CarName</div><div class="rental-subtext">@rental.PlateNumber</div></td>
-                                <td>@rental.PickupDate.ToLocalTime().ToString("dd/MM/yyyy")</td>
+                                <td>@rental.PickupDate.AddHours(7).ToString("dd/MM/yyyy") @if (rental.PickupAppointmentAt is DateTime appointment) { <small class="d-block">Hẹn @appointment.AddHours(7).ToString("HH:mm")</small> }</td>
                                 <td>@rental.ReturnDate.ToLocalTime().ToString("dd/MM/yyyy")</td>
                                 <td class="rental-total">@((rental.AmountDue ?? rental.TotalAmount).ToString("N0")) đ</td>
                                 <td><span class="rental-status @GetStatusClass(rental.Status)"><span class="status-dot"></span>@StatusText(rental.Status)</span></td>
@@ -118,7 +118,8 @@
                 <div><span>Số điện thoại</span><strong>@selectedRental.Phone</strong></div>
                 <div><span>Xe thuê</span><strong>@selectedRental.CarName</strong></div>
                 <div><span>Biển số</span><strong>@selectedRental.PlateNumber</strong></div>
-                <div><span>Ngày nhận</span><strong>@selectedRental.PickupDate.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</strong></div>
+                @if (selectedRental.PickupAppointmentAt is DateTime pickupAppointment) { <div><span>Giờ hẹn nhận xe (GMT+7)</span><strong>@pickupAppointment.AddHours(7).ToString("dd/MM/yyyy HH:mm")</strong></div> }
+                 <div><span>Ngày nhận</span><strong>@selectedRental.PickupDate.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</strong></div>
                 <div><span>Ngày trả</span><strong>@selectedRental.ReturnDate.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</strong></div>
                 <div><span>Tổng phải thu</span><strong>@((selectedRental.AmountDue ?? selectedRental.TotalAmount).ToString("N0")) đ</strong></div>
                 <div><span>Trạng thái</span><strong>@StatusText(selectedRental.Status)</strong></div>

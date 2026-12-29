@@ -10,6 +10,7 @@ public class Booking
     public Guid CarId { get; set; }
     public Car Car { get; set; } = null!;
 
+    public DateTime? PickupAppointmentAt { get; set; }
     public DateTime PickupDate { get; set; }
     public DateTime ReturnDate { get; set; }
     public DateTime? ActualReturnDate { get; set; }

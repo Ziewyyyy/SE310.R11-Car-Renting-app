@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CarRentalAPI.Controllers;
 
-public record PaymentCreateDto(Guid BookingId, string Method, bool PayFull);
+public record PaymentCreateDto(Guid BookingId, string Method, bool PayFull, DateTimeOffset? PickupAppointmentAt = null);
 public record RecordRefundDto(decimal Amount, string Reference, string Reason);
 
 [ApiController]
@@ -168,6 +168,19 @@ public class PaymentsController : ControllerBase
         if (await _db.Payments.AnyAsync(x => x.BookingId == booking.Id && (x.Status == "Pending" || x.Status == "Verified")))
             return Conflict(new { message = "Bạn đã có khoản thanh toán đang chờ xác nhận hoặc đối soát." });
 
+        if (booking.Status == "Confirmed" && booking.PickupAppointmentAt is null)
+        {
+            if (dto.PickupAppointmentAt is not DateTimeOffset appointment)
+                return BadRequest(new { message = "Vui lòng chọn giờ nhận xe." });
+            var utc = appointment.UtcDateTime;
+            var local = utc.AddHours(7);
+            if (utc <= DateTime.UtcNow || utc < booking.PickupDate || utc >= booking.ReturnDate ||
+                local.Date != booking.PickupDate.AddHours(7).Date ||
+                local.TimeOfDay < TimeSpan.FromHours(8) || local.TimeOfDay > TimeSpan.FromHours(17) ||
+                local.Minute % 30 != 0 || local.Second != 0 || local.Ticks % TimeSpan.TicksPerSecond != 0)
+                return BadRequest(new { message = "Chọn giờ nhận xe hợp lệ trong ngày nhận, từ 08:00 đến 17:00." });
+            booking.PickupAppointmentAt = utc;
+        }
         var paid = await PaidAsync(booking.Id);
         var remaining = booking.AmountDue - paid;
         if (remaining <= 0) return BadRequest(new { message = "Đơn đã thanh toán đủ." });

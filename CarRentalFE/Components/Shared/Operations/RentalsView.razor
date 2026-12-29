@@ -119,8 +119,8 @@
                 <div><span>Xe thuê</span><strong>@selectedRental.CarName</strong></div>
                 <div><span>Biển số</span><strong>@selectedRental.PlateNumber</strong></div>
                 @if (selectedRental.PickupAppointmentAt is DateTime pickupAppointment) { <div><span>Giờ hẹn nhận xe (GMT+7)</span><strong>@pickupAppointment.AddHours(7).ToString("dd/MM/yyyy HH:mm")</strong></div> }
-                 <div><span>Ngày nhận</span><strong>@selectedRental.PickupDate.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</strong></div>
-                <div><span>Ngày trả</span><strong>@selectedRental.ReturnDate.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</strong></div>
+                 <div><span>Ngày nhận</span><strong>@selectedRental.PickupDate.AddHours(7).ToString("dd/MM/yyyy")</strong></div>
+                <div><span>Ngày trả</span><strong>@selectedRental.ReturnDate.AddHours(7).ToString("dd/MM/yyyy")</strong></div>
                 <div><span>Tổng phải thu</span><strong>@((selectedRental.AmountDue ?? selectedRental.TotalAmount).ToString("N0")) đ</strong></div>
                 <div><span>Trạng thái</span><strong>@StatusText(selectedRental.Status)</strong></div>
             </div>

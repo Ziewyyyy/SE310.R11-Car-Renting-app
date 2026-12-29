@@ -272,7 +272,8 @@
     };
 
     private DateTime pickupDate = DateTime.Today.AddDays(1);
-    private DateTime returnDate = DateTime.Today.AddDays(4);\n    private string pickupTime = "09:00";
+    private DateTime returnDate = DateTime.Today.AddDays(4);
+    private string pickupTime = "09:00";
 
     private decimal? minPriceInput;
     private decimal? maxPriceInput;
@@ -313,6 +314,7 @@
     private async Task LoadCars()
     {
         query.PickupDate = pickupDate;
+        query.PickupTime = pickupTime;
         query.ReturnDate = returnDate;
 
         if (pickupDate >= returnDate)
@@ -402,7 +404,8 @@
         minPriceInput = null;
         maxPriceInput = null;
         pickupDate = DateTime.Today.AddDays(1);
-        returnDate = DateTime.Today.AddDays(4);\n        pickupTime = "09:00";
+        returnDate = DateTime.Today.AddDays(4);
+        pickupTime = "09:00";
 
         await ApplyFilters();
     }

@@ -126,7 +126,7 @@ public class CarsController : ControllerBase
         _db.CarImages.Where(i => i.CarId == c.Id)
             .OrderByDescending(i => i.IsPrimary)
             .Select(i => i.Url).FirstOrDefault(),
-        _db.Reviews.Where(r => r.CarId == c.Id && r.Status == "Approved")
+        _db.Reviews.Where(r => r.CarId == c.Id && r.Status != "Hidden")
             .Average(r => (double?)r.Rating),
         c.AllowsTestDrive, c.UsagePurposes))
     .ToListAsync();
@@ -156,8 +156,8 @@ public class CarsController : ControllerBase
                 c.AllowsTestDrive,
                 Brand = new { c.Brand.Id, c.Brand.Name, c.Brand.Country },
                 Category = new { c.Category.Id, c.Category.Name, c.Category.Description },
-                AverageRating = _db.Reviews.Where(r => r.CarId == c.Id && r.Status == "Approved").Average(r => (double?)r.Rating),
-                ReviewCount = _db.Reviews.Count(r => r.CarId == c.Id && r.Status == "Approved")
+                AverageRating = _db.Reviews.Where(r => r.CarId == c.Id && r.Status != "Hidden").Average(r => (double?)r.Rating),
+                ReviewCount = _db.Reviews.Count(r => r.CarId == c.Id && r.Status != "Hidden")
             }).FirstOrDefaultAsync();
         if (car == null) return NotFound(new { message = "Không tìm thấy xe." });
 

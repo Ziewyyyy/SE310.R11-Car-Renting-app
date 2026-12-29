@@ -33,11 +33,12 @@ internal static class OperationalRevenue
                 on r.BookingId equals b.Id
             where r.RecordType == "Return"
                 && b.Status == "Completed"
-                && r.RecordedAt >= startDate
-                && r.RecordedAt < endDate
+                && (r.SettlementCompletedAt ?? r.RecordedAt) >= startDate
+                && (r.SettlementCompletedAt ?? r.RecordedAt) < endDate
             select new
             {
-                r.RecordedAt,
+                RecordedAt = r.SettlementCompletedAt ?? r.RecordedAt,
+                r.SettlementRefundAmount,
                 Deposit = b.DepositAmount ?? 0m,
                 r.LateFee,
                 r.DamageFee
@@ -49,10 +50,7 @@ internal static class OperationalRevenue
             .Select(p => new Entry(p.At, p.Amount))
             .Concat(returns.Select(r => new Entry(
                 r.RecordedAt,
-                -Math.Max(
-                    0m,
-                    r.Deposit - r.LateFee - r.DamageFee
-                ))))
+                -(r.SettlementRefundAmount ?? Math.Max(0m, r.Deposit - r.LateFee - r.DamageFee)))))
             .ToList();
     }
 }

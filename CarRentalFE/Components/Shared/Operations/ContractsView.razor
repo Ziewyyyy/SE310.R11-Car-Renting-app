@@ -176,7 +176,12 @@
                     <label class="d-block mb-2">Phí hư hỏng (đ)
                         <input class="form-control" type="number" min="0" step="1" @bind="damageFee" />
                     </label>
-                    <p>Tổng phí @((lateFee + damageFee).ToString("N0")) đ</p>
+                    <p>Tiền thuê đã gồm gia hạn: @((selectedBooking?.TotalAmount ?? 0).ToString("N0")) đ</p>
+                    <p>Phí gia hạn: @((selectedBooking?.ApprovedExtensionAmount ?? 0).ToString("N0")) đ</p>
+                    <p>Đã thu (gồm tiền cọc nếu có): @((selectedBooking?.PaidAmount ?? 0).ToString("N0")) đ</p>
+                    <p>Tổng phí phát sinh khác: @((lateFee + damageFee).ToString("N0")) đ</p>
+                    <p><strong>Thu thêm: @(Math.Max(0, (selectedBooking?.TotalAmount ?? 0) + lateFee + damageFee - (selectedBooking?.PaidAmount ?? 0)).ToString("N0")) đ</strong></p>
+                    <p>Hoàn lại dự kiến: @(Math.Max(0, (selectedBooking?.PaidAmount ?? 0) - (selectedBooking?.TotalAmount ?? 0) - lateFee - damageFee).ToString("N0")) đ</p>
                 }
                 else
                 {
@@ -190,7 +195,7 @@
                 }
 
                 <button class="return-complete-btn" disabled="@(!CanSaveInspection)" @onclick="CompleteInspection">
-                    @(isPickup ? "Lưu biên bản nhận xe" : "Hoàn tất trả xe")
+                    @(isPickup ? "Lưu biên bản nhận xe" : "Lưu kiểm tra & quyết toán")
                 </button>
 
             </aside>
@@ -315,6 +320,23 @@
                                         {
                                             <button type="button" class="contract-action-btn primary" @onclick="() => SelectInspection(contract.BookingId, false)">Kiểm tra trả xe</button>
                                         }
+                                        @if (activeBookings.FirstOrDefault(b => b.Id == contract.BookingId) is { } settlement && settlement.ReturnFees.HasValue)
+                                        {
+                                            var remaining = Math.Max(0, settlement.TotalAmount + settlement.ReturnFees.Value - settlement.PaidAmount);
+                                            var refund = settlement.SettlementRefundAmount ?? Math.Max(0, settlement.PaidAmount - settlement.TotalAmount - settlement.ReturnFees.Value);
+                                            <div class="w-100 small">
+                                                <div>Gia hạn (đã gồm trong tiền thuê): @settlement.ApprovedExtensionAmount.ToString("N0") đ</div>
+                                                <div>Phí trả xe: @settlement.ReturnFees.Value.ToString("N0") đ</div>
+                                                <div>Đã thu: @settlement.PaidAmount.ToString("N0") đ</div>
+                                                <div>Còn thu: @remaining.ToString("N0") đ · Phải hoàn: @refund.ToString("N0") đ</div>
+                                            </div>
+                                            @if (IsOperationsStaff && settlement.Status == "ReturnRequested")
+                                            {
+                                                <button type="button" class="contract-action-btn primary" disabled="@(returning || remaining > 0 || settlement.HasPendingPayment)" @onclick="() => FinishReturnAsync(contract.BookingId)">Hoàn tất trả xe</button>
+                                                @if (remaining > 0 || settlement.HasPendingPayment)
+                                                { <a href="/staff/payments" class="contract-action-btn">Kiểm tra thanh toán</a> }
+                                            }
+                                        }
                                     </div>
                                 </td>
                             </tr>
@@ -375,6 +397,20 @@
     private List<AdminBookingItem> activeBookings = new();
     private IEnumerable<AdminBookingItem> PickupCandidates => activeBookings.Where(b => b.Status == "Confirmed" && b.HasPaidInFull &&
         !contracts.Any(c => c.BookingId == b.Id));
+
+    private async Task FinishReturnAsync(Guid id)
+    {
+        if (!IsOperationsStaff || returning) return;
+        returning = true;
+        try
+        {
+            var result = await Api.CompleteReturnAsync(id);
+            settlementMessage = result.Ok ? "Đã hoàn tất trả xe. Ghi nhận hoàn tiền còn dư (nếu có) tại trang thanh toán." : result.Error ?? "Không thể hoàn tất.";
+            await LoadContractsAsync();
+        }
+        catch (Exception) { settlementMessage = "Không thể hoàn tất. Vui lòng tải lại để kiểm tra."; }
+        finally { returning = false; }
+    }
 
     private async Task CreateAfterInspectionAsync(Guid id)
     {
@@ -588,7 +624,7 @@
             showHandovers = bookingId;
             await LoadContractsAsync();
             activeTab = "contract";
-            settlementMessage = isPickup ? "Đã lưu biên bản nhận xe. Có thể giao xe và lập hợp đồng." : "Đã ghi nhận trả xe; hệ thống sẽ xử lý hoàn cọc VNPay nếu đủ điều kiện.";
+            settlementMessage = isPickup ? "Đã lưu biên bản nhận xe. Có thể giao xe và lập hợp đồng." : "Đã lưu kiểm tra trả xe. Khách thanh toán khoản còn thiếu (nếu có), sau đó bấm Hoàn tất trả xe.";
         }
         catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or IOException
             or TaskCanceledException or System.Text.Json.JsonException)

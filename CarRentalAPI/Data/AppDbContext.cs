@@ -76,6 +76,7 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<HandoverPhoto>().HasOne<CarHandoverRecord>().WithMany()
             .HasForeignKey(photo => photo.HandoverId);
         modelBuilder.Entity<HandoverPhoto>().HasIndex(photo => new { photo.HandoverId, photo.Position }).IsUnique();
+        modelBuilder.Entity<CarHandoverRecord>().Property(record => record.SettlementRefundAmount).HasPrecision(18, 2);
         modelBuilder.Entity<CarHandoverRecord>().Property(record => record.LateFee).HasPrecision(18, 2);
         modelBuilder.Entity<CarHandoverRecord>().Property(record => record.DamageFee).HasPrecision(18, 2);
         modelBuilder.Entity<CarHandoverRecord>().HasOne<Booking>().WithMany()

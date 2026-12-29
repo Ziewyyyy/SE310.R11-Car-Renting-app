@@ -97,6 +97,13 @@ public partial class BookingsController : ControllerBase
             .Select(b => new
             {
                 b.Id, b.PickupDate, b.ReturnDate, b.PickupAppointmentAt, b.ReturnAppointmentAt, b.TotalAmount, b.DepositAmount, AmountDue = b.TotalAmount + (b.DepositAmount ?? 0), b.Status, b.CreatedAt,
+                ApprovedExtensionAmount = _db.RentalExtensions.Where(e => e.BookingId == b.Id && e.Status == "Approved").Sum(e => (decimal?)e.ExtraAmount) ?? 0m,
+                ReturnFees = _db.CarHandoverRecords.Where(r => r.BookingId == b.Id && r.RecordType == "Return" && r.ReturnCarStatus != null)
+                    .Select(r => (decimal?)(r.LateFee + r.DamageFee)).FirstOrDefault(),
+                SettlementRefundAmount = _db.CarHandoverRecords.Where(r => r.BookingId == b.Id && r.RecordType == "Return" && r.ReturnCarStatus != null)
+                    .Select(r => r.SettlementRefundAmount).FirstOrDefault(),
+                PaidAmount = _db.Payments.Where(p => p.BookingId == b.Id && p.Status == "Success").Sum(p => (decimal?)p.Amount) ?? 0m,
+                HasPendingPayment = _db.Payments.Any(p => p.BookingId == b.Id && (p.Status == "Pending" || p.Status == "Verified")),
                 b.AssignedStaffId, AssignedStaffName = _db.Users.Where(u => u.Id == b.AssignedStaffId).Select(u => u.FullName).FirstOrDefault(),
                 CarId = b.CarId, CarName = b.Car.Name, LicensePlate = b.Car.LicensePlate,
                 CustomerName = b.Customer.FullName, CustomerPhone = b.Customer.Phone,
@@ -122,6 +129,13 @@ public partial class BookingsController : ControllerBase
             .Select(b => new
             {
                 b.Id, b.PickupDate, b.ReturnDate, b.PickupAppointmentAt, b.ReturnAppointmentAt, b.TotalAmount, b.DepositAmount, AmountDue = b.TotalAmount + (b.DepositAmount ?? 0), b.Status, b.CreatedAt,
+                ApprovedExtensionAmount = _db.RentalExtensions.Where(e => e.BookingId == b.Id && e.Status == "Approved").Sum(e => (decimal?)e.ExtraAmount) ?? 0m,
+                ReturnFees = _db.CarHandoverRecords.Where(r => r.BookingId == b.Id && r.RecordType == "Return" && r.ReturnCarStatus != null)
+                    .Select(r => (decimal?)(r.LateFee + r.DamageFee)).FirstOrDefault(),
+                SettlementRefundAmount = _db.CarHandoverRecords.Where(r => r.BookingId == b.Id && r.RecordType == "Return" && r.ReturnCarStatus != null)
+                    .Select(r => r.SettlementRefundAmount).FirstOrDefault(),
+                PaidAmount = _db.Payments.Where(p => p.BookingId == b.Id && p.Status == "Success").Sum(p => (decimal?)p.Amount) ?? 0m,
+                HasPendingPayment = _db.Payments.Any(p => p.BookingId == b.Id && (p.Status == "Pending" || p.Status == "Verified")),
                 b.AssignedStaffId, AssignedStaffName = _db.Users.Where(u => u.Id == b.AssignedStaffId).Select(u => u.FullName).FirstOrDefault(),
                 CanAssignStaff = b.Status != "Pending" && b.Status != "Cancelled" &&
                     (b.AssignedStaffId == null || _db.Users.Any(u => u.Id == b.AssignedStaffId && u.IsDisabled)),
@@ -282,9 +296,9 @@ public partial class BookingsController : ControllerBase
     // Admin/Staff ghi nhận trả xe. Thực hiện một lần, cập nhật đơn, hợp đồng và biên bản trong transaction.
     [Authorize(Roles = UserRoles.Staff)]
     [HttpPost("{id:guid}/return")]
-    public Task<IActionResult> ReturnCar(Guid id, ReturnCarDto dto) => CompleteReturnAsync(id, dto, []);
+    public Task<IActionResult> ReturnCar(Guid id, ReturnCarDto dto) => InspectReturnAsync(id, dto, []);
 
-    private async Task<IActionResult> CompleteReturnAsync(Guid id, ReturnCarDto dto, List<HandoverPhoto> photos)
+    private async Task<IActionResult> InspectReturnAsync(Guid id, ReturnCarDto dto, List<HandoverPhoto> photos)
     {
         if (!ValidFee(dto.LateFee) || !ValidFee(dto.DamageFee))
             return BadRequest(new { message = "Phí phải là số nguyên VND từ 0 đến 1 tỷ." });
@@ -298,69 +312,107 @@ public partial class BookingsController : ControllerBase
         if (!staffId.HasValue) return Unauthorized();
 
         await using var tx = await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
-        var booking = await _db.Bookings.Include(b => b.Car).FirstOrDefaultAsync(b => b.Id == id);
-        if (booking == null) return NotFound(new { message = "Không tìm thấy đơn thuê." });
-        if (!BookingAccess.IsAssigned(booking, User)) return Forbid();
-        if (booking.Status != "ReturnRequested")
-            return Conflict(new { message = "Chỉ hoàn tất trả xe sau khi khách hàng gửi yêu cầu trả xe." });
-        var actualPickup = await _db.CarHandoverRecords
-            .Where(record => record.BookingId == id && record.RecordType == "Pickup")
-            .MinAsync(record => (DateTime?)record.RecordedAt);
-        if (returnedAt < (actualPickup ?? booking.PickupDate))
-        {
-            var message = actualPickup.HasValue
-                ? "Giờ trả thực tế trước giờ nhận trong biên bản bàn giao."
-                : "Chưa đến giờ nhận xe dự kiến. Nếu đã giao xe sớm, hãy lưu biên bản nhận xe trước khi hoàn tất trả xe.";
-            return BadRequest(new { message });
-        }
-        var pickupMileage = await _db.CarHandoverRecords
-            .Where(r => r.BookingId == id && r.RecordType == "Pickup")
-            .MaxAsync(r => (int?)r.Mileage);
-        if (pickupMileage.HasValue && dto.Mileage < pickupMileage.Value)
-            return BadRequest(new { message = "Số km khi trả không được nhỏ hơn số km trong biên bản nhận xe." });
-        if (dto.Mileage < booking.Car.Mileage)
-            return BadRequest(new { message = "Số km khi trả không được nhỏ hơn số km hiện tại của xe." });
-        if (await _db.CarHandoverRecords.AnyAsync(r => r.BookingId == id && r.RecordType == "Return"))
-            return Conflict(new { message = "Đơn đã có biên bản trả xe." });
-        var contract = await _db.Contracts.FirstOrDefaultAsync(c => c.BookingId == id);
-        if (contract == null || contract.Status != "Active")
-            return Conflict(new { message = "Không tìm thấy hợp đồng đang hiệu lực." });
-
-        var paid = await PaymentAccounting.PaidAsync(_db, id);
-        if (paid < booking.AmountDue)
-            return Conflict(new { message = $"Đơn còn phải thanh toán {booking.AmountDue - paid:N0} VND trước khi hoàn tất trả xe." });
-
-        var record = new CarHandoverRecord
-        {
-            BookingId = id, StaffId = staffId.Value, RecordType = "Return", RecordedAt = returnedAt,
-            Mileage = dto.Mileage, ConditionNotes = dto.ConditionNotes?.Trim() ?? "",
-            LateFee = dto.LateFee, DamageFee = dto.DamageFee
-        };
-        AddHandover(record, photos);
-        // Create durable refund requests inside the same transaction as the completed return.
-        // Deposit refunds are recorded manually after return.
-        var refundable = Math.Max(0m, (booking.DepositAmount ?? 0m) - dto.LateFee - dto.DamageFee);
-        booking.ActualReturnDate = returnedAt;
-        booking.Status = "Completed";
-        contract.Status = "Completed";
-        booking.Car.Mileage = dto.Mileage;
-        // Không giải phóng xe nếu còn một lượt thuê khác đang diễn ra.
-        var otherActive = await _db.Bookings.AnyAsync(b => b.Id != id && b.CarId == booking.CarId &&
-            (BookingSchedule.ActiveRentalStatuses.Contains(b.Status)));
-        if (!otherActive) await CarStatusService.ApplyAsync(booking.Car, _publisher, dto.CarStatus);
-        _publisher.Add(booking.CustomerId, "booking", "Đã hoàn tất trả xe", $"Đơn {booking.Id} và hợp đồng đã hoàn tất. Phí trả muộn {dto.LateFee:N0} VND, phí hư hỏng {dto.DamageFee:N0} VND.");
         try
         {
+            var booking = await _db.Bookings.Include(b => b.Car).FirstOrDefaultAsync(b => b.Id == id);
+            if (booking == null) return NotFound(new { message = "Không tìm thấy đơn thuê." });
+            if (!BookingAccess.IsAssigned(booking, User)) return Forbid();
+            if (booking.Status != "ReturnRequested")
+                return Conflict(new { message = "Chỉ hoàn tất trả xe sau khi khách hàng gửi yêu cầu trả xe." });
+            var actualPickup = await _db.CarHandoverRecords
+                .Where(record => record.BookingId == id && record.RecordType == "Pickup")
+                .MinAsync(record => (DateTime?)record.RecordedAt);
+            if (returnedAt < (actualPickup ?? booking.PickupDate))
+            {
+                var message = actualPickup.HasValue
+                    ? "Giờ trả thực tế trước giờ nhận trong biên bản bàn giao."
+                    : "Chưa đến giờ nhận xe dự kiến. Nếu đã giao xe sớm, hãy lưu biên bản nhận xe trước khi hoàn tất trả xe.";
+                return BadRequest(new { message });
+            }
+            var pickupMileage = await _db.CarHandoverRecords
+                .Where(r => r.BookingId == id && r.RecordType == "Pickup")
+                .MaxAsync(r => (int?)r.Mileage);
+            if (pickupMileage.HasValue && dto.Mileage < pickupMileage.Value)
+                return BadRequest(new { message = "Số km khi trả không được nhỏ hơn số km trong biên bản nhận xe." });
+            if (dto.Mileage < booking.Car.Mileage)
+                return BadRequest(new { message = "Số km khi trả không được nhỏ hơn số km hiện tại của xe." });
+            if (await _db.CarHandoverRecords.AnyAsync(r => r.BookingId == id && r.RecordType == "Return"))
+                return Conflict(new { message = "Đơn đã có biên bản trả xe." });
+            var contract = await _db.Contracts.FirstOrDefaultAsync(c => c.BookingId == id);
+            if (contract == null || contract.Status != "Active")
+                return Conflict(new { message = "Không tìm thấy hợp đồng đang hiệu lực." });
+
+            // Resolve older pending installments first: do not silently cancel a payment
+            // that the customer may already have transferred.
+            if (await _db.Payments.AnyAsync(p => p.BookingId == id && (p.Status == "Pending" || p.Status == "Verified")))
+                return Conflict(new { message = "Cần đối soát giao dịch đang chờ xác nhận trước khi lập quyết toán." });
+
+            var paid = await PaymentAccounting.PaidAsync(_db, id);
+            var record = new CarHandoverRecord
+            {
+                BookingId = id, StaffId = staffId.Value, RecordType = "Return", RecordedAt = returnedAt,
+                Mileage = dto.Mileage, ConditionNotes = dto.ConditionNotes?.Trim() ?? "",
+                LateFee = dto.LateFee, DamageFee = dto.DamageFee, ReturnCarStatus = dto.CarStatus
+            };
+            AddHandover(record, photos);
+            var settlement = ReturnSettlement.Calculate(booking.TotalAmount, record.LateFee + record.DamageFee, paid);
+            _publisher.Add(booking.CustomerId, "booking", "Đã lập quyết toán trả xe",
+                $"Cần thanh toán thêm {settlement.ToCollect:N0} VND; dự kiến hoàn {settlement.ToRefund:N0} VND. Vui lòng xem chi tiết đơn.");
             await _db.SaveChangesAsync();
             await tx.CommitAsync();
+            return Ok(new { booking.Id, booking.Status, settlement.ToCollect, settlement.ToRefund, message = "Đã lưu kiểm tra trả xe. Vui lòng quyết toán trước khi hoàn tất." });
         }
         catch (Exception ex) when (DatabaseConflicts.IsSerializationFailure(ex))
         {
             return Conflict(new { message = "Đơn thuê vừa thay đổi. Hãy tải lại trước khi thử lại." });
         }
+    }
 
-        return Ok(new { booking.Id, booking.Status, booking.ActualReturnDate, booking.Car.Mileage,
-            autoRefundAmount = 0m, message = "Đã ghi nhận trả xe và hoàn thành hợp đồng." });
+    [Authorize(Roles = UserRoles.Staff)]
+    [HttpPost("{id:guid}/complete-return")]
+    public async Task<IActionResult> CompleteReturn(Guid id)
+    {
+        if (GetCurrentUserId() is not Guid staffId) return Unauthorized();
+        await using var tx = await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        try
+        {
+            var booking = await _db.Bookings.Include(b => b.Car).SingleOrDefaultAsync(b => b.Id == id);
+            if (booking is null) return NotFound();
+            if (!BookingAccess.IsAssigned(booking, User)) return Forbid();
+            if (booking.Status != "ReturnRequested") return Conflict(new { message = "Đơn không còn chờ trả xe." });
+            var record = await _db.CarHandoverRecords.SingleOrDefaultAsync(r => r.BookingId == id && r.RecordType == "Return" && r.ReturnCarStatus != null);
+            if (record is null || record.SettlementCompletedAt != null)
+                return Conflict(new { message = "Phải lưu biên bản kiểm tra trả xe trước." });
+            var contract = await _db.Contracts.SingleOrDefaultAsync(c => c.BookingId == id && c.Status == "Active");
+            if (contract is null) return Conflict(new { message = "Không tìm thấy hợp đồng đang hiệu lực." });
+            if (await _db.Payments.AnyAsync(p => p.BookingId == id && (p.Status == "Pending" || p.Status == "Verified")))
+                return Conflict(new { message = "Còn giao dịch chờ xác nhận." });
+
+            var paid = await PaymentAccounting.PaidAsync(_db, id);
+            var settlement = ReturnSettlement.Calculate(booking.TotalAmount, record.LateFee + record.DamageFee, paid);
+            if (settlement.ToCollect > 0)
+                return Conflict(new { message = $"Còn phải thu {settlement.ToCollect:N0} VND trước khi hoàn tất." });
+
+            record.SettlementRefundAmount = settlement.ToRefund;
+            record.SettlementCompletedAt = DateTime.UtcNow;
+            booking.ActualReturnDate = record.RecordedAt;
+            booking.Status = "Completed";
+            contract.Status = "Completed";
+            booking.Car.Mileage = Math.Max(booking.Car.Mileage, record.Mileage);
+            var otherActive = await _db.Bookings.AnyAsync(b => b.Id != id && b.CarId == booking.CarId &&
+                BookingSchedule.ActiveRentalStatuses.Contains(b.Status));
+            if (!otherActive) await CarStatusService.ApplyAsync(booking.Car, _publisher, record.ReturnCarStatus!);
+            _db.AuditLogs.Add(new AuditLog { ActorId = staffId, Action = "CompleteReturnSettlement", EntityName = nameof(Booking), EntityId = id.ToString() });
+            _publisher.Add(booking.CustomerId, "booking", "Đã hoàn tất trả xe",
+                $"Đơn {booking.Id} đã hoàn tất. Số tiền cần hoàn lại {settlement.ToRefund:N0} VND (nếu có, chờ ghi nhận hoàn tiền).");
+            await _db.SaveChangesAsync();
+            await tx.CommitAsync();
+            return Ok(new { booking.Id, booking.Status, settlement.ToRefund, message = "Đã hoàn tất quyết toán trả xe." });
+        }
+        catch (Exception ex) when (DatabaseConflicts.IsSerializationFailure(ex))
+        {
+            return Conflict(new { message = "Đơn thuê vừa thay đổi. Vui lòng tải lại." });
+        }
     }
 
     private Guid? GetCurrentUserId() => Common.UserId(User);

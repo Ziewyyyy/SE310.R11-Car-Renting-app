@@ -371,6 +371,16 @@ namespace CarRentalAPI.Migrations
                     b.Property<DateTime>("RecordedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("ReturnCarStatus")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("SettlementCompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal?>("SettlementRefundAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
                     b.Property<Guid?>("StaffId")
                         .HasColumnType("uuid");
 

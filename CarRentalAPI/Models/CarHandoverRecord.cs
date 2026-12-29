@@ -9,6 +9,10 @@ public class CarHandoverRecord
     public DateTime RecordedAt { get; set; } = DateTime.UtcNow;
     public decimal LateFee { get; set; }
     public decimal DamageFee { get; set; }
+    // Non-null denotes a new, locked return settlement; legacy records remain null.
+    public string? ReturnCarStatus { get; set; }
+    public decimal? SettlementRefundAmount { get; set; }
+    public DateTime? SettlementCompletedAt { get; set; }
     public int Mileage { get; set; }
     public string ConditionNotes { get; set; } = "";
 }
